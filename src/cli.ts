@@ -9,6 +9,7 @@ import { watchDeploys } from './deploy-watch.js';
 import { emoji } from './emoji.js';
 import { fillMissingEnv } from './env-file.js';
 import { prefix } from './live.js';
+import { consumeCommandMeasurement, createCommandMetricsMiddleware, logInteraction } from './metrics.js';
 import { formatBanner, formatConnecting, type Panel } from './term.js';
 import { readPackageVersion } from './version.js';
 
@@ -142,12 +143,21 @@ async function main(): Promise<void> {
     onCommand(ctx, outcome) {
       if (outcome === 'success' || outcome === 'guarded') {
         const state = outcome === 'success' ? 'ok' : 'bloqueado';
-        const who = ctx.authorName ? `  ${ctx.authorName}` : '';
-        emit('comando', `${prefix()}${ctx.command.name}  ${state}${who}`);
+        const measured = consumeCommandMeasurement(ctx.message.id, ctx.message.content ?? '');
+        logInteraction({
+          label: 'comando',
+          name: `${prefix()}${ctx.command.name}`,
+          status: state,
+          ms: measured.ms,
+          inputBytes: measured.inputBytes,
+          outputBytes: measured.outputBytes,
+          ...(ctx.authorName ? { author: ctx.authorName } : {}),
+        });
       }
       return config.onCommand?.(ctx, outcome);
     },
   });
+  bot.use(createCommandMetricsMiddleware());
   const show = () => {
     if (shown || closing) return;
     const text = banner(bot, mode, root);

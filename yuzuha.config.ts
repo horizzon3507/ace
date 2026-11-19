@@ -3,6 +3,7 @@ import { bindAiStore } from './src/ai/state.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { bindGuildPrefixes, guildPrefix } from './src/guild-prefix.js';
 import { grantJoinRole, handleAiMessage, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
+import { logInteraction, payloadByteSize } from './src/metrics.js';
 
 export default defineConfig({
   name: 'ace',
@@ -57,21 +58,60 @@ export default defineConfig({
     bot.on(SDK.Events.MessageCreate, async (message) => {
       const me = bot.client.user;
       if (!me || message.author.bot || !message.content) return;
+      const startedAt = performance.now();
+      const inputSize = payloadByteSize(message.content);
+      const author = message.author.globalName || message.author.username;
       const mentioned = message.mentions.some((user) => user.id === me.id);
       if (isBareMention(message.content, me.id, mentioned)) {
         const p = await guildPrefix(message.guildId) ?? prefix();
-        await message.reply(mentionMessage(p), { ping: false });
+        const replyText = mentionMessage(p);
+        await message.reply(replyText, { ping: false });
+        logInteraction({
+          label: 'mencao',
+          name: '@Ace',
+          status: 'ok',
+          ms: Math.max(0.1, performance.now() - startedAt),
+          inputBytes: inputSize.bytes,
+          outputBytes: payloadByteSize(replyText).bytes,
+          ...(author ? { author } : {}),
+        });
         return;
       }
       const p = await guildPrefix(message.guildId) ?? prefix();
       if (message.content.startsWith(p)) {
         const missing = unknownCommandMessage(message.content, p, getCommandNames());
-        if (missing) await message.reply(missing, { ping: false });
+        if (missing) {
+          await message.reply(missing, { ping: false });
+          logInteraction({
+            label: 'comando',
+            name: message.content.slice(0, 32).split(/\s+/)[0] ?? p,
+            status: 'desconhecido',
+            ms: Math.max(0.1, performance.now() - startedAt),
+            inputBytes: inputSize.bytes,
+            outputBytes: payloadByteSize(missing).bytes,
+            ...(author ? { author } : {}),
+          });
+        }
         return;
       }
       await handleAiMessage(message, bot, { commandPrefix: p });
     });
 
-    bot.on(SDK.Events.GuildMemberAdd, (member) => grantJoinRole(member));
+    bot.on(SDK.Events.GuildMemberAdd, async (member) => {
+      const startedAt = performance.now();
+      const granted = await grantJoinRole(member);
+      if (granted) {
+        const input = member.user?.username ?? member.id ?? '';
+        logInteraction({
+          label: 'autorole',
+          name: 'join',
+          status: 'ok',
+          ms: Math.max(0.1, performance.now() - startedAt),
+          inputBytes: Buffer.byteLength(input, 'utf8'),
+          outputBytes: 0,
+          ...(member.user?.username ? { author: member.user.username } : {}),
+        });
+      }
+    });
   },
 });

@@ -109,7 +109,17 @@ export function formatBanner(panel: Panel, color: boolean): string {
 
 const LABEL_WIDTH = 10;
 const DEFAULT_TIME_PAD = ' '.repeat(8 + 2 + LABEL_WIDTH);
-const LABEL_SGR: Record<string, string> = { erro: '31', gateway: '33', saindo: '33' };
+const LABEL_SGR: Record<string, string> = {
+  erro: '31',
+  gateway: '33',
+  saindo: '33',
+  'ia:warn': '33',
+  ia: '36',
+  'ia:tool': '34',
+  comando: '36',
+  mencao: '32',
+  autorole: '32',
+};
 
 export function formatLine(time: string, label: string, detail: string, color: boolean): string {
   const pad = time.length === 8 ? DEFAULT_TIME_PAD : ' '.repeat(time.length + 2 + LABEL_WIDTH);
