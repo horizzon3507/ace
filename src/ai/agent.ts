@@ -437,10 +437,10 @@ export async function handleAiMessage(
     let hasStreamed = false;
 
     const stepMaxTokens = maxTokensForProfile(decision.profile, config.maxCompletionTokens);
-    const stepTemperature = hasTools ? 0.35 : 0.65;
 
     for (let step = 0; step <= maxToolSteps; step += 1) {
       const canUseTools = hasTools && step < maxToolSteps;
+      const stepTemperature = canUseTools && step === 0 ? 0.35 : 0.72;
       const result = await completeChat(pool, config, {
         profile: decision.profile,
         messages,
