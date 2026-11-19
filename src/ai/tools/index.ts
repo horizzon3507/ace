@@ -1,5 +1,6 @@
 import type { Embed } from 'yuzuha';
 
+import { logAiTool } from '../../metrics.js';
 import { formatExternalToolData } from '../prompt.js';
 import type {
   AiToolName,
@@ -108,21 +109,37 @@ async function executeSingleToolCall(
   call: ToolCall,
   allowedSet: ReadonlySet<string>,
   ctx: ToolExecutionContext,
-): Promise<{ message: ChatMessage; result: ToolResult }> {
+): Promise<{
+  message: ChatMessage;
+  result: ToolResult;
+  timing: { readonly name: string; readonly ms: number; readonly ok: boolean };
+}> {
   const toolName = call.function.name;
+  const startedAt = performance.now();
+  const inputBytes = Buffer.byteLength(call.function.arguments ?? '', 'utf8');
 
   if (!allowedSet.has(toolName) || !isKnownToolName(toolName)) {
     const result: ToolResult = {
       ok: false,
       error: DISALLOWED_TOOL_ERROR,
     };
+    const content = safeJsonStringify(result);
+    const ms = Math.max(0.1, performance.now() - startedAt);
+    logAiTool({
+      name: toolName,
+      ok: false,
+      ms,
+      inputBytes,
+      outputBytes: Buffer.byteLength(content, 'utf8'),
+    });
     return {
       result,
+      timing: { name: toolName, ms, ok: false },
       message: {
         role: 'tool',
         tool_call_id: call.id,
         name: toolName,
-        content: safeJsonStringify(result),
+        content,
       },
     };
   }
@@ -146,9 +163,18 @@ async function executeSingleToolCall(
   const content = result.externalData
     ? formatExternalToolData(toolName, result)
     : safeJsonStringify(result);
+  const ms = Math.max(0.1, performance.now() - startedAt);
+  logAiTool({
+    name: toolName,
+    ok: result.ok,
+    ms,
+    inputBytes,
+    outputBytes: Buffer.byteLength(content, 'utf8'),
+  });
 
   return {
     result,
+    timing: { name: toolName, ms, ok: result.ok },
     message: {
       role: 'tool',
       tool_call_id: call.id,
@@ -162,7 +188,12 @@ export async function executeToolCalls(
   calls: readonly ToolCall[],
   allowedNames: readonly AiToolName[],
   ctx: ToolExecutionContext,
-): Promise<{ messages: ChatMessage[]; embeds: Embed[]; sources: SourceLink[] }> {
+): Promise<{
+  messages: ChatMessage[];
+  embeds: Embed[];
+  sources: SourceLink[];
+  timings: { readonly name: string; readonly ms: number; readonly ok: boolean }[];
+}> {
   const allowedSet = new Set<string>(allowedNames);
 
   const executions = await Promise.all(
@@ -172,10 +203,12 @@ export async function executeToolCalls(
   const messages: ChatMessage[] = [];
   const embeds: Embed[] = [];
   const sources: SourceLink[] = [];
+  const timings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
   const seenSourceUrls = new Set<string>();
 
-  for (const { message, result } of executions) {
+  for (const { message, result, timing } of executions) {
     messages.push(message);
+    timings.push(timing);
 
     if (result.embeds) {
       for (const item of result.embeds) {
@@ -198,5 +231,5 @@ export async function executeToolCalls(
     }
   }
 
-  return { messages, embeds, sources };
+  return { messages, embeds, sources, timings };
 }

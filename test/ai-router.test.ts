@@ -16,7 +16,7 @@ test('roteia create_embed para pedidos de embed e cartao/card formatado', () => 
     const decision = routeRequest(prompt);
     assert.deepEqual(decision.tools, ['create_embed'], prompt);
     assert.equal(decision.profile, 'agent', prompt);
-    assert.equal(decision.disableThinking, false, prompt);
+    assert.equal(decision.disableThinking, true, prompt);
     assert.ok(decision.reason.length > 0);
   }
 });
@@ -37,7 +37,7 @@ test('roteia weather para clima, previsao, temperatura, chuva, graus e umidade',
     const decision = routeRequest(prompt);
     assert.deepEqual(decision.tools, ['weather'], prompt);
     assert.equal(decision.profile, 'agent', prompt);
-    assert.equal(decision.disableThinking, false, prompt);
+    assert.equal(decision.disableThinking, true, prompt);
   }
 });
 
@@ -66,7 +66,7 @@ test('roteia market_quote para moedas, cripto, indices e tickers', () => {
     const decision = routeRequest(prompt);
     assert.deepEqual(decision.tools, ['market_quote'], prompt);
     assert.equal(decision.profile, 'agent', prompt);
-    assert.equal(decision.disableThinking, false, prompt);
+    assert.equal(decision.disableThinking, true, prompt);
   }
 });
 
@@ -97,7 +97,7 @@ test('roteia sports com backup de web_search para jogos, ligas e times', () => {
     const decision = routeRequest(prompt);
     assert.deepEqual(decision.tools, ['sports', 'web_search'], prompt);
     assert.equal(decision.profile, 'agent', prompt);
-    assert.equal(decision.disableThinking, false, prompt);
+    assert.equal(decision.disableThinking, true, prompt);
   }
 });
 
@@ -122,7 +122,7 @@ test('roteia calculate para expressoes matematicas, funcoes e conversoes', () =>
     const decision = routeRequest(prompt);
     assert.deepEqual(decision.tools, ['calculate'], prompt);
     assert.equal(decision.profile, 'agent', prompt);
-    assert.equal(decision.disableThinking, false, prompt);
+    assert.equal(decision.disableThinking, true, prompt);
   }
 });
 
@@ -130,7 +130,7 @@ test('roteia fetch_page para URLs http e https sem falsos positivos do slug', ()
   const simple = routeRequest('resume essa página https://nodejs.org/en/about');
   assert.deepEqual(simple.tools, ['fetch_page']);
   assert.equal(simple.profile, 'agent');
-  assert.equal(simple.disableThinking, false);
+  assert.equal(simple.disableThinking, true);
 
   const httpUrl = routeRequest('olha http://example.com/2026/11/19/flamengo-2+2');
   assert.deepEqual(httpUrl.tools, ['fetch_page']);
@@ -161,7 +161,7 @@ test('roteia web_search para buscas, noticias, recencia e fontes', () => {
     const decision = routeRequest(prompt);
     assert.deepEqual(decision.tools, ['web_search'], prompt);
     assert.equal(decision.profile, 'agent', prompt);
-    assert.equal(decision.disableThinking, false, prompt);
+    assert.equal(decision.disableThinking, true, prompt);
   }
 });
 
@@ -169,7 +169,7 @@ test('combina multiplas ferramentas no subconjunto minimo', () => {
   const weatherAndMarket = routeRequest('como está o clima em São Paulo e o dólar hoje?');
   assert.deepEqual(weatherAndMarket.tools, ['weather', 'market_quote']);
   assert.equal(weatherAndMarket.profile, 'agent');
-  assert.equal(weatherAndMarket.disableThinking, false);
+  assert.equal(weatherAndMarket.disableThinking, true);
 
   const urlAndEmbed = routeRequest('leia https://example.com/guia e monta um embed com o resumo');
   assert.deepEqual(urlAndEmbed.tools, ['fetch_page', 'create_embed']);

@@ -1,11 +1,11 @@
 import type { AiConfig, AiCredential, AiModelMap } from './types.js';
 
 export const DEFAULT_MODELS: AiModelMap = Object.freeze({
-  ultra_fast: '@cf/qwen/qwen3-30b-a3b-fp8',
-  fast: '@cf/zai-org/glm-4.7-flash',
+  ultra_fast: '@cf/meta/llama-3.1-8b-instruct-fast',
+  fast: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   agent: '@cf/google/gemma-4-26b-a4b-it',
   deep: '@cf/qwen/qwen3.8-27b',
-  fallback: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  fallback: '@cf/zai-org/glm-4.7-flash',
 });
 
 const MAX_TAVILY_KEYS = 5;

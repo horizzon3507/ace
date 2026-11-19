@@ -1,6 +1,7 @@
 import { SDK, type Embed } from 'yuzuha';
 
 import { emoji } from '../emoji.js';
+import { logAiTurn, logAiWarn } from '../metrics.js';
 import { prefix } from '../prefix.js';
 import { completeChat } from './client.js';
 import { loadAiConfig } from './config.js';
@@ -330,6 +331,7 @@ export async function handleAiMessage(
   }
 
   let typingTimer: ReturnType<typeof setInterval> | undefined;
+  const turnStartedAt = performance.now();
 
   try {
     if (typeof message.channel?.sendTyping === 'function') {
@@ -383,6 +385,7 @@ export async function handleAiMessage(
     const pool = getSharedPool(config, {
       ...(options?.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       ...(options?.now ? { now: options.now } : {}),
+      onWarn: logAiWarn,
     });
 
     const toolCtx: ToolExecutionContext = {
@@ -397,9 +400,18 @@ export async function handleAiMessage(
     const collectedEmbeds: Embed[] = [];
     const collectedSources: SourceLink[] = [];
     const seenSourceUrls = new Set<string>();
+    const toolTimings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
     const maxToolSteps = Math.max(0, Math.floor(config.maxToolSteps));
 
     let finalText = '';
+    let lastModel = config.models[decision.profile];
+    let lastAccountIndex = 0;
+    let totalInputTokens = 0;
+    let totalOutputTokens = 0;
+    let hasUsage = false;
+    let firstTtftMs: number | undefined;
+    let totalGenMs = 0;
+    let hasStreamed = false;
 
     for (let step = 0; step <= maxToolSteps; step += 1) {
       const canUseTools = hasTools && step < maxToolSteps;
@@ -412,6 +424,26 @@ export async function handleAiMessage(
         timeoutMs: config.requestTimeoutMs,
       });
 
+      lastModel = result.model;
+      lastAccountIndex = result.accountIndex;
+      if (result.usage?.promptTokens !== undefined) {
+        totalInputTokens += result.usage.promptTokens;
+        hasUsage = true;
+      }
+      if (result.usage?.completionTokens !== undefined) {
+        totalOutputTokens += result.usage.completionTokens;
+        hasUsage = true;
+      }
+      if (result.ttftMs !== undefined && firstTtftMs === undefined) {
+        firstTtftMs = result.ttftMs;
+      }
+      if (result.genMs !== undefined) {
+        totalGenMs += result.genMs;
+      }
+      if (result.streamed) {
+        hasStreamed = true;
+      }
+
       if (result.toolCalls.length > 0 && canUseTools) {
         messages.push({
           role: 'assistant',
@@ -421,6 +453,7 @@ export async function handleAiMessage(
 
         const executed = await executeToolCalls(result.toolCalls, decision.tools, toolCtx);
         messages.push(...executed.messages);
+        toolTimings.push(...executed.timings);
 
         for (const item of executed.embeds) {
           if (collectedEmbeds.length >= MAX_EMBEDS_PER_REPLY) break;
@@ -473,6 +506,22 @@ export async function handleAiMessage(
       }
     }
 
+    logAiTurn({
+      profile: decision.profile,
+      model: lastModel,
+      accountIndex: lastAccountIndex,
+      ...(hasUsage && totalInputTokens > 0 ? { inputTokens: totalInputTokens } : {}),
+      ...(hasUsage && totalOutputTokens > 0 ? { outputTokens: totalOutputTokens } : {}),
+      inputChars: extracted.prompt.length,
+      outputChars: cleanedText.length,
+      ...(firstTtftMs !== undefined ? { ttftMs: firstTtftMs } : {}),
+      ...(totalGenMs > 0 ? { genMs: totalGenMs } : {}),
+      totalMs: Math.max(1, performance.now() - turnStartedAt),
+      ...(toolTimings.length > 0 ? { tools: toolTimings } : {}),
+      author: authorName,
+      streamed: hasStreamed,
+    });
+
     try {
       recordTurnAndMaybeCompact({
         channelId,
@@ -488,7 +537,9 @@ export async function handleAiMessage(
     }
 
     return true;
-  } catch {
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    logAiWarn(`erro no turno (${Math.round(performance.now() - turnStartedAt)}ms): ${detail.slice(0, 180)}`);
     await safeReply(
       message,
       `${emoji.unhappy} Não consegui responder agora. Tente novamente em instantes.`,

@@ -31,7 +31,10 @@ type PreparedAccount = {
 type AttemptOutcome = {
   readonly diagnostic: PoolAttemptDiagnostic;
   readonly raw?: unknown;
+  readonly ttftMs?: number;
+  readonly streamed?: boolean;
   readonly shouldCooldown: boolean;
+  readonly shouldRotateAccount: boolean;
 };
 
 export type AiPoolOptions = {
@@ -46,6 +49,8 @@ export type AiPoolRequestResult = {
   readonly raw: unknown;
   readonly accountIndex: number;
   readonly latencyMs: number;
+  readonly ttftMs?: number;
+  readonly streamed?: boolean;
 };
 
 export function buildWorkersAiUrl(accountId: string, gateway?: string): string {
@@ -285,6 +290,144 @@ function extractRequestId(headers: Headers): string | undefined {
   return undefined;
 }
 
+type SseToolAccumulator = {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+};
+
+async function readSseCompletion(
+  response: Response,
+  startedAt: number,
+  now: () => number,
+): Promise<{ parsed: unknown; ttftMs?: number }> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error('stream SSE sem body legível');
+  }
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  let ttftMs: number | undefined;
+  let usage: unknown;
+  const toolCallsByIndex = new Map<number, SseToolAccumulator>();
+
+  const processData = (rawData: string): void => {
+    const trimmed = rawData.trim();
+    if (!trimmed || trimmed === '[DONE]') return;
+    let chunk: unknown;
+    try {
+      chunk = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    if (!isRecord(chunk)) return;
+    const container = isRecord(chunk.result) ? chunk.result : chunk;
+    if (container.usage !== undefined) {
+      usage = container.usage;
+    } else if (chunk.usage !== undefined) {
+      usage = chunk.usage;
+    }
+    const choices = container.choices;
+    if (!Array.isArray(choices) || choices.length === 0) return;
+    const first = choices[0];
+    if (!isRecord(first)) return;
+    const delta = isRecord(first.delta) ? first.delta : isRecord(first.message) ? first.message : undefined;
+    if (!delta) return;
+
+    if (typeof delta.content === 'string' && delta.content.length > 0) {
+      if (ttftMs === undefined) {
+        ttftMs = Math.max(1, now() - startedAt);
+      }
+      content += delta.content;
+    }
+
+    if (Array.isArray(delta.tool_calls)) {
+      for (let i = 0; i < delta.tool_calls.length; i += 1) {
+        const tc = delta.tool_calls[i];
+        if (!isRecord(tc)) continue;
+        if (ttftMs === undefined) {
+          ttftMs = Math.max(1, now() - startedAt);
+        }
+        const idx = typeof tc.index === 'number' && Number.isInteger(tc.index) ? tc.index : i;
+        let acc = toolCallsByIndex.get(idx);
+        if (!acc) {
+          acc = { id: `call_${idx}`, type: 'function', function: { name: '', arguments: '' } };
+          toolCallsByIndex.set(idx, acc);
+        }
+        if (typeof tc.id === 'string' && tc.id.trim().length > 0) {
+          acc.id = tc.id.trim();
+        }
+        const fn = isRecord(tc.function) ? tc.function : tc;
+        if (typeof fn.name === 'string' && fn.name.length > 0) {
+          acc.function.name += fn.name;
+        }
+        if (typeof fn.arguments === 'string' && fn.arguments.length > 0) {
+          acc.function.arguments += fn.arguments;
+        } else if (isRecord(fn.arguments)) {
+          acc.function.arguments = JSON.stringify(fn.arguments);
+        }
+      }
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl = buffer.indexOf('\n');
+      while (nl !== -1) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (line.startsWith('data:')) {
+          processData(line.slice(5));
+        }
+        nl = buffer.indexOf('\n');
+      }
+    }
+    buffer += decoder.decode();
+    for (const rawLine of buffer.split('\n')) {
+      const line = rawLine.trim();
+      if (line.startsWith('data:')) {
+        processData(line.slice(5));
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const toolCalls = [...toolCallsByIndex.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, acc]) => ({
+      id: acc.id,
+      type: 'function' as const,
+      function: {
+        name: acc.function.name.trim(),
+        arguments: acc.function.arguments.length > 0 ? acc.function.arguments : '{}',
+      },
+    }))
+    .filter((tc) => tc.function.name.length > 0);
+
+  const parsed: Record<string, unknown> = {
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: content.length > 0 ? content : null,
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+        },
+      },
+    ],
+    ...(usage !== undefined ? { usage } : {}),
+  };
+
+  return {
+    parsed,
+    ...(ttftMs !== undefined ? { ttftMs } : {}),
+  };
+}
+
 export class AiPool {
   private readonly accounts: readonly PreparedAccount[];
   private readonly expandedSecrets: readonly string[];
@@ -387,6 +530,8 @@ export class AiPool {
           raw: outcome.raw,
           accountIndex: index,
           latencyMs: outcome.diagnostic.latencyMs,
+          ...(outcome.ttftMs !== undefined ? { ttftMs: outcome.ttftMs } : {}),
+          ...(outcome.streamed !== undefined ? { streamed: outcome.streamed } : {}),
         };
       }
 
@@ -403,6 +548,10 @@ export class AiPool {
       const entry = `conta[${index}]: ${detail}`;
       failures.push(entry);
       this.onWarn?.(this.safeDetail(`[ai/pool] ${entry}`));
+
+      if (!outcome.shouldRotateAccount) {
+        break;
+      }
     }
 
     throw new Error(this.safeDetail(`todas as contas falharam: ${failures.join('; ')}`));
@@ -497,6 +646,7 @@ export class AiPool {
           error: 'configuração inválida: account ID ou token vazio',
         },
         shouldCooldown: false,
+        shouldRotateAccount: true,
       };
     }
 
@@ -510,7 +660,9 @@ export class AiPool {
     }
 
     let response: Response;
-    let bodyText: string;
+    let bodyText = '';
+    let streamedParsed: { parsed: unknown; ttftMs?: number } | undefined;
+    let isStreamed = false;
     try {
       response = await this.fetchImpl(account.url, {
         method: 'POST',
@@ -521,7 +673,13 @@ export class AiPool {
         body: serializedBody,
         ...(controller ? { signal: controller.signal } : {}),
       });
-      bodyText = await response.text();
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+      if (response.ok && contentType.includes('text/event-stream') && response.body) {
+        isStreamed = true;
+        streamedParsed = await readSseCompletion(response, startedAt, this.now);
+      } else {
+        bodyText = await response.text();
+      }
     } catch (err) {
       const latencyMs = Math.max(0, this.now() - startedAt);
       const isTimeout =
@@ -542,6 +700,7 @@ export class AiPool {
           error,
         },
         shouldCooldown: false,
+        shouldRotateAccount: true,
       };
     } finally {
       if (timer !== undefined) {
@@ -566,16 +725,21 @@ export class AiPool {
 
     let parsed: unknown;
     let parseError: unknown;
-    try {
-      parsed = JSON.parse(bodyText);
-    } catch (err) {
-      parseError = err;
+    if (isStreamed && streamedParsed) {
+      parsed = streamedParsed.parsed;
+    } else {
+      try {
+        parsed = JSON.parse(bodyText);
+      } catch (err) {
+        parseError = err;
+      }
     }
 
     if (!response.ok) {
       const detail = parseError === undefined ? extractProviderError(parsed) : undefined;
       const evidence = [detail?.code, detail?.message].filter(Boolean).join(' ');
       const error = this.formatProviderError('HTTP', status, detail);
+      const isPayloadOrModelError = status === 400 || status === 404 || status === 422;
       return {
         diagnostic: {
           ...baseDiagnostic,
@@ -583,6 +747,7 @@ export class AiPool {
           error,
         },
         shouldCooldown: isQuotaOrThrottle(status, evidence),
+        shouldRotateAccount: !isPayloadOrModelError,
       };
     }
 
@@ -595,6 +760,7 @@ export class AiPool {
           error: this.safeDetail(`JSON inválido em HTTP ${status}: ${message} (corpo não exibido)`),
         },
         shouldCooldown: false,
+        shouldRotateAccount: true,
       };
     }
 
@@ -609,6 +775,7 @@ export class AiPool {
           error,
         },
         shouldCooldown: isQuotaOrThrottle(status, evidence),
+        shouldRotateAccount: true,
       };
     }
 
@@ -620,6 +787,7 @@ export class AiPool {
           error: `protocolo inválido em HTTP ${status}: resposta sem conteúdo nem ferramentas (corpo não exibido)`,
         },
         shouldCooldown: false,
+        shouldRotateAccount: false,
       };
     }
 
@@ -629,7 +797,10 @@ export class AiPool {
         ok: true,
       },
       raw: parsed,
+      ...(streamedParsed?.ttftMs !== undefined ? { ttftMs: streamedParsed.ttftMs } : {}),
+      streamed: isStreamed,
       shouldCooldown: false,
+      shouldRotateAccount: false,
     };
   }
 }

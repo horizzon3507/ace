@@ -1,3 +1,4 @@
+import { logAiWarn, shortModelName } from '../metrics.js';
 import type { AiPool } from './pool.js';
 import type {
   AiConfig,
@@ -17,6 +18,7 @@ export type BuildChatPayloadOptions = {
   readonly reasoningEffort?: 'low' | 'medium' | 'high';
   readonly maxTokens?: number;
   readonly temperature?: number;
+  readonly stream?: boolean;
 };
 
 export type CompleteChatOptions = {
@@ -27,6 +29,7 @@ export type CompleteChatOptions = {
   readonly maxTokens?: number;
   readonly temperature?: number;
   readonly timeoutMs?: number;
+  readonly stream?: boolean;
 };
 
 const MAX_ERROR_REASON_LEN = 240;
@@ -219,6 +222,7 @@ export function parseCompletionEnvelope(
   model: string,
   accountIndex: number,
   latencyMs: number,
+  timing?: { readonly ttftMs?: number; readonly streamed?: boolean },
 ): ChatCompletionResult {
   if (!isRecord(raw)) {
     throw new Error('Envelope de completion inválido: esperado objeto.');
@@ -240,12 +244,28 @@ export function parseCompletionEnvelope(
   const toolCalls = normalizeToolCalls(firstChoice.message.tool_calls);
   const usage = parseUsage(container.usage ?? raw.usage);
 
+  const ttftMs = timing?.ttftMs;
+  const genMs = ttftMs !== undefined ? Math.max(1, latencyMs - ttftMs) : undefined;
+  const inputTokPerSec =
+    usage?.promptTokens && (ttftMs ?? latencyMs) > 0
+      ? usage.promptTokens / ((ttftMs ?? latencyMs) / 1_000)
+      : undefined;
+  const outputTokPerSec =
+    usage?.completionTokens && (genMs ?? latencyMs) > 0
+      ? usage.completionTokens / ((genMs ?? latencyMs) / 1_000)
+      : undefined;
+
   return {
     content,
     toolCalls,
     model,
     accountIndex,
     latencyMs,
+    ...(ttftMs !== undefined ? { ttftMs } : {}),
+    ...(genMs !== undefined ? { genMs } : {}),
+    ...(inputTokPerSec !== undefined ? { inputTokPerSec } : {}),
+    ...(outputTokPerSec !== undefined ? { outputTokPerSec } : {}),
+    ...(timing?.streamed !== undefined ? { streamed: timing.streamed } : {}),
     ...(usage !== undefined ? { usage } : {}),
   };
 }
@@ -254,10 +274,17 @@ export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompleti
   const isBeam = isReflectionBeamModel(options.model);
   const isWorkersAi = isWorkersAiModel(options.model);
   const hasTools = Boolean(options.tools && options.tools.length > 0);
+  const useStream = options.stream !== false;
 
   return {
     model: options.model,
     messages: options.messages,
+    ...(useStream
+      ? {
+          stream: true,
+          stream_options: { include_usage: true },
+        }
+      : {}),
     ...(hasTools
       ? {
           tools: options.tools,
@@ -295,7 +322,8 @@ export async function completeChat(
   const maxTokens = options.maxTokens ?? config.maxCompletionTokens;
   const failures: string[] = [];
 
-  for (const model of candidates) {
+  for (let i = 0; i < candidates.length; i += 1) {
+    const model = candidates[i]!;
     const payload = buildChatPayload({
       model,
       messages: options.messages,
@@ -306,6 +334,7 @@ export async function completeChat(
       reasoningEffort: config.reasoningEffort,
       maxTokens,
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+      ...(options.stream !== undefined ? { stream: options.stream } : {}),
     });
 
     try {
@@ -315,9 +344,17 @@ export async function completeChat(
         model,
         response.accountIndex,
         response.latencyMs,
+        {
+          ...(response.ttftMs !== undefined ? { ttftMs: response.ttftMs } : {}),
+          ...(response.streamed !== undefined ? { streamed: response.streamed } : {}),
+        },
       );
     } catch (err) {
-      failures.push(`${model}: ${sanitizeErrorCause(err, config)}`);
+      const reason = sanitizeErrorCause(err, config);
+      failures.push(`${model}: ${reason}`);
+      if (i + 1 < candidates.length) {
+        logAiWarn(`${shortModelName(model)} falhou -> tentando ${shortModelName(candidates[i + 1]!)} (${reason})`);
+      }
     }
   }
 

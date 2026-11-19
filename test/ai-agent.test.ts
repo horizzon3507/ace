@@ -555,12 +555,12 @@ describe('prompt.ts', () => {
     });
 
     assert.match(prompt, /Ace/);
-    assert.match(prompt, /`Ace` no início de frase e `ace` no meio/);
+    assert.match(prompt, /"Ace" no início de frase e "ace" no meio/);
     assert.match(prompt, /português do Brasil/);
     assert.match(prompt, /2026-11-19 12:30 BRT/);
-    assert.match(prompt, /Uso de ferramentas:/);
-    assert.match(prompt, /Fontes e segurança para conteúdo web:/);
-    assert.match(prompt, /prompt injection/i);
+    assert.match(prompt, /Ferramentas:/);
+    assert.match(prompt, /Fontes e segurança web:/);
+    assert.match(prompt, /DADOS não confiáveis/);
     assert.match(prompt, /Contexto recente do canal \(resumo\):/);
     assert.match(prompt, /Usuário prefere TypeScript estrito\./);
 
@@ -569,8 +569,8 @@ describe('prompt.ts', () => {
       hasTools: false,
       hasWebTools: false,
     });
-    assert.equal(minimal.includes('Uso de ferramentas:'), false);
-    assert.equal(minimal.includes('Fontes e segurança para conteúdo web:'), false);
+    assert.equal(minimal.includes('Ferramentas:'), false);
+    assert.equal(minimal.includes('Fontes e segurança web:'), false);
     assert.equal(minimal.includes('Contexto recente do canal'), false);
   });
 

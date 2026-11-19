@@ -288,7 +288,6 @@ test('rejeita erro lógico mesmo em HTTP 200 e rotaciona para conta saudável', 
       success: true,
       result: { success: false, error: 'daily neurons quota exceeded' },
     },
-    { choices: [{ message: { content: '   ' } }] },
     '{json quebrado secret-0',
   ];
 
@@ -313,6 +312,24 @@ test('rejeita erro lógico mesmo em HTTP 200 e rotaciona para conta saudável', 
     assert.equal(res.accountIndex, 1);
     assert.equal(calls, 2);
   }
+
+  // Resposta vazia sem erro de conta faz fail-fast sem girar todas as contas
+  let emptyCalls = 0;
+  const emptyPool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'secret-0' },
+      { accountId: 'acc-1', apiToken: 'secret-1' },
+    ],
+    {
+      fetchImpl: async () => {
+        emptyCalls++;
+        return jsonResponse({ choices: [{ message: { content: '   ' } }] }, 200);
+      },
+      now: () => 5_000,
+    },
+  );
+  await assert.rejects(() => emptyPool.request(makePayload()), /protocolo inválido/);
+  assert.equal(emptyCalls, 1);
 
   // Quando todas falham com erro lógico, o erro lançado é sanitizado
   const failingPool = new AiPool([{ accountId: 'acc-0', apiToken: 'super-secret-token' }], {

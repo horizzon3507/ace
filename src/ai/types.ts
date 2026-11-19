@@ -76,6 +76,8 @@ export type ChatCompletionPayload = {
   readonly max_tokens?: number;
   readonly max_completion_tokens?: number;
   readonly temperature?: number;
+  readonly stream?: boolean;
+  readonly stream_options?: { readonly include_usage?: boolean };
   readonly chat_template_kwargs?: { readonly enable_thinking?: boolean };
   readonly reasoning_effort?: 'low' | 'medium' | 'high';
 };
@@ -86,6 +88,11 @@ export type ChatCompletionResult = {
   readonly model: string;
   readonly accountIndex: number;
   readonly latencyMs: number;
+  readonly ttftMs?: number;
+  readonly genMs?: number;
+  readonly inputTokPerSec?: number;
+  readonly outputTokPerSec?: number;
+  readonly streamed?: boolean;
   readonly usage?: {
     readonly promptTokens?: number;
     readonly completionTokens?: number;
