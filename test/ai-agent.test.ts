@@ -554,9 +554,9 @@ describe('prompt.ts', () => {
       memorySummary: '- Usuário prefere TypeScript estrito.',
     });
 
-    assert.match(prompt, /Ace/);
-    assert.match(prompt, /"Ace" no início de frase, "ace" no meio/);
-    assert.match(prompt, /português do Brasil/);
+    assert.match(prompt, /ace/i);
+    assert.match(prompt, /letra minúscula/);
+    assert.match(prompt, /português do brasil/i);
     assert.match(prompt, /2026-11-19 12:30 BRT/);
     assert.match(prompt, /Ferramentas:/);
     assert.match(prompt, /Fontes e segurança web:/);
