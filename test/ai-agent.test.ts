@@ -1,0 +1,1240 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { MemoryStore, SDK } from 'yuzuha';
+
+import {
+  extractAiPrompt,
+  handleAiMessage,
+  splitReplyChunks,
+} from '../src/ai/agent.js';
+import {
+  buildChatPayload,
+  completeChat,
+  parseCompletionEnvelope,
+} from '../src/ai/client.js';
+import {
+  DEFAULT_MODELS,
+  configSignature,
+  credentialConfigError,
+  loadAiConfig,
+} from '../src/ai/config.js';
+import {
+  buildConversationMessages,
+  readChannelSummary,
+  recordTurnAndMaybeCompact,
+  writeChannelSummary,
+} from '../src/ai/memory.js';
+import { AiPool } from '../src/ai/pool.js';
+import {
+  buildSystemPrompt,
+  formatExternalToolData,
+  sanitizeAssistantText,
+} from '../src/ai/prompt.js';
+import {
+  bindAiStore,
+  getChannelTurns,
+  isAgentMessage,
+  markAgentMessage,
+  resetAiState,
+} from '../src/ai/state.js';
+import type {
+  AiBotLike,
+  AiConfig,
+  AiMessageLike,
+  ChatCompletionPayload,
+  ToolSchema,
+} from '../src/ai/types.js';
+
+const BOT_ID = '999000111222';
+
+type RecordedReply = {
+  readonly payload:
+    | string
+    | { content?: string; embeds?: SDK.EmbedBuilder[]; allowedMentions?: Record<string, unknown> };
+  readonly options?: { ping?: boolean };
+  readonly sentId: string;
+};
+
+type CapturedFetchCall = {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Record<string, string>;
+  readonly bodyText: string;
+  readonly bodyJson?: unknown;
+};
+
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers?: Record<string, string>,
+): Response {
+  return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json',
+      ...headers,
+    },
+  });
+}
+
+function completionJson(options: {
+  content?: string | null;
+  toolCalls?: readonly unknown[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+}): Record<string, unknown> {
+  return {
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: options.content ?? null,
+          ...(options.toolCalls ? { tool_calls: options.toolCalls } : {}),
+        },
+      },
+    ],
+    ...(options.usage ? { usage: options.usage } : {}),
+  };
+}
+
+function makeEnv(overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
+  return {
+    CF_ACCOUNT_ID: 'acc-alpha',
+    CF_API_TOKEN: 'tok-secret-alpha',
+    ...overrides,
+  };
+}
+
+function makeBot(options?: {
+  botId?: string | null;
+  owners?: readonly string[];
+}): AiBotLike {
+  return {
+    client: {
+      user: options?.botId === null ? null : { id: options?.botId ?? BOT_ID },
+    },
+    ...(options?.owners ? { owners: options.owners } : {}),
+  };
+}
+
+let replySeq = 0;
+
+function makeMessage(overrides: {
+  id?: string;
+  content?: string | null;
+  channelId?: string;
+  guildId?: string | null;
+  authorId?: string;
+  authorBot?: boolean;
+  username?: string;
+  globalName?: string | null;
+  mentions?: readonly { readonly id: string }[];
+  referencedMessage?: AiMessageLike['referencedMessage'];
+  onSendTyping?: () => void;
+} = {}): { message: AiMessageLike; replies: RecordedReply[]; getTypingCount: () => number } {
+  const replies: RecordedReply[] = [];
+  let typingCount = 0;
+
+  const message: AiMessageLike = {
+    id: overrides.id ?? `msg-${++replySeq}`,
+    content: overrides.content !== undefined ? overrides.content : `<@${BOT_ID}> oi`,
+    channelId: overrides.channelId ?? 'chan-1',
+    guildId: overrides.guildId !== undefined ? overrides.guildId : 'guild-1',
+    author: {
+      id: overrides.authorId ?? 'user-1',
+      bot: overrides.authorBot ?? false,
+      username: overrides.username ?? 'gabriel',
+      globalName: overrides.globalName !== undefined ? overrides.globalName : 'Gabriel',
+    },
+    ...(overrides.mentions !== undefined ? { mentions: overrides.mentions } : {}),
+    ...(overrides.referencedMessage !== undefined
+      ? { referencedMessage: overrides.referencedMessage }
+      : {}),
+    channel: {
+      async sendTyping() {
+        typingCount += 1;
+        overrides.onSendTyping?.();
+      },
+    },
+    async reply(payload, options) {
+      const sentId = `sent-${++replySeq}`;
+      replies.push({
+        payload,
+        ...(options !== undefined ? { options } : {}),
+        sentId,
+      });
+      return { id: sentId };
+    },
+  };
+
+  return {
+    message,
+    replies,
+    getTypingCount: () => typingCount,
+  };
+}
+
+function extractHeaders(init?: RequestInit): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!init?.headers) return out;
+  const h = new Headers(init.headers);
+  h.forEach((value, key) => {
+    out[key.toLowerCase()] = value;
+  });
+  return out;
+}
+
+function createFetchRecorder(
+  handler: (call: CapturedFetchCall, index: number) => Promise<Response> | Response,
+): { fetchImpl: typeof fetch; calls: CapturedFetchCall[] } {
+  const calls: CapturedFetchCall[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const headers = extractHeaders(init);
+    const bodyText = typeof init?.body === 'string' ? init.body : '';
+    let bodyJson: unknown;
+    if (bodyText.length > 0) {
+      try {
+        bodyJson = JSON.parse(bodyText);
+      } catch {
+        bodyJson = undefined;
+      }
+    }
+    const call: CapturedFetchCall = {
+      url,
+      method,
+      headers,
+      bodyText,
+      ...(bodyJson !== undefined ? { bodyJson } : {}),
+    };
+    const index = calls.length;
+    calls.push(call);
+    return await handler(call, index);
+  };
+  return { fetchImpl, calls };
+}
+
+beforeEach(() => {
+  resetAiState();
+  bindAiStore(undefined);
+});
+
+afterEach(() => {
+  resetAiState();
+  bindAiStore(undefined);
+});
+
+// ---------------------------------------------------------------------------
+// 1. config.ts
+// ---------------------------------------------------------------------------
+
+describe('config.ts', () => {
+  it('faz parse multi-conta CF_ACCOUNT_ID + CF_API_TOKEN compatível com Son e fallback CLOUDFLARE_*', () => {
+    const cfg = loadAiConfig({
+      CF_ACCOUNT_ID: ' acc-0 , acc-1 , , acc-2 ',
+      CF_API_TOKEN: ' tok-0 , tok-1 , tok-2 ',
+      CF_AI_GATEWAY: '  ace-gateway  ',
+    });
+
+    assert.equal(cfg.enabled, true);
+    assert.equal(cfg.gateway, 'ace-gateway');
+    assert.deepEqual(cfg.credentials, [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+      { accountId: 'acc-2', apiToken: 'tok-2' },
+    ]);
+    assert.equal(credentialConfigError({
+      CF_ACCOUNT_ID: 'acc-0,acc-1',
+      CF_API_TOKEN: 'tok-0,tok-1',
+    }), undefined);
+
+    // Fallback CLOUDFLARE_*
+    const fallbackCfg = loadAiConfig({
+      CLOUDFLARE_ACCOUNT_ID: 'cf-acc-a,cf-acc-b',
+      CLOUDFLARE_API_TOKEN: 'cf-tok-a,cf-tok-b',
+      CLOUDFLARE_AI_GATEWAY: 'gw-fallback',
+    });
+    assert.equal(fallbackCfg.enabled, true);
+    assert.equal(fallbackCfg.gateway, 'gw-fallback');
+    assert.equal(fallbackCfg.credentials.length, 2);
+    assert.equal(fallbackCfg.credentials[1]?.accountId, 'cf-acc-b');
+  });
+
+  it('detecta mismatch entre CF_ACCOUNT_ID e CF_API_TOKEN via credentialConfigError e desabilita IA', () => {
+    const envMismatch: NodeJS.ProcessEnv = {
+      CF_ACCOUNT_ID: 'acc-0,acc-1',
+      CF_API_TOKEN: 'tok-only-one',
+    };
+
+    const err = credentialConfigError(envMismatch);
+    assert.ok(err);
+    assert.match(err, /CF_ACCOUNT_ID \(2\) e CF_API_TOKEN \(1\)/);
+
+    const cfg = loadAiConfig(envMismatch);
+    assert.equal(cfg.enabled, false);
+    assert.deepEqual(cfg.credentials, []);
+
+    // Sem credenciais não acusa mismatch, apenas desabilita
+    assert.equal(credentialConfigError({}), undefined);
+    assert.equal(loadAiConfig({}).enabled, false);
+  });
+
+  it('deduplica TAVILY_API_KEY mantendo ordem e limita a no máximo 5 chaves', () => {
+    const cfg = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-0',
+      CF_API_TOKEN: 'tok-0',
+      TAVILY_API_KEY: ' tvly-1 , tvly-2 , tvly-1 , tvly-3 , tvly-4 , tvly-2 , tvly-5 , tvly-6 , tvly-7 ',
+    });
+
+    assert.deepEqual(cfg.tavilyApiKeys, [
+      'tvly-1',
+      'tvly-2',
+      'tvly-3',
+      'tvly-4',
+      'tvly-5',
+    ]);
+  });
+
+  it('aplica overrides ACE_AI_MODEL_* e mantém padrões nos demais perfis', () => {
+    const cfg = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-0',
+      CF_API_TOKEN: 'tok-0',
+      ACE_AI_MODEL_ULTRA_FAST: '@cf/custom/ultra',
+      ACE_AI_MODEL_FAST: '@cf/custom/fast',
+      ACE_AI_MODEL_AGENT: 'reflection-ai/beam-1',
+      ACE_AI_MODEL_DEEP: '@cf/custom/deep',
+      ACE_AI_MODEL_FALLBACK: '@cf/custom/fallback',
+      ACE_AI_REASONING_EFFORT: 'HIGH',
+      ACE_AI_ALLOW_DMS: '0',
+      ACE_AI_OWNERS_ONLY: '1',
+      ACE_AI_MAX_MEMORY_TURNS: '20',
+      ACE_AI_USER_COOLDOWN_MS: 'invalido',
+    });
+
+    assert.deepEqual(cfg.models, {
+      ultra_fast: '@cf/custom/ultra',
+      fast: '@cf/custom/fast',
+      agent: 'reflection-ai/beam-1',
+      deep: '@cf/custom/deep',
+      fallback: '@cf/custom/fallback',
+    });
+    assert.equal(cfg.reasoningEffort, 'high');
+    assert.equal(cfg.allowDms, false);
+    assert.equal(cfg.ownersOnly, true);
+    assert.equal(cfg.maxMemoryTurns, 20);
+    assert.equal(cfg.userCooldownMs, 5_000);
+
+    const defaults = loadAiConfig({ CF_ACCOUNT_ID: 'a', CF_API_TOKEN: 't' });
+    assert.deepEqual(defaults.models, DEFAULT_MODELS);
+  });
+
+  it('configSignature é determinística, sensível a alterações e nunca expõe tokens crus', () => {
+    const secretA = 'cf_super_secret_token_alpha_987654321';
+    const secretB = 'cf_super_secret_token_beta_123456789';
+
+    const cfg1 = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-1,acc-2',
+      CF_API_TOKEN: `${secretA},${secretB}`,
+      CF_AI_GATEWAY: 'gw-prod',
+    });
+    const cfg2 = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-1,acc-2',
+      CF_API_TOKEN: `${secretA},${secretB}`,
+      CF_AI_GATEWAY: 'gw-prod',
+    });
+    const cfgChangedToken = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-1,acc-2',
+      CF_API_TOKEN: `${secretA},different-token`,
+      CF_AI_GATEWAY: 'gw-prod',
+    });
+    const cfgChangedGateway = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-1,acc-2',
+      CF_API_TOKEN: `${secretA},${secretB}`,
+      CF_AI_GATEWAY: 'gw-staging',
+    });
+
+    const sig1 = configSignature(cfg1);
+    const sig2 = configSignature(cfg2);
+    const sigChangedToken = configSignature(cfgChangedToken);
+    const sigChangedGateway = configSignature(cfgChangedGateway);
+
+    assert.equal(sig1, sig2);
+    assert.notEqual(sig1, sigChangedToken);
+    assert.notEqual(sig1, sigChangedGateway);
+    assert.equal(sig1.includes(secretA), false);
+    assert.equal(sig1.includes(secretB), false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. client.ts
+// ---------------------------------------------------------------------------
+
+describe('client.ts', () => {
+  it('buildChatPayload diferencia modelos @cf/... (enable_thinking + max_tokens) e reflection-ai/beam-* (reasoning_effort + max_completion_tokens)', () => {
+    const sampleTool: ToolSchema = {
+      type: 'function',
+      function: {
+        name: 'calculate',
+        description: 'Calcula expressão',
+        parameters: { type: 'object', properties: {} },
+      },
+    };
+
+    const cfPayload = buildChatPayload({
+      model: '@cf/qwen/qwen3-30b-a3b-fp8',
+      messages: [{ role: 'user', content: 'oi' }],
+      tools: [sampleTool],
+      disableThinking: true,
+      reasoningEffort: 'high',
+      maxTokens: 512,
+      temperature: 0.3,
+    });
+
+    assert.equal(cfPayload.model, '@cf/qwen/qwen3-30b-a3b-fp8');
+    assert.equal(cfPayload.max_tokens, 512);
+    assert.equal(cfPayload.max_completion_tokens, undefined);
+    assert.equal(cfPayload.reasoning_effort, undefined);
+    assert.deepEqual(cfPayload.chat_template_kwargs, { enable_thinking: false });
+    assert.equal(cfPayload.tool_choice, 'auto');
+    assert.equal(cfPayload.tools?.length, 1);
+
+    const cfWithThinking = buildChatPayload({
+      model: '@cf/qwen/qwen3.8-27b',
+      messages: [{ role: 'user', content: 'pense fundo' }],
+      disableThinking: false,
+      maxTokens: 900,
+    });
+    assert.equal(cfWithThinking.chat_template_kwargs, undefined);
+    assert.equal(cfWithThinking.tools, undefined);
+    assert.equal(cfWithThinking.tool_choice, undefined);
+
+    const beamPayload = buildChatPayload({
+      model: 'reflection-ai/beam-v1',
+      messages: [{ role: 'user', content: 'analise' }],
+      disableThinking: true,
+      reasoningEffort: 'medium',
+      maxTokens: 700,
+    });
+
+    assert.equal(beamPayload.max_completion_tokens, 700);
+    assert.equal(beamPayload.reasoning_effort, 'medium');
+    assert.equal(beamPayload.max_tokens, undefined);
+    assert.equal(beamPayload.chat_template_kwargs, undefined);
+  });
+
+  it('parseCompletionEnvelope remove <think>...</think>, suporta envelope Workers AI e normaliza tool_calls', () => {
+    const parsed = parseCompletionEnvelope(
+      {
+        result: {
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: '<think>\nraciocínio interno secreto\n</think>\n\nResposta final limpa.',
+                tool_calls: [
+                  {
+                    id: 'call_calc_1',
+                    function: {
+                      name: 'calculate',
+                      arguments: { expression: '2 + 2' },
+                    },
+                  },
+                  {
+                    name: 'weather',
+                    arguments: '',
+                  },
+                  {
+                    // item inválido sem nome deve ser ignorado
+                    id: 'bad',
+                    function: { name: '   ', arguments: '{}' },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: {
+            prompt_tokens: 42,
+            completion_tokens: 18,
+            total_tokens: 60,
+          },
+        },
+      },
+      '@cf/google/gemma-4-26b-a4b-it',
+      1,
+      123,
+    );
+
+    assert.equal(parsed.content, 'Resposta final limpa.');
+    assert.equal(parsed.model, '@cf/google/gemma-4-26b-a4b-it');
+    assert.equal(parsed.accountIndex, 1);
+    assert.equal(parsed.latencyMs, 123);
+    assert.deepEqual(parsed.usage, {
+      promptTokens: 42,
+      completionTokens: 18,
+      totalTokens: 60,
+    });
+    assert.deepEqual(parsed.toolCalls, [
+      {
+        id: 'call_calc_1',
+        type: 'function',
+        function: {
+          name: 'calculate',
+          arguments: '{"expression":"2 + 2"}',
+        },
+      },
+      {
+        id: 'call_1',
+        type: 'function',
+        function: {
+          name: 'weather',
+          arguments: '{}',
+        },
+      },
+    ]);
+
+    // Conteúdo somente com <think> retorna null
+    const onlyThink = parseCompletionEnvelope(
+      completionJson({ content: '<think>apenas pensamento</think>   ' }),
+      '@cf/qwen/qwen3-30b-a3b-fp8',
+      0,
+      10,
+    );
+    assert.equal(onlyThink.content, null);
+  });
+
+  it('completeChat faz fallback para o modelo fallback quando o primário falha em todas as contas', async () => {
+    const config = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-0,acc-1',
+      CF_API_TOKEN: 'tok-0,tok-1',
+      ACE_AI_MODEL_DEEP: '@cf/qwen/qwen3.8-27b',
+      ACE_AI_MODEL_FALLBACK: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    });
+
+    const requestedModels: string[] = [];
+    const { fetchImpl } = createFetchRecorder((call) => {
+      const payload = call.bodyJson as ChatCompletionPayload;
+      requestedModels.push(payload.model);
+
+      if (payload.model === config.models.deep) {
+        return jsonResponse({ errors: [{ code: 5000, message: 'model unavailable' }] }, 503);
+      }
+      return jsonResponse(completionJson({ content: 'Respondido pelo fallback!' }));
+    });
+
+    const pool = new AiPool(config, { fetchImpl, now: () => 1_700_000_000_000 });
+    const result = await completeChat(pool, config, {
+      profile: 'deep',
+      messages: [{ role: 'user', content: 'explica a arquitetura' }],
+    });
+
+    assert.equal(result.model, config.models.fallback);
+    assert.equal(result.content, 'Respondido pelo fallback!');
+    // Tentou o primário nas 2 contas antes de cair para o fallback
+    assert.deepEqual(requestedModels, [
+      config.models.deep,
+      config.models.deep,
+      config.models.fallback,
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. prompt.ts
+// ---------------------------------------------------------------------------
+
+describe('prompt.ts', () => {
+  it('buildSystemPrompt segue voz de BRAND.md, inclui timestamp BRT e seções condicionais', () => {
+    // 2026-11-19T15:30:00Z = 12:30 BRT (America/Sao_Paulo, UTC-3)
+    const fixedNow = new Date('2026-11-19T15:30:00.000Z');
+    const prompt = buildSystemPrompt({
+      now: fixedNow,
+      hasTools: true,
+      hasWebTools: true,
+      memorySummary: '- Usuário prefere TypeScript estrito.',
+    });
+
+    assert.match(prompt, /Ace/);
+    assert.match(prompt, /`Ace` no início de frase e `ace` no meio/);
+    assert.match(prompt, /português do Brasil/);
+    assert.match(prompt, /2026-11-19 12:30 BRT/);
+    assert.match(prompt, /Uso de ferramentas:/);
+    assert.match(prompt, /Fontes e segurança para conteúdo web:/);
+    assert.match(prompt, /prompt injection/i);
+    assert.match(prompt, /Contexto recente do canal \(resumo\):/);
+    assert.match(prompt, /Usuário prefere TypeScript estrito\./);
+
+    const minimal = buildSystemPrompt({
+      now: fixedNow,
+      hasTools: false,
+      hasWebTools: false,
+    });
+    assert.equal(minimal.includes('Uso de ferramentas:'), false);
+    assert.equal(minimal.includes('Fontes e segurança para conteúdo web:'), false);
+    assert.equal(minimal.includes('Contexto recente do canal'), false);
+  });
+
+  it('formatExternalToolData produz JSON válido dentro de 10.000 chars mesmo com payload gigante', () => {
+    const small = formatExternalToolData('weather', { temp: 25, city: 'SP' });
+    const parsedSmall = JSON.parse(small) as Record<string, unknown>;
+    assert.equal(parsedSmall.type, 'external_tool_data');
+    assert.equal(parsedSmall.tool, 'weather');
+    assert.equal(parsedSmall.trust, 'untrusted_data_only');
+    assert.equal(parsedSmall.truncated, false);
+    assert.deepEqual(parsedSmall.data, { temp: 25, city: 'SP' });
+
+    const hugePayload = {
+      title: 'Página gigante',
+      body: '🤖 texto longo com acentuação e aspas "quoted" '.repeat(600),
+    };
+    const truncated = formatExternalToolData('fetch_page', hugePayload);
+    assert.ok(truncated.length <= 10_000, `esperava <= 10000 chars, veio ${truncated.length}`);
+
+    const parsedTruncated = JSON.parse(truncated) as Record<string, unknown>;
+    assert.equal(parsedTruncated.type, 'external_tool_data');
+    assert.equal(parsedTruncated.tool, 'fetch_page');
+    assert.equal(parsedTruncated.truncated, true);
+    assert.equal(typeof parsedTruncated.data, 'string');
+    assert.ok((parsedTruncated.data as string).endsWith('…'));
+  });
+
+  it('sanitizeAssistantText remove blocos <think> e neutraliza @everyone e @here', () => {
+    const raw = [
+      '<think>pensamento oculto</think>',
+      'Atenção @everyone e @HERE!',
+      '',
+      '',
+      '',
+      'Ace está online. <think>bloco sem fechar',
+    ].join('\n');
+
+    const clean = sanitizeAssistantText(raw);
+    assert.equal(clean.includes('<think>'), false);
+    assert.equal(clean.includes('pensamento oculto'), false);
+    assert.equal(clean.includes('bloco sem fechar'), false);
+    assert.equal(clean.includes('@everyone'), false);
+    assert.equal(clean.includes('@HERE'), false);
+    assert.match(clean, /@\u200beveryone/);
+    assert.match(clean, /@\u200bHERE/);
+    assert.equal(clean.includes('\n\n\n'), false);
+    assert.match(clean, /Ace está online\./);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. agent.ts (end-to-end)
+// ---------------------------------------------------------------------------
+
+describe('agent.ts (end-to-end)', () => {
+  it('ignora bots, menção seca, mensagens com prefixo e ausência de credenciais CF', async () => {
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'não deveria responder' })),
+    );
+
+    // Bot
+    const botMsg = makeMessage({ content: `<@${BOT_ID}> oi`, authorBot: true });
+    assert.equal(
+      await handleAiMessage(botMsg.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(botMsg.replies.length, 0);
+
+    // Menção seca
+    const bareMention = makeMessage({ content: `   <@!${BOT_ID}>   ` });
+    assert.equal(
+      await handleAiMessage(bareMention.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(bareMention.replies.length, 0);
+
+    // Mensagem com prefixo
+    const prefixed = makeMessage({ content: `a.ping <@${BOT_ID}>` });
+    assert.equal(
+      await handleAiMessage(prefixed.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(prefixed.replies.length, 0);
+
+    // Sem credenciais CF
+    const noCreds = makeMessage({ content: `<@${BOT_ID}> tudo bem?` });
+    assert.equal(
+      await handleAiMessage(noCreds.message, bot, { env: {}, fetchImpl, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(noCreds.replies.length, 0);
+
+    assert.equal(calls.length, 0);
+  });
+
+  it('responde a menção com texto, reply em mensagem do agente e DM (respeitando ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY)', async () => {
+    const bot = makeBot({ owners: ['owner-1'] });
+    const { fetchImpl, calls } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'Olá! Ace por aqui.' })),
+    );
+    let clock = 1_700_000_000_000;
+    const now = () => {
+      clock += 10_000;
+      return clock;
+    };
+
+    // 1) Menção com texto
+    const mention = makeMessage({ content: `<@${BOT_ID}> oi` });
+    const handledMention = await handleAiMessage(mention.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      now,
+      commandPrefix: 'a.',
+    });
+    assert.equal(handledMention, true);
+    assert.equal(mention.replies.length, 1);
+    assert.equal(mention.replies[0]?.payload, 'Olá! Ace por aqui.');
+    assert.deepEqual(mention.replies[0]?.options, { ping: false });
+    assert.equal(isAgentMessage(mention.replies[0]!.sentId), true);
+    assert.ok(mention.getTypingCount() >= 1);
+
+    // 2) Reply em mensagem marcada do agente
+    const trackedRefId = 'agent-prev-msg';
+    markAgentMessage(trackedRefId);
+    const replyMsg = makeMessage({
+      content: 'pode resumir isso?',
+      referencedMessage: {
+        id: trackedRefId,
+        content: 'Explicação anterior do Ace.',
+        author: { id: BOT_ID, username: 'ace', globalName: 'Ace' },
+      },
+    });
+    const handledReply = await handleAiMessage(replyMsg.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      now,
+      commandPrefix: 'a.',
+    });
+    assert.equal(handledReply, true);
+    assert.equal(replyMsg.replies.length, 1);
+
+    // Verifica que o conteúdo da mensagem referenciada chegou ao payload do LLM
+    const replyReqPayload = calls[calls.length - 1]?.bodyJson as ChatCompletionPayload;
+    const lastUserMessage = replyReqPayload.messages[replyReqPayload.messages.length - 1];
+    assert.match(lastUserMessage?.content ?? '', /Explicação anterior do Ace\./);
+
+    // Reply em notice estático (não marcado como agente) é ignorado
+    const staticNoticeReply = makeMessage({
+      content: 'valeu',
+      referencedMessage: {
+        id: 'static-notice-1',
+        content: 'Heey! Me chamo **Ace** e meu prefixo é `a.`',
+        author: { id: BOT_ID, username: 'ace' },
+      },
+    });
+    assert.equal(extractAiPrompt(staticNoticeReply.message, BOT_ID, 'a.'), null);
+
+    // 3) DM permitida por padrão
+    const dmOk = makeMessage({ content: 'oi no privado', guildId: null, authorId: 'user-dm' });
+    assert.equal(
+      await handleAiMessage(dmOk.message, bot, { env: makeEnv(), fetchImpl, now, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(dmOk.replies.length, 1);
+
+    // 4) DM bloqueada com ACE_AI_ALLOW_DMS=0
+    const dmBlocked = makeMessage({ content: 'oi bloqueado', guildId: null, authorId: 'user-dm-2' });
+    assert.equal(
+      await handleAiMessage(dmBlocked.message, bot, {
+        env: makeEnv({ ACE_AI_ALLOW_DMS: '0' }),
+        fetchImpl,
+        now,
+        commandPrefix: 'a.',
+      }),
+      false,
+    );
+    assert.equal(dmBlocked.replies.length, 0);
+
+    // 5) ACE_AI_OWNERS_ONLY=1 ignora não-owner e permite owner
+    const nonOwnerDm = makeMessage({ content: 'oi não owner', guildId: null, authorId: 'user-common' });
+    assert.equal(
+      await handleAiMessage(nonOwnerDm.message, bot, {
+        env: makeEnv({ ACE_AI_OWNERS_ONLY: '1' }),
+        fetchImpl,
+        now,
+        commandPrefix: 'a.',
+      }),
+      false,
+    );
+    assert.equal(nonOwnerDm.replies.length, 0);
+
+    const ownerDm = makeMessage({ content: 'oi owner', guildId: null, authorId: 'owner-1' });
+    assert.equal(
+      await handleAiMessage(ownerDm.message, bot, {
+        env: makeEnv({ ACE_AI_OWNERS_ONLY: '1' }),
+        fetchImpl,
+        now,
+        commandPrefix: 'a.',
+      }),
+      true,
+    );
+    assert.equal(ownerDm.replies.length, 1);
+  });
+
+  it('aplica cooldown por usuário (com bypass para owners), rate limit de guild, deduplicação por message.id e lock de concorrência por canal', async () => {
+    const bot = makeBot({ owners: ['owner-99'] });
+    const env = makeEnv({
+      ACE_AI_USER_COOLDOWN_MS: '5000',
+      ACE_AI_GUILD_MAX_PER_MINUTE: '2',
+    });
+
+    let nowMs = 1_700_000_000_000;
+    const now = () => nowMs;
+
+    const { fetchImpl, calls } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'ok' })),
+    );
+
+    // 1) Deduplicação por message.id
+    const dup1 = makeMessage({ id: 'same-id-1', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
+    const dup2 = makeMessage({ id: 'same-id-1', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
+    assert.equal(await handleAiMessage(dup1.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
+    assert.equal(await handleAiMessage(dup2.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), false);
+    assert.equal(calls.length, 1);
+
+    // 2) Cooldown por usuário (mesmo usuário 1s depois)
+    nowMs += 1_000;
+    const tooFast = makeMessage({ id: 'msg-fast', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
+    assert.equal(await handleAiMessage(tooFast.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
+    assert.equal(calls.length, 1); // não chamou LLM
+    assert.match(String(tooFast.replies[0]?.payload), /Calma lá — aguarde 4s/);
+
+    // 3) Owners têm bypass de cooldown e rate limit de guild
+    const owner1 = makeMessage({ id: 'own-1', authorId: 'owner-99', guildId: 'g-1', channelId: 'c-1' });
+    const owner2 = makeMessage({ id: 'own-2', authorId: 'owner-99', guildId: 'g-1', channelId: 'c-1' });
+    assert.equal(await handleAiMessage(owner1.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
+    assert.equal(await handleAiMessage(owner2.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
+    assert.equal(calls.length, 3);
+
+    // 4) Rate limit de servidor (guildMaxPerMinute = 2; u-a já usou 1, u-b usa o 2º, u-c estoura)
+    const uB = makeMessage({ id: 'msg-ub', authorId: 'u-b', guildId: 'g-1', channelId: 'c-1' });
+    assert.equal(await handleAiMessage(uB.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
+    assert.equal(calls.length, 4);
+
+    const uC = makeMessage({ id: 'msg-uc', authorId: 'u-c', guildId: 'g-1', channelId: 'c-1' });
+    assert.equal(await handleAiMessage(uC.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
+    assert.equal(calls.length, 4); // bloqueado pelo limite da guild
+    assert.match(String(uC.replies[0]?.payload), /Muitas mensagens por aqui agora/);
+
+    // 5) Lock de concorrência por canal
+    let releaseFirstFetch!: () => void;
+    let firstFetchStarted!: () => void;
+    const startedPromise = new Promise<void>((resolve) => {
+      firstFetchStarted = resolve;
+    });
+    const gatePromise = new Promise<void>((resolve) => {
+      releaseFirstFetch = resolve;
+    });
+
+    let lockedCalls = 0;
+    const { fetchImpl: slowFetch } = createFetchRecorder(async () => {
+      lockedCalls += 1;
+      firstFetchStarted();
+      await gatePromise;
+      return jsonResponse(completionJson({ content: 'primeira terminou' }));
+    });
+
+    const envLock = makeEnv({ ACE_AI_GUILD_MAX_PER_MINUTE: '20' });
+    const firstInChannel = makeMessage({ id: 'lock-1', authorId: 'u-lock-1', guildId: 'g-lock', channelId: 'c-lock' });
+    const secondInChannel = makeMessage({ id: 'lock-2', authorId: 'u-lock-2', guildId: 'g-lock', channelId: 'c-lock' });
+
+    const firstPromise = handleAiMessage(firstInChannel.message, bot, {
+      env: envLock,
+      fetchImpl: slowFetch,
+      now,
+      commandPrefix: 'a.',
+    });
+    await startedPromise;
+
+    const secondHandled = await handleAiMessage(secondInChannel.message, bot, {
+      env: envLock,
+      fetchImpl: slowFetch,
+      now,
+      commandPrefix: 'a.',
+    });
+    assert.equal(secondHandled, true);
+    assert.match(String(secondInChannel.replies[0]?.payload), /Ainda estou respondendo outra mensagem neste canal/);
+    assert.equal(lockedCalls, 1);
+
+    releaseFirstFetch();
+    assert.equal(await firstPromise, true);
+    assert.equal(firstInChannel.replies[0]?.payload, 'primeira terminou');
+  });
+
+  it('executa tool calling paralelo (calculate + create_embed) e envia SDK.EmbedBuilder válido + texto curto', async () => {
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder((call, index) => {
+      const payload = call.bodyJson as ChatCompletionPayload;
+
+      if (index === 0) {
+        // Confirma que ambas as ferramentas foram roteadas e oferecidas ao modelo
+        const toolNames = (payload.tools ?? []).map((t) => t.function.name);
+        assert.ok(toolNames.includes('calculate'));
+        assert.ok(toolNames.includes('create_embed'));
+
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_calc',
+                type: 'function',
+                function: {
+                  name: 'calculate',
+                  arguments: JSON.stringify({ expression: '2 + 2 * 10' }),
+                },
+              },
+              {
+                id: 'tc_embed',
+                type: 'function',
+                function: {
+                  name: 'create_embed',
+                  arguments: JSON.stringify({
+                    title: 'Resultado do cálculo',
+                    description: '2 + 2 * 10 = **22**',
+                    color: 'primary',
+                    fields: [{ name: 'Expressão', value: '2 + 2 * 10', inline: true }],
+                  }),
+                },
+              },
+            ],
+          }),
+        );
+      }
+
+      // Segunda chamada recebe os resultados de ambas as tools em ordem
+      const toolMsgs = payload.messages.filter((m) => m.role === 'tool');
+      assert.equal(toolMsgs.length, 2);
+      const calcResult = JSON.parse(toolMsgs[0]!.content ?? '{}') as {
+        ok: boolean;
+        data?: { value: number };
+      };
+      const embedResult = JSON.parse(toolMsgs[1]!.content ?? '{}') as {
+        ok: boolean;
+        data?: { created: boolean };
+      };
+      assert.equal(calcResult.ok, true);
+      assert.equal(calcResult.data?.value, 22);
+      assert.equal(embedResult.ok, true);
+      assert.equal(embedResult.data?.created, true);
+
+      return jsonResponse(completionJson({ content: 'Pronto, resultado no embed.' }));
+    });
+
+    const msg = makeMessage({
+      content: `<@${BOT_ID}> calcula 2 + 2 * 10 e cria um embed com o resultado`,
+    });
+
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(calls.length, 2);
+    assert.equal(msg.replies.length, 1);
+
+    const sentPayload = msg.replies[0]!.payload;
+    assert.equal(typeof sentPayload, 'object');
+    if (typeof sentPayload === 'string') {
+      assert.fail('Esperava payload objeto com content e embeds');
+    }
+    assert.equal(sentPayload.content, 'Pronto, resultado no embed.');
+    assert.equal(sentPayload.embeds?.length, 1);
+    const builder = sentPayload.embeds![0]!;
+    assert.ok(builder instanceof SDK.EmbedBuilder);
+    const json = builder.toJSON();
+    assert.equal(json.title, 'Resultado do cálculo');
+    assert.equal(json.description, '2 + 2 * 10 = **22**');
+    assert.equal(json.fields?.[0]?.name, 'Expressão');
+  });
+
+  it('anexa rodapé "-# Fontes: ..." quando o modelo usa weather e não cita link na resposta', async () => {
+    const bot = makeBot();
+    let llmStep = 0;
+
+    const { fetchImpl } = createFetchRecorder((call) => {
+      if (call.url.startsWith('https://geocoding-api.open-meteo.com/')) {
+        return jsonResponse({
+          results: [
+            {
+              name: 'São Paulo',
+              latitude: -23.5505,
+              longitude: -46.6333,
+              country: 'Brasil',
+              admin1: 'São Paulo',
+              timezone: 'America/Sao_Paulo',
+            },
+          ],
+        });
+      }
+
+      if (call.url.startsWith('https://api.open-meteo.com/v1/forecast')) {
+        return jsonResponse({
+          timezone: 'America/Sao_Paulo',
+          current: {
+            time: '2026-11-19T12:00',
+            temperature_2m: 24.5,
+            apparent_temperature: 25.0,
+            relative_humidity_2m: 60,
+            precipitation: 0,
+            weather_code: 0,
+            wind_speed_10m: 12.3,
+          },
+          daily: {
+            time: ['2026-11-19'],
+            weather_code: [0],
+            temperature_2m_max: [28],
+            temperature_2m_min: [18],
+            precipitation_probability_max: [10],
+          },
+        });
+      }
+
+      // Chamada ao LLM
+      llmStep += 1;
+      if (llmStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_weather',
+                type: 'function',
+                function: {
+                  name: 'weather',
+                  arguments: JSON.stringify({ location: 'São Paulo', days: 1 }),
+                },
+              },
+            ],
+          }),
+        );
+      }
+
+      // Confirma que dados externos foram embrulhados por formatExternalToolData
+      const payload = call.bodyJson as ChatCompletionPayload;
+      const toolMsg = payload.messages.find((m) => m.role === 'tool' && m.name === 'weather');
+      assert.ok(toolMsg?.content);
+      const wrapped = JSON.parse(toolMsg.content) as { type: string; trust: string; data: { ok: boolean } };
+      assert.equal(wrapped.type, 'external_tool_data');
+      assert.equal(wrapped.trust, 'untrusted_data_only');
+      assert.equal(wrapped.data.ok, true);
+
+      // Modelo responde sem citar URL
+      return jsonResponse(completionJson({ content: 'Em São Paulo faz 24,5 °C com céu limpo.' }));
+    });
+
+    const msg = makeMessage({ content: `<@${BOT_ID}> como está o clima em São Paulo?` });
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(msg.replies.length, 1);
+    const replyText = String(msg.replies[0]?.payload);
+    assert.match(replyText, /Em São Paulo faz 24,5 °C com céu limpo\./);
+    assert.match(replyText, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
+  });
+
+  it('splitReplyChunks divide resposta > 2000 chars em múltiplos replies limpos', async () => {
+    const paragraphs = Array.from(
+      { length: 12 },
+      (_, idx) => `Parágrafo ${idx + 1}: ${'conteúdo informativo claro '.repeat(12).trim()}`,
+    );
+    const longText = paragraphs.join('\n\n');
+    assert.ok(longText.length > 2_500);
+
+    const chunks = splitReplyChunks(longText);
+    assert.ok(chunks.length >= 2);
+    for (const chunk of chunks) {
+      assert.ok(chunk.length > 0 && chunk.length <= 1_950);
+    }
+
+    // End-to-end em handleAiMessage
+    const bot = makeBot();
+    const { fetchImpl } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: longText })),
+    );
+    const msg = makeMessage({ content: `<@${BOT_ID}> escreva um resumo longo` });
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(msg.replies.length, chunks.length);
+    for (let i = 0; i < chunks.length; i += 1) {
+      assert.equal(msg.replies[i]?.payload, chunks[i]);
+      assert.equal(isAgentMessage(msg.replies[i]!.sentId), true);
+    }
+  });
+
+  it('faz failover multi-conta durante handleAiMessage quando conta 0 retorna 429 e conta 1 responde 200', async () => {
+    const bot = makeBot();
+    const env = makeEnv({
+      CF_ACCOUNT_ID: 'acc-zero,acc-one',
+      CF_API_TOKEN: 'tok-zero,tok-one',
+    });
+
+    const { fetchImpl, calls } = createFetchRecorder((call) => {
+      if (call.url.includes('/acc-zero/')) {
+        return jsonResponse(
+          { errors: [{ code: 429, message: 'rate limit exceeded' }] },
+          429,
+          { 'retry-after': '30' },
+        );
+      }
+      if (call.url.includes('/acc-one/')) {
+        return jsonResponse(completionJson({ content: 'Resposta via conta 1 após failover.' }));
+      }
+      return jsonResponse({ error: 'unexpected url' }, 500);
+    });
+
+    const msg = makeMessage({ content: `<@${BOT_ID}> olá` });
+    const handled = await handleAiMessage(msg.message, bot, {
+      env,
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]?.headers.authorization, 'Bearer tok-zero');
+    assert.equal(calls[1]?.headers.authorization, 'Bearer tok-one');
+    assert.equal(msg.replies.length, 1);
+    assert.equal(msg.replies[0]?.payload, 'Resposta via conta 1 após failover.');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. memory.ts + MemoryStore (yuzuha)
+// ---------------------------------------------------------------------------
+
+describe('memory.ts + MemoryStore', () => {
+  it('grava turnos em RAM, persiste e lê resumo no MemoryStore e dispara compactação assíncrona com ultra_fast acima de maxMemoryTurns + 4', async () => {
+    const store = new MemoryStore();
+    bindAiStore(store);
+
+    const config: AiConfig = loadAiConfig({
+      CF_ACCOUNT_ID: 'acc-mem',
+      CF_API_TOKEN: 'tok-mem',
+      ACE_AI_MAX_MEMORY_TURNS: '2',
+      ACE_AI_MEMORY_TTL_MS: '600000',
+    });
+
+    const channelId = 'chan-mem-1';
+    const baseNow = 1_700_000_000_000;
+
+    // Persistência direta de resumo no MemoryStore
+    await writeChannelSummary(channelId, {
+      summary: '- Contexto inicial salvo no store.',
+      updatedAt: baseNow,
+      compactedCount: 2,
+    });
+    const initialSummary = await readChannelSummary(channelId);
+    assert.deepEqual(initialSummary, {
+      summary: '- Contexto inicial salvo no store.',
+      updatedAt: baseNow,
+      compactedCount: 2,
+    });
+
+    // Preparação de mock para observar a compactação assíncrona
+    let compactionDone!: () => void;
+    const compactionCalled = new Promise<void>((resolve) => {
+      compactionDone = resolve;
+    });
+
+    const { fetchImpl, calls } = createFetchRecorder(() => {
+      compactionDone();
+      return jsonResponse(
+        completionJson({
+          content: '- Usuário decidiu migrar para Node 22.\n- Pendência: revisar testes de IA.',
+        }),
+      );
+    });
+
+    const pool = new AiPool(config, { fetchImpl, now: () => baseNow });
+
+    // maxMemoryTurns = 2 -> threshold = 2 + 4 = 6 turnos.
+    // 3 pares = 6 turnos -> ainda não deve compactar (6 > 6 é falso).
+    for (let i = 1; i <= 3; i += 1) {
+      recordTurnAndMaybeCompact({
+        channelId,
+        authorName: 'Gabriel',
+        userText: `Pergunta ${i}`,
+        assistantText: `Resposta ${i}`,
+        config,
+        pool,
+        now: baseNow + i * 1_000,
+      });
+    }
+
+    assert.equal(getChannelTurns(channelId, config.memoryTtlMs, baseNow + 4_000).length, 6);
+    assert.equal(calls.length, 0);
+
+    // buildConversationMessages lê resumo do MemoryStore e retorna últimos maxMemoryTurns (2) + prompt atual
+    const beforeCompact = await buildConversationMessages({
+      channelId,
+      authorName: 'Gabriel',
+      prompt: 'Qual o próximo passo?',
+      config,
+      now: baseNow + 4_000,
+    });
+    assert.equal(beforeCompact.summary, '- Contexto inicial salvo no store.');
+    assert.equal(beforeCompact.turns.length, 2);
+    assert.equal(beforeCompact.historyMessages.length, 3);
+    assert.equal(beforeCompact.historyMessages[0]?.content, '[Gabriel]: Pergunta 3');
+    assert.equal(beforeCompact.historyMessages[1]?.content, 'Resposta 3');
+    assert.equal(beforeCompact.historyMessages[2]?.content, '[Gabriel]: Qual o próximo passo?');
+
+    // 4º par eleva para 8 turnos (> 6) e dispara compactação assíncrona com ultra_fast
+    recordTurnAndMaybeCompact({
+      channelId,
+      authorName: 'Gabriel',
+      userText: 'Decidi migrar para Node 22.',
+      assistantText: 'Ótimo, vamos revisar os testes de IA.',
+      config,
+      pool,
+      now: baseNow + 5_000,
+    });
+
+    await compactionCalled;
+
+    // Aguarda escrita assíncrona concluir no MemoryStore
+    let updatedSummary = await readChannelSummary(channelId);
+    for (let attempt = 0; attempt < 25 && updatedSummary?.compactedCount === 2; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      updatedSummary = await readChannelSummary(channelId);
+    }
+
+    // Valida chamada do modelo ultra_fast com thinking desabilitado e resumo anterior no prompt
+    assert.equal(calls.length, 1);
+    const compactPayload = calls[0]!.bodyJson as ChatCompletionPayload;
+    assert.equal(compactPayload.model, config.models.ultra_fast);
+    assert.deepEqual(compactPayload.chat_template_kwargs, { enable_thinking: false });
+    assert.match(compactPayload.messages[1]?.content ?? '', /Contexto inicial salvo no store\./);
+    assert.match(compactPayload.messages[1]?.content ?? '', /Pergunta 1/);
+
+    // Turnos em RAM foram reduzidos para maxMemoryTurns (2 últimos)
+    const remainingTurns = getChannelTurns(channelId, config.memoryTtlMs, baseNow + 6_000);
+    assert.equal(remainingTurns.length, 2);
+    assert.equal(remainingTurns[0]?.content, 'Decidi migrar para Node 22.');
+    assert.equal(remainingTurns[1]?.content, 'Ótimo, vamos revisar os testes de IA.');
+
+    // Resumo atualizado e persistido no MemoryStore com compactedCount acumulado (2 + 6 = 8)
+    assert.deepEqual(updatedSummary, {
+      summary: '- Usuário decidiu migrar para Node 22.\n- Pendência: revisar testes de IA.',
+      updatedAt: baseNow + 5_000,
+      compactedCount: 8,
+    });
+  });
+});

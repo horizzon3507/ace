@@ -32,6 +32,7 @@ const rest = {
   replyEmojiList: async () => undefined,
   replyEmojiIdDrop: async () => undefined,
   startPaginator: async () => undefined,
+  handleAiMessage: async () => false,
 };
 
 test('install troca menção, prefixo, cor e cargo no mesmo objeto', async () => {

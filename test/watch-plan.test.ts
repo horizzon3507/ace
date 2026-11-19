@@ -17,6 +17,9 @@ test('classifica o que a cli recarrega', () => {
   assert.equal(classifyChange('src/term.ts'), 'restart');
   assert.equal(classifyChange('src/live.ts'), 'restart');
   assert.equal(classifyChange('src/context.ts'), 'ignore');
+  assert.equal(classifyChange('src/ai/types.ts'), 'ignore');
+  assert.equal(classifyChange('src/ai/agent.ts'), 'runtime');
+  assert.equal(classifyChange('src/ai/state.ts'), 'restart');
   assert.equal(classifyChange('commands/ping.d.ts'), 'ignore');
   assert.equal(classifyChange('node_modules/yuzuha/dist/cli.js'), 'ignore');
   assert.equal(classifyChange('assets/ace.svg'), 'ignore');

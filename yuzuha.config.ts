@@ -1,7 +1,8 @@
 import { defineConfig, SDK, type Command } from 'yuzuha';
+import { bindAiStore } from './src/ai/state.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { bindGuildPrefixes, guildPrefix } from './src/guild-prefix.js';
-import { grantJoinRole, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
+import { grantJoinRole, handleAiMessage, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
 
 export default defineConfig({
   name: 'ace',
@@ -30,6 +31,7 @@ export default defineConfig({
   setup(bot) {
     bindGuildPrefixes(bot.store);
     bindGuildAutoroles(bot.store);
+    bindAiStore(bot.store);
     let cachedCommands: readonly Command[] = [];
     let cachedNames: readonly string[] = Object.freeze([]);
     const getCommandNames = (): readonly string[] => {
@@ -62,9 +64,12 @@ export default defineConfig({
         return;
       }
       const p = await guildPrefix(message.guildId) ?? prefix();
-      if (!message.content.startsWith(p)) return;
-      const missing = unknownCommandMessage(message.content, p, getCommandNames());
-      if (missing) await message.reply(missing, { ping: false });
+      if (message.content.startsWith(p)) {
+        const missing = unknownCommandMessage(message.content, p, getCommandNames());
+        if (missing) await message.reply(missing, { ping: false });
+        return;
+      }
+      await handleAiMessage(message, bot, { commandPrefix: p });
     });
 
     bot.on(SDK.Events.GuildMemberAdd, (member) => grantJoinRole(member));

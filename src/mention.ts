@@ -45,8 +45,11 @@ export function unknownCommandMessage(content: string, commandPrefix: string, na
   return `${emoji.unhappy} Infelizmente, eu **não consegui encontrar nenhum comando** com este nome.\n-# ╰ Psst, você pode usar \`${commandPrefix}ajuda\` para ver meus comandos...`;
 }
 
+export function stripMention(content: string, selfId: string): string {
+  return content.replaceAll(getMentionRegex(selfId), '').trim();
+}
+
 export function isBareMention(content: string, selfId: string, mentioned: boolean): boolean {
   if (!mentioned) return false;
-  const stripped = content.replaceAll(getMentionRegex(selfId), '').trim();
-  return stripped.length === 0;
+  return stripMention(content, selfId).length === 0;
 }

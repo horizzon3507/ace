@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isBareMention, mentionMessage, unknownCommandMessage } from '../src/mention.js';
+import { isBareMention, mentionMessage, stripMention, unknownCommandMessage } from '../src/mention.js';
 
 const self = '1565400101596172288';
 
@@ -32,4 +32,6 @@ test('cacheia regex de mencao por selfId e ignora prefixo seguido apenas de espa
   assert.equal(isBareMention('<@222> texto', '222', true), false);
   assert.equal(unknownCommandMessage('a.   ', 'a.', ['ping']), undefined);
   assert.equal(unknownCommandMessage('a.', 'a.', ['ping']), undefined);
+  assert.equal(stripMention(`<@${self}> qual o clima?`, self), 'qual o clima?');
+  assert.equal(stripMention(`<@!${self}>   `, self), '');
 });

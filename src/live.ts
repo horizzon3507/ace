@@ -1,3 +1,5 @@
+import { handleAiMessage as initialHandleAiMessage } from './ai/agent.js';
+import type { AiBotLike, AiMessageLike } from './ai/types.js';
 import { brand as initialBrand } from './brand.js';
 import { runChannelLock as initialLock, type LockAction } from './channel-lock.js';
 import type { AceContext } from './context.js';
@@ -32,6 +34,11 @@ type GuildAssetFn = (ctx: AceContext, kind: GuildAsset) => Promise<void>;
 type PurgeFn = (ctx: AceContext, mode: PurgeMode) => Promise<void>;
 type DumpFn = (ctx: AceContext) => Promise<void>;
 type PaginatorFn = (ctx: AceContext, pages: readonly import('yuzuha').Embed[], options?: PaginatorOptions) => Promise<void>;
+type HandleAiFn = (
+  message: AiMessageLike,
+  bot: AiBotLike,
+  options?: { commandPrefix?: string; env?: Readonly<NodeJS.ProcessEnv>; fetchImpl?: typeof fetch; now?: () => number },
+) => Promise<boolean>;
 
 export type RuntimeBrand = { primary: number; eyes: number; background: number };
 
@@ -60,6 +67,7 @@ export type RuntimeInstall = {
   replyEmojiList: DumpFn;
   replyEmojiIdDrop: DumpFn;
   startPaginator: PaginatorFn;
+  handleAiMessage: HandleAiFn;
   brand: RuntimeBrand;
 };
 
@@ -90,6 +98,7 @@ const slots: RuntimeInstall = {
   replyEmojiList: initialList,
   replyEmojiIdDrop: initialIdDrop,
   startPaginator: initialPaginator,
+  handleAiMessage: initialHandleAiMessage,
   brand: {
     primary: initialBrand.primary,
     eyes: initialBrand.eyes,
@@ -195,6 +204,14 @@ export function runPurge(ctx: AceContext, mode: PurgeMode): Promise<void> {
   return slots.runPurge(ctx, mode);
 }
 
+export function handleAiMessage(
+  message: AiMessageLike,
+  bot: AiBotLike,
+  options?: { commandPrefix?: string; env?: Readonly<NodeJS.ProcessEnv>; fetchImpl?: typeof fetch; now?: () => number },
+): Promise<boolean> {
+  return slots.handleAiMessage(message, bot, options);
+}
+
 function color(value: number, name: string): void {
   if (typeof value !== 'number' || (value & 0xffffff) !== value) {
     throw new Error(`cor ${name} inválida.`);
@@ -206,6 +223,7 @@ const REQUIRED_FUNCTIONS: readonly (keyof RuntimeInstall)[] = [
   'resolveTarget', 'resolveBanTarget', 'resolveAssetTarget', 'moderationReason',
   'formatStamp', 'formatDayStamp', 'formatAge',
   'replyUserInfo', 'replyGuildInfo', 'replyUserAsset', 'replyGuildAsset', 'runPurge',
+  'handleAiMessage',
 ] as const;
 
 export function installRuntime(next: RuntimeInstall): void {

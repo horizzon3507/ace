@@ -15,12 +15,14 @@ export const RUNTIME_FILES = [
   'src/info.ts',
   'src/emoji-dump.ts',
   'src/paginator.ts',
+  'src/ai/agent.ts',
 ] as const;
 
 // Só-de-tipo: nada existe em runtime pra recarregar — ignora em vez de pedir
 // restart. Se um deles ganhar código executável, sai da lista.
 export const TYPE_ONLY_FILES = [
   'src/context.ts',
+  'src/ai/types.ts',
 ] as const;
 
 const RUNTIME_SET = new Set<string>(RUNTIME_FILES);
