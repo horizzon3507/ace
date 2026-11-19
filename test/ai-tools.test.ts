@@ -42,6 +42,7 @@ function makeAiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
     userCooldownMs: 0,
     userMaxPerMinute: 100,
     guildMaxPerMinute: 200,
+    maxConcurrentAuthors: 3,
     maxToolSteps: 4,
     requestTimeoutMs: 5_000,
     toolTimeoutMs: 5_000,

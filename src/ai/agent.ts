@@ -19,7 +19,7 @@ import {
 } from './prompt.js';
 import { routeRequest } from './router.js';
 import {
-  acquireChannelLock,
+  admitConversation,
   checkAiRateLimit,
   getSharedPool,
   isAgentMessage,
@@ -316,6 +316,26 @@ export async function handleAiMessage(
   const nowMs = nowFn();
   if (isDuplicateMessage(message.id, nowMs)) return false;
 
+  const admission = admitConversation({
+    userId: message.author.id,
+    maxConcurrentAuthors: config.maxConcurrentAuthors,
+  });
+  if (!admission.admitted) {
+    const notice =
+      admission.reason === 'flood'
+        ? `${emoji.unhappy} calma aí, já tô respondendo tua última mensagem...`
+        : `${emoji.unhappy} tô respondendo ${config.maxConcurrentAuthors} pessoas ao mesmo tempo agora, espera um segundinho e manda de novo.`;
+    logAiWarn(
+      admission.reason === 'flood'
+        ? `flood bloqueado (${message.author.username ?? message.author.id})`
+        : `fila cheia (${admission.activeAuthors}/${config.maxConcurrentAuthors} ativos)`,
+    );
+    await safeReply(message, notice);
+    return true;
+  }
+
+  const releaseSlot = admission.release;
+
   const rateLimit = checkAiRateLimit({
     userId: message.author.id,
     guildId,
@@ -324,11 +344,13 @@ export async function handleAiMessage(
     now: nowMs,
   });
   if (!rateLimit.allowed) {
+    releaseSlot();
     const secs = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 1_000));
     const notice =
       rateLimit.scope === 'guild'
         ? `${emoji.unhappy} Muitas mensagens por aqui agora — aguarde ${secs}s antes de falar comigo de novo.`
         : `${emoji.unhappy} Calma lá — aguarde ${secs}s antes de falar comigo de novo.`;
+    logAiWarn(`rate limit (${rateLimit.scope}, ${secs}s)`);
     await safeReply(message, notice);
     return true;
   }
@@ -337,15 +359,6 @@ export async function handleAiMessage(
     message.channelId ??
     message.channelID ??
     (guildId ? `guild:${guildId}:${message.author.id}` : `dm:${message.author.id}`);
-
-  const releaseLock = acquireChannelLock(channelId);
-  if (!releaseLock) {
-    await safeReply(
-      message,
-      `${emoji.unhappy} Ainda estou respondendo outra mensagem neste canal...`,
-    );
-    return true;
-  }
 
   let typingTimer: ReturnType<typeof setInterval> | undefined;
   const turnStartedAt = performance.now();
@@ -590,6 +603,6 @@ export async function handleAiMessage(
     if (typingTimer !== undefined) {
       clearInterval(typingTimer);
     }
-    releaseLock();
+    releaseSlot();
   }
 }

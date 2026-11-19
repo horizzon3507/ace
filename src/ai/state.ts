@@ -42,6 +42,10 @@ export type AiRateLimitResult =
   | { readonly allowed: true }
   | { readonly allowed: false; readonly retryAfterMs: number; readonly scope: 'user' | 'guild' };
 
+export type ConversationAdmission =
+  | { readonly admitted: true; readonly release: () => void; readonly activeAuthors: number }
+  | { readonly admitted: false; readonly reason: 'flood' | 'busy'; readonly activeAuthors: number };
+
 // Estado compartilhado fora de RUNTIME_FILES: sobrevive ao hot-reload em dev.
 let store: Store | undefined;
 let sharedPool: AiPool | undefined;
@@ -51,6 +55,7 @@ const seenMessages = new Map<string, number>();
 const userRateWindows = new Map<string, UserRateEntry>();
 const guildRateWindows = new Map<string, number[]>();
 const activeChannelLocks = new Map<string, symbol>();
+const activeAuthors = new Map<string, symbol>();
 const toolCache = new Map<string, ToolCacheEntry>();
 const channelTurns = new Map<string, AiTurn[]>();
 const agentMessages = new Set<string>();
@@ -158,6 +163,50 @@ export function checkAiRateLimit(params: AiRateLimitParams): AiRateLimitResult {
   }
 
   return { allowed: true };
+}
+
+export function admitConversation(params: {
+  readonly userId: string;
+  readonly maxConcurrentAuthors: number;
+}): ConversationAdmission {
+  const { userId } = params;
+  const maxAuthors = Math.max(1, Math.floor(params.maxConcurrentAuthors));
+
+  if (activeAuthors.has(userId)) {
+    return {
+      admitted: false,
+      reason: 'flood',
+      activeAuthors: activeAuthors.size,
+    };
+  }
+
+  if (activeAuthors.size >= maxAuthors) {
+    return {
+      admitted: false,
+      reason: 'busy',
+      activeAuthors: activeAuthors.size,
+    };
+  }
+
+  const token = Symbol(userId);
+  activeAuthors.set(userId, token);
+  let released = false;
+
+  return {
+    admitted: true,
+    activeAuthors: activeAuthors.size,
+    release: () => {
+      if (released) return;
+      released = true;
+      if (activeAuthors.get(userId) === token) {
+        activeAuthors.delete(userId);
+      }
+    },
+  };
+}
+
+export function getActiveAuthorsCount(): number {
+  return activeAuthors.size;
 }
 
 export function acquireChannelLock(channelId: string): (() => void) | null {
@@ -268,6 +317,7 @@ export function resetAiState(): void {
   userRateWindows.clear();
   guildRateWindows.clear();
   activeChannelLocks.clear();
+  activeAuthors.clear();
   toolCache.clear();
   channelTurns.clear();
   agentMessages.clear();

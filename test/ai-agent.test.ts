@@ -821,49 +821,72 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(calls.length, 4); // bloqueado pelo limite da guild
     assert.match(String(uC.replies[0]?.payload), /Muitas mensagens por aqui agora/);
 
-    // 5) Lock de concorrência por canal
-    let releaseFirstFetch!: () => void;
-    let firstFetchStarted!: () => void;
-    const startedPromise = new Promise<void>((resolve) => {
-      firstFetchStarted = resolve;
-    });
-    const gatePromise = new Promise<void>((resolve) => {
-      releaseFirstFetch = resolve;
-    });
+    // 5) Concorrência de até 3 pessoas falando em paralelo (4ª recebe busy, mesmo autor recebe flood)
+    const gates: Array<() => void> = [];
+    const started: Array<Promise<void>> = [];
+    const resolveStarted: Array<() => void> = [];
+    for (let i = 0; i < 3; i += 1) {
+      started.push(new Promise<void>((resolve) => resolveStarted.push(resolve)));
+    }
 
-    let lockedCalls = 0;
+    let activeCalls = 0;
     const { fetchImpl: slowFetch } = createFetchRecorder(async () => {
-      lockedCalls += 1;
-      firstFetchStarted();
-      await gatePromise;
-      return jsonResponse(completionJson({ content: 'primeira terminou' }));
+      const idx = activeCalls;
+      activeCalls += 1;
+      resolveStarted[idx]?.();
+      await new Promise<void>((resolve) => {
+        gates.push(resolve);
+      });
+      return jsonResponse(completionJson({ content: `terminou-${idx + 1}` }));
     });
 
-    const envLock = makeEnv({ ACE_AI_GUILD_MAX_PER_MINUTE: '20' });
-    const firstInChannel = makeMessage({ id: 'lock-1', authorId: 'u-lock-1', guildId: 'g-lock', channelId: 'c-lock' });
-    const secondInChannel = makeMessage({ id: 'lock-2', authorId: 'u-lock-2', guildId: 'g-lock', channelId: 'c-lock' });
+    const envLock = makeEnv({ ACE_AI_GUILD_MAX_PER_MINUTE: '24', ACE_AI_MAX_CONCURRENT_AUTHORS: '3' });
+    const p1 = makeMessage({ id: 'par-1', authorId: 'u-par-1', guildId: 'g-lock', channelId: 'c-lock' });
+    const p2 = makeMessage({ id: 'par-2', authorId: 'u-par-2', guildId: 'g-lock', channelId: 'c-lock' });
+    const p3 = makeMessage({ id: 'par-3', authorId: 'u-par-3', guildId: 'g-lock', channelId: 'c-lock' });
+    const p1Flood = makeMessage({ id: 'par-1b', authorId: 'u-par-1', guildId: 'g-lock', channelId: 'c-other' });
+    const p4Busy = makeMessage({ id: 'par-4', authorId: 'u-par-4', guildId: 'g-lock', channelId: 'c-lock' });
 
-    const firstPromise = handleAiMessage(firstInChannel.message, bot, {
+    const run1 = handleAiMessage(p1.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' });
+    const run2 = handleAiMessage(p2.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' });
+    const run3 = handleAiMessage(p3.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' });
+    await Promise.all(started);
+    assert.equal(activeCalls, 3);
+
+    // Mesmo autor em paralelo recebe flood
+    assert.equal(
+      await handleAiMessage(p1Flood.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.match(String(p1Flood.replies[0]?.payload), /já tô respondendo tua última mensagem/);
+
+    // 4ª pessoa simultânea recebe busy e não desperdiça cota de rate limit
+    assert.equal(
+      await handleAiMessage(p4Busy.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.match(String(p4Busy.replies[0]?.payload), /tô respondendo 3 pessoas ao mesmo tempo/);
+    assert.equal(activeCalls, 3);
+
+    // Libera a 1ª pessoa: slot abre imediatamente para a 4ª pessoa (sem cooldown queimado!)
+    gates[0]!();
+    assert.equal(await run1, true);
+    assert.equal(p1.replies[0]?.payload, 'terminou-1');
+
+    const p4Retry = makeMessage({ id: 'par-4-retry', authorId: 'u-par-4', guildId: 'g-lock', channelId: 'c-lock' });
+    const run4 = handleAiMessage(p4Retry.message, bot, {
       env: envLock,
-      fetchImpl: slowFetch,
+      fetchImpl: async () => jsonResponse(completionJson({ content: 'quarta entrou' })),
       now,
       commandPrefix: 'a.',
     });
-    await startedPromise;
+    assert.equal(await run4, true);
+    assert.equal(p4Retry.replies[0]?.payload, 'quarta entrou');
 
-    const secondHandled = await handleAiMessage(secondInChannel.message, bot, {
-      env: envLock,
-      fetchImpl: slowFetch,
-      now,
-      commandPrefix: 'a.',
-    });
-    assert.equal(secondHandled, true);
-    assert.match(String(secondInChannel.replies[0]?.payload), /Ainda estou respondendo outra mensagem neste canal/);
-    assert.equal(lockedCalls, 1);
-
-    releaseFirstFetch();
-    assert.equal(await firstPromise, true);
-    assert.equal(firstInChannel.replies[0]?.payload, 'primeira terminou');
+    gates[1]!();
+    gates[2]!();
+    assert.equal(await run2, true);
+    assert.equal(await run3, true);
   });
 
   it('executa tool calling paralelo (calculate + create_embed) e envia SDK.EmbedBuilder válido + texto curto', async () => {

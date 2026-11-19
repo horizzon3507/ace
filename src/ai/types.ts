@@ -31,6 +31,7 @@ export type AiConfig = {
   readonly userCooldownMs: number;
   readonly userMaxPerMinute: number;
   readonly guildMaxPerMinute: number;
+  readonly maxConcurrentAuthors: number;
   readonly maxToolSteps: number;
   readonly requestTimeoutMs: number;
   readonly toolTimeoutMs: number;

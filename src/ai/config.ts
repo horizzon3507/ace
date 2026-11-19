@@ -13,7 +13,8 @@ const MAX_TAVILY_KEYS = 5;
 const DEFAULTS = Object.freeze({
   userCooldownMs: 5_000,
   userMaxPerMinute: 8,
-  guildMaxPerMinute: 20,
+  guildMaxPerMinute: 24,
+  maxConcurrentAuthors: 3,
   maxToolSteps: 4,
   requestTimeoutMs: 12_000,
   toolTimeoutMs: 8_000,
@@ -146,6 +147,10 @@ export function loadAiConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): Ai
     userCooldownMs: parsePositiveInt(env.ACE_AI_USER_COOLDOWN_MS, DEFAULTS.userCooldownMs),
     userMaxPerMinute: parsePositiveInt(env.ACE_AI_USER_MAX_PER_MINUTE, DEFAULTS.userMaxPerMinute),
     guildMaxPerMinute: parsePositiveInt(env.ACE_AI_GUILD_MAX_PER_MINUTE, DEFAULTS.guildMaxPerMinute),
+    maxConcurrentAuthors: parsePositiveInt(
+      env.ACE_AI_MAX_CONCURRENT_AUTHORS,
+      DEFAULTS.maxConcurrentAuthors,
+    ),
     maxToolSteps: parsePositiveInt(env.ACE_AI_MAX_TOOL_STEPS, DEFAULTS.maxToolSteps),
     requestTimeoutMs: parsePositiveInt(env.ACE_AI_REQUEST_TIMEOUT_MS, DEFAULTS.requestTimeoutMs),
     toolTimeoutMs: parsePositiveInt(env.ACE_AI_TOOL_TIMEOUT_MS, DEFAULTS.toolTimeoutMs),
