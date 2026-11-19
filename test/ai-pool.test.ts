@@ -1,0 +1,531 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  AiPool,
+  buildWorkersAiUrl,
+  parseRetryAfter,
+  safeRedact,
+} from '../src/ai/pool.js';
+import type { ChatCompletionPayload } from '../src/ai/types.js';
+
+const MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
+
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers?: Record<string, string>,
+): Response {
+  return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json',
+      ...headers,
+    },
+  });
+}
+
+function okContent(text = 'ok'): Record<string, unknown> {
+  return {
+    choices: [{ message: { role: 'assistant', content: text } }],
+  };
+}
+
+function makePayload(content = 'oi'): ChatCompletionPayload {
+  return {
+    model: MODEL,
+    messages: [{ role: 'user', content }],
+  };
+}
+
+test('buildWorkersAiUrl monta URL direta e via AI Gateway com encoding', () => {
+  assert.equal(
+    buildWorkersAiUrl('acc/123'),
+    'https://api.cloudflare.com/client/v4/accounts/acc%2F123/ai/v1/chat/completions',
+  );
+  assert.equal(
+    buildWorkersAiUrl('acc-1', '   '),
+    'https://api.cloudflare.com/client/v4/accounts/acc-1/ai/v1/chat/completions',
+  );
+  assert.equal(
+    buildWorkersAiUrl('acc-1', 'meu gateway/prod'),
+    'https://gateway.ai.cloudflare.com/v1/acc-1/meu%20gateway%2Fprod/workers-ai/v1/chat/completions',
+  );
+});
+
+test('parseRetryAfter interpreta segundos, datas HTTP e aplica limite de 600s', () => {
+  const now = Date.parse('Wed, 21 Oct 2026 12:00:00 GMT');
+
+  assert.equal(parseRetryAfter(null, now), undefined);
+  assert.equal(parseRetryAfter(undefined, now), undefined);
+  assert.equal(parseRetryAfter('   ', now), undefined);
+  assert.equal(parseRetryAfter('invalid', now), undefined);
+  assert.equal(parseRetryAfter('-10', now), undefined);
+
+  assert.equal(parseRetryAfter('0', now), 0);
+  assert.equal(parseRetryAfter('30', now), 30);
+  assert.equal(parseRetryAfter('12.5', now), 12.5);
+  assert.equal(parseRetryAfter('900', now), 600);
+
+  assert.equal(parseRetryAfter('Wed, 21 Oct 2026 12:00:45 GMT', now), 45);
+  assert.equal(parseRetryAfter('Wed, 21 Oct 2026 11:59:00 GMT', now), 0);
+  assert.equal(parseRetryAfter('Wed, 21 Oct 2026 12:30:00 GMT', now), 600);
+});
+
+test('safeRedact remove segredos crus, JSON-escaped, percent-encoded, URLs, controles e bidi', () => {
+  const secrets = ['account-zero', 'secret-zero', 'secret+one/quoted"'];
+  const input = [
+    'raw=secret+one/quoted"',
+    'json=secret+one/quoted\\"',
+    'upper=secret%2Bone%2Fquoted%22',
+    'lower=secret%2bone%2fquoted%22',
+    'first=secret-zero',
+    'acc=account-zero',
+    'url1=https://api.cloudflare.com/accounts/account-zero?t=secret-zero',
+    'url2=http://internal.local/debug',
+    'ctrl=\n\r\t\u001b[31m\u0000',
+    'bidi=\u2028\u2029\u202a\u202e\u2066\u2069',
+  ].join(' ');
+
+  const safe = safeRedact(input, secrets);
+
+  for (const forbidden of [
+    'account-zero',
+    'secret-zero',
+    'secret+one',
+    'secret%2Bone',
+    'secret%2bone',
+    'https://',
+    'http://',
+    '\u001b',
+    '\u0000',
+    '\u2028',
+    '\u2029',
+    '\u202a',
+    '\u202e',
+    '\u2066',
+    '\u2069',
+  ]) {
+    assert.ok(!safe.includes(forbidden), `não deveria conter ${JSON.stringify(forbidden)}: ${safe}`);
+  }
+
+  assert.ok(safe.includes('[redigido]'));
+  assert.ok(safe.includes('[url redigida]'));
+  assert.ok(safe.includes('\\n'));
+  assert.ok(safe.includes('\\r'));
+  assert.ok(safe.includes('\\t'));
+  assert.ok(safe.includes('\\u001b'));
+  assert.ok(safe.includes('\\u202e'));
+
+  // Truncamento em 512 chars com '…' e sem vazar segredo na borda
+  const nearBoundary = `${'á'.repeat(508)}secret-zero`;
+  const truncated = safeRedact(nearBoundary, ['secret-zero']);
+  assert.ok(!truncated.includes('secret'));
+  assert.ok(truncated.endsWith('…'));
+  assert.equal(Array.from(truncated).length, 513);
+});
+
+test('rotação após 429 mantém a conta saudável sticky nas próximas requisições', async () => {
+  const seenUrls: string[] = [];
+  const seenAuths: string[] = [];
+  let call = 0;
+
+  const fetchImpl: typeof fetch = async (input, init) => {
+    seenUrls.push(String(input));
+    const headers = new Headers(init?.headers);
+    seenAuths.push(headers.get('authorization') ?? '');
+    call++;
+    if (call === 1) {
+      return jsonResponse({ errors: [{ code: 1015, message: 'rate limit' }] }, 429);
+    }
+    return jsonResponse(okContent(`resposta-${call}`), 200);
+  };
+
+  const warnings: string[] = [];
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    {
+      fetchImpl,
+      now: () => 1_000,
+      onWarn: (msg) => warnings.push(msg),
+    },
+  );
+
+  assert.equal(pool.len(), 2);
+
+  const first = await pool.request(makePayload('primeira'));
+  assert.equal(first.accountIndex, 1);
+  assert.deepEqual(first.raw, okContent('resposta-2'));
+  assert.equal(warnings.length, 1);
+  assert.ok(!warnings[0]!.includes('tok-0'));
+  assert.ok(!warnings[0]!.includes('acc-0'));
+
+  const second = await pool.request(makePayload('segunda'));
+  assert.equal(second.accountIndex, 1);
+  assert.deepEqual(second.raw, okContent('resposta-3'));
+
+  assert.deepEqual(seenAuths, ['Bearer tok-0', 'Bearer tok-1', 'Bearer tok-1']);
+  assert.equal(seenUrls.length, 3);
+  assert.ok(seenUrls[0]!.includes('/accounts/acc-0/'));
+  assert.ok(seenUrls[1]!.includes('/accounts/acc-1/'));
+  assert.ok(seenUrls[2]!.includes('/accounts/acc-1/'));
+});
+
+test('cooldown por conta com Retry-After pula conta quente até expirar', async () => {
+  let currentNow = 10_000;
+  const called: number[] = [];
+
+  const responses: Array<() => Response> = [
+    // Request 1: conta 0 -> 429 Retry-After: 30; conta 1 -> 500 (ambas falham, next continua 0)
+    () => jsonResponse({ errors: [{ code: 429, message: 'too many requests' }] }, 429, { 'retry-after': '30' }),
+    () => jsonResponse({ errors: [{ code: 500, message: 'internal error' }] }, 500),
+    // Request 2 (em t=20s): conta 0 ainda quente (expira em 40s), pula direto para conta 1 -> 200
+    () => jsonResponse(okContent('via-conta-1'), 200),
+    // Request 3 (em t=25s): conta 1 -> 502 (sem cooldown), mas conta 0 ainda quente -> não chama conta 0
+    () => jsonResponse({ errors: [{ message: 'bad gateway' }] }, 502),
+    // Request 4 (em t=45s): cooldown de conta 0 expirou! conta 1 -> 502, gira para conta 0 -> 200
+    () => jsonResponse({ errors: [{ message: 'bad gateway' }] }, 502),
+    () => jsonResponse(okContent('via-conta-0'), 200),
+  ];
+
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    const idx = url.includes('acc-0') ? 0 : 1;
+    called.push(idx);
+    const factory = responses.shift();
+    assert.ok(factory, 'resposta inesperada');
+    return factory();
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    {
+      fetchImpl,
+      now: () => currentNow,
+      accountCooldownMs: 60_000,
+    },
+  );
+
+  await assert.rejects(() => pool.request(makePayload('req-1')));
+  assert.deepEqual(called, [0, 1]);
+
+  // Ainda dentro dos 30s de Retry-After (10s + 30s = 40s)
+  currentNow = 20_000;
+  const res2 = await pool.request(makePayload('req-2'));
+  assert.equal(res2.accountIndex, 1);
+  assert.deepEqual(called, [0, 1, 1]);
+
+  // Ainda em t=25s: conta 0 continua em cooldown, só tenta conta 1
+  currentNow = 25_000;
+  await assert.rejects(() => pool.request(makePayload('req-3')));
+  assert.deepEqual(called, [0, 1, 1, 1]);
+
+  // Após expirar cooldown (t=45s >= 40s): conta 1 falha e gira para conta 0
+  currentNow = 45_000;
+  const res4 = await pool.request(makePayload('req-4'));
+  assert.equal(res4.accountIndex, 0);
+  assert.deepEqual(called, [0, 1, 1, 1, 1, 0]);
+});
+
+test('tenta contas na ordem de expiração mais cedo quando todas estão em cooldown', async () => {
+  let currentNow = 1_000;
+  const called: number[] = [];
+
+  const responses: Array<() => Response> = [
+    // Request 1: todas tomam 429 com Retry-After diferentes: 0 -> 60s, 1 -> 10s, 2 -> 30s
+    () => jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '60' }),
+    () => jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '10' }),
+    () => jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '30' }),
+    // Request 2 (em t=2s, todas em cooldown): deve tentar ordem 1 (11s), 2 (31s), 0 (61s)
+    () => jsonResponse({ error: 'still throttled' }, 429, { 'retry-after': '40' }),
+    () => jsonResponse(okContent('recuperou-conta-2'), 200),
+  ];
+
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    const idx = url.includes('acc-0') ? 0 : url.includes('acc-1') ? 1 : 2;
+    called.push(idx);
+    const factory = responses.shift();
+    assert.ok(factory);
+    return factory();
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+      { accountId: 'acc-2', apiToken: 'tok-2' },
+    ],
+    {
+      fetchImpl,
+      now: () => currentNow,
+    },
+  );
+
+  await assert.rejects(() => pool.request(makePayload('r1')));
+  assert.deepEqual(called, [0, 1, 2]);
+
+  currentNow = 2_000;
+  const res = await pool.request(makePayload('r2'));
+  assert.equal(res.accountIndex, 2);
+  assert.deepEqual(called, [0, 1, 2, 1, 2]);
+});
+
+test('rejeita erro lógico mesmo em HTTP 200 e rotaciona para conta saudável', async () => {
+  const logicalErrors: unknown[] = [
+    { success: false, errors: [{ code: 8005, message: 'AiError secret-0' }] },
+    {
+      error: { code: 'throttle', message: 'too many requests' },
+      choices: [{ message: { content: 'falso sucesso' } }],
+    },
+    {
+      success: true,
+      result: { success: false, error: 'daily neurons quota exceeded' },
+    },
+    { choices: [{ message: { content: '   ' } }] },
+    '{json quebrado secret-0',
+  ];
+
+  for (const badBody of logicalErrors) {
+    let calls = 0;
+    const pool = new AiPool(
+      [
+        { accountId: 'acc-0', apiToken: 'secret-0' },
+        { accountId: 'acc-1', apiToken: 'secret-1' },
+      ],
+      {
+        fetchImpl: async () => {
+          calls++;
+          if (calls === 1) return jsonResponse(badBody, 200);
+          return jsonResponse(okContent('valido'), 200);
+        },
+        now: () => 5_000,
+      },
+    );
+
+    const res = await pool.request(makePayload());
+    assert.equal(res.accountIndex, 1);
+    assert.equal(calls, 2);
+  }
+
+  // Quando todas falham com erro lógico, o erro lançado é sanitizado
+  const failingPool = new AiPool([{ accountId: 'acc-0', apiToken: 'super-secret-token' }], {
+    fetchImpl: async () =>
+      jsonResponse(
+        {
+          success: false,
+          errors: [
+            {
+              code: 9001,
+              message: 'falha com super-secret-token em https://api.cloudflare.com/acc-0',
+            },
+          ],
+        },
+        200,
+      ),
+  });
+
+  await assert.rejects(
+    () => failingPool.request(makePayload()),
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.ok(err.message.includes('erro lógico'));
+      assert.ok(!err.message.includes('super-secret-token'));
+      assert.ok(!err.message.includes('acc-0'));
+      assert.ok(!err.message.includes('https://'));
+      return true;
+    },
+  );
+});
+
+test('aceita envelope { result: { choices } } e tool_calls sem content', async () => {
+  const cloudflareEnvelope = {
+    success: true,
+    errors: [],
+    result: {
+      choices: [{ message: { role: 'assistant', content: 'olá pelo envelope' } }],
+    },
+  };
+
+  const toolCallEnvelope = {
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'calculate', arguments: '{"expression":"2+2"}' },
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  let step = 0;
+  const pool = new AiPool([{ accountId: 'acc-0', apiToken: 'tok-0' }], {
+    fetchImpl: async () => {
+      step++;
+      return jsonResponse(step === 1 ? cloudflareEnvelope : toolCallEnvelope, 200);
+    },
+  });
+
+  const first = await pool.request(makePayload('a'));
+  assert.deepEqual(first.raw, cloudflareEnvelope);
+
+  const second = await pool.request(makePayload('b'));
+  assert.deepEqual(second.raw, toolCallEnvelope);
+});
+
+test('duplicateAccountWarnings detecta accountIds repetidos sem vazar o ID', () => {
+  const pool = new AiPool([
+    { accountId: 'account-alpha', apiToken: 'tok-1' },
+    { accountId: 'account-beta', apiToken: 'tok-2' },
+    { accountId: 'account-alpha', apiToken: 'tok-3' },
+  ]);
+
+  const warnings = pool.duplicateAccountWarnings();
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0]!.includes('conta[2]'));
+  assert.ok(warnings[0]!.includes('conta[0]'));
+  assert.ok(warnings[0]!.includes('10.000 neurons/dia'));
+  assert.ok(!warnings[0]!.includes('account-alpha'));
+
+  const uniquePool = new AiPool([
+    { accountId: 'account-alpha', apiToken: 'tok-1' },
+    { accountId: 'account-beta', apiToken: 'tok-2' },
+  ]);
+  assert.deepEqual(uniquePool.duplicateAccountWarnings(), []);
+});
+
+test('probeAll testa todas as contas, posiciona next na primeira saudável e retorna diagnósticos', async () => {
+  const requests: Array<{ url: string; body: unknown }> = [];
+  let now = 1_000;
+
+  const responses: Array<() => Response> = [
+    // probe conta 0 -> 429
+    () =>
+      jsonResponse({ errors: [{ code: 1015, message: 'rate limit' }] }, 429, {
+        'retry-after': '15',
+        'cf-ray': 'ray-0',
+      }),
+    // probe conta 1 -> 200 ok
+    () => jsonResponse(okContent('ok'), 200, { 'cf-ray': 'ray-1' }),
+    // probe conta 2 -> 401
+    () => jsonResponse({ error: { message: 'unauthorized' } }, 401, { 'cf-ray': 'ray-2' }),
+    // request() seguinte deve começar pela conta 1 (primeira saudável), girar por 2 e 0
+    () => jsonResponse({ error: 'rate limit' }, 429),
+    () => jsonResponse({ error: 'unauthorized' }, 401),
+    () => jsonResponse(okContent('conta-0-recuperada'), 200),
+  ];
+
+  const fetchImpl: typeof fetch = async (input, init) => {
+    now += 25;
+    requests.push({
+      url: String(input),
+      body: JSON.parse(String(init?.body ?? '{}')),
+    });
+    const factory = responses.shift();
+    assert.ok(factory);
+    return factory();
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+      { accountId: 'acc-2', apiToken: 'tok-2' },
+    ],
+    {
+      fetchImpl,
+      now: () => now,
+    },
+  );
+
+  const diagnostics = await pool.probeAll(MODEL, 5_000);
+  assert.equal(diagnostics.length, 3);
+
+  assert.equal(diagnostics[0]!.accountIndex, 0);
+  assert.equal(diagnostics[0]!.ok, false);
+  assert.equal(diagnostics[0]!.status, 429);
+  assert.equal(diagnostics[0]!.retryAfterSec, 15);
+  assert.equal(diagnostics[0]!.requestId, 'ray-0');
+  assert.equal(diagnostics[0]!.latencyMs, 25);
+
+  assert.equal(diagnostics[1]!.accountIndex, 1);
+  assert.equal(diagnostics[1]!.ok, true);
+  assert.equal(diagnostics[1]!.status, 200);
+  assert.equal(diagnostics[1]!.requestId, 'ray-1');
+
+  assert.equal(diagnostics[2]!.accountIndex, 2);
+  assert.equal(diagnostics[2]!.ok, false);
+  assert.equal(diagnostics[2]!.status, 401);
+  assert.equal(diagnostics[2]!.requestId, 'ray-2');
+
+  for (const probeReq of requests.slice(0, 3)) {
+    assert.deepEqual(probeReq.body, {
+      model: MODEL,
+      messages: [{ role: 'user', content: 'Respond only ok. /no_think' }],
+      max_tokens: 8,
+      chat_template_kwargs: { enable_thinking: false },
+    });
+  }
+
+  // Próximo request começa pela conta 1, depois tenta 2 e finalmente 0
+  const result = await pool.request(makePayload('pos-probe'));
+  assert.equal(result.accountIndex, 0);
+  assert.deepEqual(
+    requests.slice(3).map((r) => (r.url.includes('acc-0') ? 0 : r.url.includes('acc-1') ? 1 : 2)),
+    [1, 2, 0],
+  );
+});
+
+test('rotaciona em erro de rede e timeout sem vazar credenciais', async () => {
+  let step = 0;
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-net-0' },
+      { accountId: 'acc-1', apiToken: 'tok-net-1' },
+    ],
+    {
+      fetchImpl: async (_input, init) => {
+        step++;
+        if (step === 1) {
+          throw new Error('connect ETIMEDOUT https://api.cloudflare.com/acc-0 tok-net-0');
+        }
+        if (step === 2) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              const err = new Error('aborted');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          });
+        }
+        return jsonResponse(okContent('ok'), 200);
+      },
+    },
+  );
+
+  await assert.rejects(
+    () => pool.request(makePayload('teste-timeout'), { timeoutMs: 20 }),
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.ok(err.message.includes('erro de rede'));
+      assert.ok(err.message.includes('timeout'));
+      assert.ok(!err.message.includes('tok-net-0'));
+      assert.ok(!err.message.includes('acc-0'));
+      assert.ok(!err.message.includes('https://'));
+      return true;
+    },
+  );
+});

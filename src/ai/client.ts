@@ -1,0 +1,327 @@
+import type { AiPool } from './pool.js';
+import type {
+  AiConfig,
+  AiProfile,
+  ChatCompletionPayload,
+  ChatCompletionResult,
+  ChatMessage,
+  ToolCall,
+  ToolSchema,
+} from './types.js';
+
+export type BuildChatPayloadOptions = {
+  readonly model: string;
+  readonly messages: readonly ChatMessage[];
+  readonly tools?: readonly ToolSchema[];
+  readonly disableThinking?: boolean;
+  readonly reasoningEffort?: 'low' | 'medium' | 'high';
+  readonly maxTokens?: number;
+  readonly temperature?: number;
+};
+
+export type CompleteChatOptions = {
+  readonly profile: AiProfile;
+  readonly messages: readonly ChatMessage[];
+  readonly tools?: readonly ToolSchema[];
+  readonly disableThinking?: boolean;
+  readonly maxTokens?: number;
+  readonly temperature?: number;
+  readonly timeoutMs?: number;
+};
+
+const MAX_ERROR_REASON_LEN = 240;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function toFiniteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function stripThinkingTags(text: string): string | null {
+  let cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  if (/<\/think>/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^[\s\S]*?<\/think>/i, '');
+  }
+  if (/^\s*<think>/i.test(cleaned)) {
+    cleaned = '';
+  }
+  const trimmed = cleaned.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractContent(rawContent: unknown): string | null {
+  if (typeof rawContent === 'string') {
+    return stripThinkingTags(rawContent);
+  }
+  if (Array.isArray(rawContent)) {
+    const parts: string[] = [];
+    for (const part of rawContent) {
+      if (typeof part === 'string') {
+        parts.push(part);
+      } else if (isRecord(part) && typeof part.text === 'string') {
+        parts.push(part.text);
+      }
+    }
+    if (parts.length > 0) {
+      return stripThinkingTags(parts.join(''));
+    }
+  }
+  return null;
+}
+
+function normalizeToolCalls(rawToolCalls: unknown): readonly ToolCall[] {
+  if (!Array.isArray(rawToolCalls)) {
+    return [];
+  }
+
+  const normalized: ToolCall[] = [];
+  for (let i = 0; i < rawToolCalls.length; i += 1) {
+    const item = rawToolCalls[i];
+    if (!isRecord(item)) {
+      continue;
+    }
+
+    const fnRecord = isRecord(item.function) ? item.function : item;
+    const rawName = fnRecord.name;
+    if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+      continue;
+    }
+
+    const rawId = item.id;
+    const id = typeof rawId === 'string' && rawId.trim().length > 0 ? rawId.trim() : `call_${i}`;
+
+    const rawArgs = fnRecord.arguments;
+    let argsString: string;
+    if (typeof rawArgs === 'string') {
+      argsString = rawArgs.length > 0 ? rawArgs : '{}';
+    } else if (rawArgs === undefined || rawArgs === null) {
+      argsString = '{}';
+    } else {
+      try {
+        argsString = JSON.stringify(rawArgs);
+      } catch {
+        argsString = '{}';
+      }
+    }
+
+    normalized.push({
+      id,
+      type: 'function',
+      function: {
+        name: rawName.trim(),
+        arguments: argsString,
+      },
+    });
+  }
+
+  return normalized;
+}
+
+function parseUsage(rawUsage: unknown): ChatCompletionResult['usage'] {
+  if (!isRecord(rawUsage)) {
+    return undefined;
+  }
+
+  const promptTokens = toFiniteNumber(rawUsage.prompt_tokens);
+  const completionTokens = toFiniteNumber(rawUsage.completion_tokens);
+  const totalTokens = toFiniteNumber(rawUsage.total_tokens);
+
+  if (
+    promptTokens === undefined &&
+    completionTokens === undefined &&
+    totalTokens === undefined
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(promptTokens !== undefined ? { promptTokens } : {}),
+    ...(completionTokens !== undefined ? { completionTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+  };
+}
+
+function isReflectionBeamModel(model: string): boolean {
+  return model.startsWith('reflection-ai/beam-');
+}
+
+function isWorkersAiModel(model: string): boolean {
+  return model.startsWith('@cf/');
+}
+
+function resolveModelCandidates(config: AiConfig, profile: AiProfile): readonly string[] {
+  const primaryModel = config.models[profile];
+  const models: string[] = [];
+
+  if (primaryModel.trim().length > 0) {
+    models.push(primaryModel);
+  }
+
+  if (
+    config.models.fallback.trim().length > 0 &&
+    config.models.fallback !== primaryModel
+  ) {
+    models.push(config.models.fallback);
+  }
+
+  if (
+    profile === 'agent' &&
+    config.models.fast.trim().length > 0 &&
+    config.models.fast !== primaryModel &&
+    config.models.fast !== config.models.fallback
+  ) {
+    models.push(config.models.fast);
+  }
+
+  return models;
+}
+
+function sanitizeErrorCause(err: unknown, config: AiConfig): string {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  let sanitized = rawMessage;
+
+  const secrets: string[] = [];
+  for (const cred of config.credentials) {
+    if (cred.apiToken) secrets.push(cred.apiToken);
+  }
+  for (const key of config.tavilyApiKeys) {
+    if (key) secrets.push(key);
+  }
+  if (config.brapiToken) {
+    secrets.push(config.brapiToken);
+  }
+
+  for (const secret of secrets) {
+    if (secret.length > 0 && sanitized.includes(secret)) {
+      sanitized = sanitized.split(secret).join('[redacted]');
+    }
+  }
+
+  sanitized = sanitized
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/(api[_-]?key|token|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (sanitized.length === 0) {
+    return 'erro desconhecido';
+  }
+  if (sanitized.length > MAX_ERROR_REASON_LEN) {
+    return `${sanitized.slice(0, MAX_ERROR_REASON_LEN - 3)}...`;
+  }
+  return sanitized;
+}
+
+export function parseCompletionEnvelope(
+  raw: unknown,
+  model: string,
+  accountIndex: number,
+  latencyMs: number,
+): ChatCompletionResult {
+  if (!isRecord(raw)) {
+    throw new Error('Envelope de completion inválido: esperado objeto.');
+  }
+
+  const container =
+    isRecord(raw.result) && Array.isArray(raw.result.choices) ? raw.result : raw;
+
+  if (!Array.isArray(container.choices) || container.choices.length === 0) {
+    throw new Error('Envelope de completion inválido: choices ausente ou vazio.');
+  }
+
+  const firstChoice = container.choices[0];
+  if (!isRecord(firstChoice) || !isRecord(firstChoice.message)) {
+    throw new Error('Envelope de completion inválido: message ausente em choices[0].');
+  }
+
+  const content = extractContent(firstChoice.message.content);
+  const toolCalls = normalizeToolCalls(firstChoice.message.tool_calls);
+  const usage = parseUsage(container.usage ?? raw.usage);
+
+  return {
+    content,
+    toolCalls,
+    model,
+    accountIndex,
+    latencyMs,
+    ...(usage !== undefined ? { usage } : {}),
+  };
+}
+
+export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompletionPayload {
+  const isBeam = isReflectionBeamModel(options.model);
+  const isWorkersAi = isWorkersAiModel(options.model);
+  const hasTools = Boolean(options.tools && options.tools.length > 0);
+
+  return {
+    model: options.model,
+    messages: options.messages,
+    ...(hasTools
+      ? {
+          tools: options.tools,
+          tool_choice: 'auto' as const,
+        }
+      : {}),
+    ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    ...(isBeam
+      ? {
+          ...(options.maxTokens !== undefined ? { max_completion_tokens: options.maxTokens } : {}),
+          ...(options.reasoningEffort !== undefined
+            ? { reasoning_effort: options.reasoningEffort }
+            : {}),
+        }
+      : {
+          ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
+          ...(isWorkersAi && options.disableThinking === true
+            ? { chat_template_kwargs: { enable_thinking: false } }
+            : {}),
+        }),
+  };
+}
+
+export async function completeChat(
+  pool: AiPool,
+  config: AiConfig,
+  options: CompleteChatOptions,
+): Promise<ChatCompletionResult> {
+  const candidates = resolveModelCandidates(config, options.profile);
+  if (candidates.length === 0) {
+    throw new Error(`Nenhum modelo configurado para o perfil "${options.profile}".`);
+  }
+
+  const timeoutMs = options.timeoutMs ?? config.requestTimeoutMs;
+  const maxTokens = options.maxTokens ?? config.maxCompletionTokens;
+  const failures: string[] = [];
+
+  for (const model of candidates) {
+    const payload = buildChatPayload({
+      model,
+      messages: options.messages,
+      ...(options.tools !== undefined ? { tools: options.tools } : {}),
+      ...(options.disableThinking !== undefined
+        ? { disableThinking: options.disableThinking }
+        : {}),
+      reasoningEffort: config.reasoningEffort,
+      maxTokens,
+      ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    });
+
+    try {
+      const response = await pool.request(payload, { timeoutMs });
+      return parseCompletionEnvelope(
+        response.raw,
+        model,
+        response.accountIndex,
+        response.latencyMs,
+      );
+    } catch (err) {
+      failures.push(`${model}: ${sanitizeErrorCause(err, config)}`);
+    }
+  }
+
+  throw new Error(
+    `Falha ao completar chat após tentar ${candidates.length} modelo(s): ${failures.join(' | ')}`,
+  );
+}

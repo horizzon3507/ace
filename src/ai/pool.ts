@@ -1,0 +1,635 @@
+import type {
+  AiConfig,
+  AiCredential,
+  ChatCompletionPayload,
+  PoolAttemptDiagnostic,
+} from './types.js';
+
+const DETAIL_MAX_CHARS = 512;
+const MAX_RETRY_AFTER_SEC = 600;
+const DEFAULT_ACCOUNT_COOLDOWN_MS = 60_000;
+
+const REQUEST_ID_HEADERS = [
+  'cf-ray',
+  'x-request-id',
+  'request-id',
+  'x-cf-request-id',
+  'cf-aig-request-id',
+] as const;
+
+type ErrorDetail = {
+  readonly code?: string;
+  readonly message?: string;
+};
+
+type PreparedAccount = {
+  readonly accountId: string;
+  readonly apiToken: string;
+  readonly url: string;
+};
+
+type AttemptOutcome = {
+  readonly diagnostic: PoolAttemptDiagnostic;
+  readonly raw?: unknown;
+  readonly shouldCooldown: boolean;
+};
+
+export type AiPoolOptions = {
+  readonly gateway?: string;
+  readonly accountCooldownMs?: number;
+  readonly fetchImpl?: typeof fetch;
+  readonly now?: () => number;
+  readonly onWarn?: (msg: string) => void;
+};
+
+export type AiPoolRequestResult = {
+  readonly raw: unknown;
+  readonly accountIndex: number;
+  readonly latencyMs: number;
+};
+
+export function buildWorkersAiUrl(accountId: string, gateway?: string): string {
+  const encodedAccount = encodeURIComponent(accountId);
+  const trimmedGateway = gateway?.trim();
+  if (trimmedGateway) {
+    return `https://gateway.ai.cloudflare.com/v1/${encodedAccount}/${encodeURIComponent(trimmedGateway)}/workers-ai/v1/chat/completions`;
+  }
+  return `https://api.cloudflare.com/client/v4/accounts/${encodedAccount}/ai/v1/chat/completions`;
+}
+
+export function parseRetryAfter(
+  value: string | null | undefined,
+  nowMs = Date.now(),
+): number | undefined {
+  if (value == null) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+    return Math.min(MAX_RETRY_AFTER_SEC, seconds);
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isFinite(parsedMs)) return undefined;
+  const deltaSec = Math.ceil((parsedMs - nowMs) / 1000);
+  return Math.min(MAX_RETRY_AFTER_SEC, Math.max(0, deltaSec));
+}
+
+function percentEncode(text: string, lowercase: boolean): string {
+  const bytes = new TextEncoder().encode(text);
+  let output = '';
+  for (const byte of bytes) {
+    const unreserved =
+      (byte >= 0x41 && byte <= 0x5a) ||
+      (byte >= 0x61 && byte <= 0x7a) ||
+      (byte >= 0x30 && byte <= 0x39) ||
+      byte === 0x2d ||
+      byte === 0x5f ||
+      byte === 0x2e ||
+      byte === 0x7e;
+    if (unreserved) {
+      output += String.fromCharCode(byte);
+    } else {
+      const hex = byte.toString(16).padStart(2, '0');
+      output += `%${lowercase ? hex : hex.toUpperCase()}`;
+    }
+  }
+  return output;
+}
+
+function expandSecrets(secrets: readonly string[]): string[] {
+  const variants = new Set<string>();
+  for (const secret of secrets) {
+    if (!secret) continue;
+    variants.add(secret);
+    const jsonEscaped = JSON.stringify(secret).slice(1, -1);
+    if (jsonEscaped) variants.add(jsonEscaped);
+    variants.add(percentEncode(secret, false));
+    variants.add(percentEncode(secret, true));
+  }
+  return [...variants].sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function isControlOrBidi(cp: number): boolean {
+  return (
+    cp <= 0x1f ||
+    (cp >= 0x7f && cp <= 0x9f) ||
+    cp === 0x2028 ||
+    cp === 0x2029 ||
+    (cp >= 0x202a && cp <= 0x202e) ||
+    (cp >= 0x2066 && cp <= 0x2069)
+  );
+}
+
+function escapeControlOrBidi(cp: number): string {
+  if (cp === 0x0a) return '\\n';
+  if (cp === 0x0d) return '\\r';
+  if (cp === 0x09) return '\\t';
+  return `\\u${cp.toString(16).padStart(4, '0')}`;
+}
+
+function isUrlTerminator(ch: string): boolean {
+  return ch === '"' || ch === "'" || ch === '<' || ch === '>' || /\s/.test(ch);
+}
+
+function redactWithExpanded(text: string, expandedSecrets: readonly string[]): string {
+  let redacted = '';
+  for (let i = 0; i < text.length; ) {
+    let matched: string | undefined;
+    for (const secret of expandedSecrets) {
+      if (text.startsWith(secret, i)) {
+        matched = secret;
+        break;
+      }
+    }
+    if (matched !== undefined) {
+      redacted += '[redigido]';
+      i += matched.length;
+    } else {
+      const cp = text.codePointAt(i)!;
+      const ch = String.fromCodePoint(cp);
+      redacted += ch;
+      i += ch.length;
+    }
+  }
+
+  let safe = '';
+  for (let i = 0; i < redacted.length; ) {
+    if (redacted.startsWith('https://', i) || redacted.startsWith('http://', i)) {
+      let end = i;
+      while (end < redacted.length) {
+        const cp = redacted.codePointAt(end)!;
+        const ch = String.fromCodePoint(cp);
+        if (isUrlTerminator(ch) || isControlOrBidi(cp)) break;
+        end += ch.length;
+      }
+      safe += '[url redigida]';
+      i = end;
+      continue;
+    }
+    const cp = redacted.codePointAt(i)!;
+    const ch = String.fromCodePoint(cp);
+    if (isControlOrBidi(cp)) {
+      safe += escapeControlOrBidi(cp);
+    } else {
+      safe += ch;
+    }
+    i += ch.length;
+  }
+
+  const chars = Array.from(safe);
+  if (chars.length > DETAIL_MAX_CHARS) {
+    return `${chars.slice(0, DETAIL_MAX_CHARS).join('')}…`;
+  }
+  return safe;
+}
+
+export function safeRedact(text: string, secrets: readonly string[]): string {
+  return redactWithExpanded(text, expandSecrets(secrets));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function extractErrorDetail(value: unknown): ErrorDetail {
+  if (typeof value === 'string') {
+    return { message: value };
+  }
+  if (!isRecord(value)) {
+    return {};
+  }
+  const rawCode = value.code;
+  const code =
+    typeof rawCode === 'string' || typeof rawCode === 'number' ? String(rawCode) : undefined;
+  const message = typeof value.message === 'string' ? value.message : undefined;
+  return {
+    ...(code !== undefined ? { code } : {}),
+    ...(message !== undefined ? { message } : {}),
+  };
+}
+
+function extractProviderError(data: unknown): ErrorDetail | undefined {
+  if (!isRecord(data)) return undefined;
+  const candidates: Record<string, unknown>[] = [data];
+  if (isRecord(data.result)) {
+    candidates.push(data.result);
+  }
+
+  for (const obj of candidates) {
+    const errors = obj.errors;
+    if (errors !== undefined && errors !== null) {
+      if (Array.isArray(errors) && errors.length > 0) {
+        return extractErrorDetail(errors[0]);
+      }
+      if (isRecord(errors) && Object.keys(errors).length > 0) {
+        return extractErrorDetail(errors);
+      }
+      if (typeof errors === 'string' && errors.length > 0) {
+        return extractErrorDetail(errors);
+      }
+    }
+
+    if (obj.error) {
+      return extractErrorDetail(obj.error);
+    }
+
+    if (obj.success === false) {
+      return extractErrorDetail(obj);
+    }
+  }
+
+  return undefined;
+}
+
+function hasValidCompletion(data: unknown): boolean {
+  if (!isRecord(data)) return false;
+  const choices =
+    isRecord(data.result) && Array.isArray(data.result.choices)
+      ? data.result.choices
+      : data.choices;
+  if (!Array.isArray(choices) || choices.length === 0) return false;
+  const first = choices[0];
+  if (!isRecord(first) || !isRecord(first.message)) return false;
+  const message = first.message;
+  const hasContent =
+    typeof message.content === 'string' && message.content.trim().length > 0;
+  const hasToolCalls =
+    Array.isArray(message.tool_calls) && message.tool_calls.length > 0;
+  return hasContent || hasToolCalls;
+}
+
+function isQuotaOrThrottle(status: number | undefined, evidence: string): boolean {
+  if (status === 429) return true;
+  const lower = evidence.toLowerCase();
+  return (
+    lower.includes('quota') ||
+    lower.includes('neurons') ||
+    lower.includes('rate limit') ||
+    lower.includes('rate_limit') ||
+    lower.includes('ratelimit') ||
+    lower.includes('too many requests') ||
+    lower.includes('throttl') ||
+    lower.includes('billing') ||
+    lower.includes('payment')
+  );
+}
+
+function extractRequestId(headers: Headers): string | undefined {
+  for (const name of REQUEST_ID_HEADERS) {
+    const value = headers.get(name)?.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
+export class AiPool {
+  private readonly accounts: readonly PreparedAccount[];
+  private readonly expandedSecrets: readonly string[];
+  private readonly accountCooldownMs: number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly now: () => number;
+  private readonly onWarn?: (msg: string) => void;
+  private readonly cooldownUntil: number[];
+  private next = 0;
+
+  constructor(credentials: readonly AiCredential[], options?: AiPoolOptions);
+  constructor(
+    config: Pick<AiConfig, 'credentials' | 'gateway' | 'accountCooldownMs'>,
+    options?: AiPoolOptions,
+  );
+  constructor(
+    credentialsOrConfig:
+      | readonly AiCredential[]
+      | Pick<AiConfig, 'credentials' | 'gateway' | 'accountCooldownMs'>,
+    options?: AiPoolOptions,
+  ) {
+    const isConfig = !Array.isArray(credentialsOrConfig);
+    const configInput = isConfig
+      ? (credentialsOrConfig as Pick<AiConfig, 'credentials' | 'gateway' | 'accountCooldownMs'>)
+      : undefined;
+    const credentials: readonly AiCredential[] = configInput
+      ? configInput.credentials
+      : (credentialsOrConfig as readonly AiCredential[]);
+    const rawGateway = options?.gateway ?? configInput?.gateway;
+    const rawCooldown = options?.accountCooldownMs ?? configInput?.accountCooldownMs;
+    const gateway = rawGateway?.trim() || undefined;
+    const rawSecrets: string[] = [];
+    this.accounts = credentials.map((cred) => {
+      if (cred.accountId) rawSecrets.push(cred.accountId);
+      if (cred.apiToken) rawSecrets.push(cred.apiToken);
+      return {
+        accountId: cred.accountId,
+        apiToken: cred.apiToken,
+        url: buildWorkersAiUrl(cred.accountId, gateway),
+      };
+    });
+    this.expandedSecrets = expandSecrets(rawSecrets);
+    this.accountCooldownMs = Math.max(0, rawCooldown ?? DEFAULT_ACCOUNT_COOLDOWN_MS);
+    this.fetchImpl = options?.fetchImpl ?? globalThis.fetch;
+    this.now = options?.now ?? (() => Date.now());
+    this.onWarn = options?.onWarn;
+    this.cooldownUntil = new Array<number>(this.accounts.length).fill(0);
+  }
+
+  len(): number {
+    return this.accounts.length;
+  }
+
+  safeDetail(text: string): string {
+    return redactWithExpanded(text, this.expandedSecrets);
+  }
+
+  duplicateAccountWarnings(): string[] {
+    const warnings: string[] = [];
+    const seen = new Map<string, number>();
+    for (let index = 0; index < this.accounts.length; index++) {
+      const accountId = this.accounts[index]!.accountId;
+      if (!accountId) continue;
+      const previous = seen.get(accountId);
+      if (previous !== undefined) {
+        warnings.push(
+          `conta[${index}] repete o account ID de conta[${previous}]: tokens do mesmo account ID compartilham a cota de 10.000 neurons/dia e não são saldos independentes.`,
+        );
+      } else {
+        seen.set(accountId, index);
+      }
+    }
+    return warnings;
+  }
+
+  async request(
+    payload: ChatCompletionPayload,
+    options?: { readonly timeoutMs?: number },
+  ): Promise<AiPoolRequestResult> {
+    if (this.accounts.length === 0) {
+      throw new Error(this.safeDetail(`nenhuma credencial configurada para ${payload.model}`));
+    }
+
+    const serializedBody = JSON.stringify(payload);
+    const order = this.selectAccountOrder(this.now());
+    const failures: string[] = [];
+
+    for (const index of order) {
+      const outcome = await this.attemptAccount(
+        index,
+        serializedBody,
+        payload.model,
+        options?.timeoutMs,
+      );
+
+      if (outcome.diagnostic.ok) {
+        this.cooldownUntil[index] = 0;
+        this.next = index;
+        return {
+          raw: outcome.raw,
+          accountIndex: index,
+          latencyMs: outcome.diagnostic.latencyMs,
+        };
+      }
+
+      if (outcome.shouldCooldown) {
+        const retryAfterSec = outcome.diagnostic.retryAfterSec;
+        const cooldownMs =
+          retryAfterSec !== undefined && retryAfterSec > 0
+            ? retryAfterSec * 1000
+            : this.accountCooldownMs;
+        this.cooldownUntil[index] = this.now() + cooldownMs;
+      }
+
+      const detail = outcome.diagnostic.error ?? 'falha desconhecida';
+      const entry = `conta[${index}]: ${detail}`;
+      failures.push(entry);
+      this.onWarn?.(this.safeDetail(`[ai/pool] ${entry}`));
+    }
+
+    throw new Error(this.safeDetail(`todas as contas falharam: ${failures.join('; ')}`));
+  }
+
+  async probeAll(model: string, timeoutMs = 15_000): Promise<PoolAttemptDiagnostic[]> {
+    if (this.accounts.length === 0) return [];
+
+    const payload: ChatCompletionPayload = {
+      model,
+      messages: [{ role: 'user', content: 'Respond only ok. /no_think' }],
+      max_tokens: 8,
+      chat_template_kwargs: { enable_thinking: false },
+    };
+    const serializedBody = JSON.stringify(payload);
+    const diagnostics: PoolAttemptDiagnostic[] = [];
+    let firstHealthy: number | undefined;
+
+    for (let index = 0; index < this.accounts.length; index++) {
+      const outcome = await this.attemptAccount(index, serializedBody, model, timeoutMs);
+      diagnostics.push(outcome.diagnostic);
+      if (outcome.diagnostic.ok) {
+        this.cooldownUntil[index] = 0;
+        if (firstHealthy === undefined) {
+          firstHealthy = index;
+        }
+      }
+    }
+
+    if (firstHealthy !== undefined) {
+      this.next = firstHealthy;
+    }
+
+    return diagnostics;
+  }
+
+  private selectAccountOrder(nowMs: number): number[] {
+    const total = this.accounts.length;
+    const start = ((this.next % total) + total) % total;
+    const circular: number[] = [];
+    for (let offset = 0; offset < total; offset++) {
+      circular.push((start + offset) % total);
+    }
+
+    const ready = circular.filter((index) => (this.cooldownUntil[index] ?? 0) <= nowMs);
+    if (ready.length > 0) {
+      return ready;
+    }
+
+    return [...circular].sort((a, b) => {
+      const diff = (this.cooldownUntil[a] ?? 0) - (this.cooldownUntil[b] ?? 0);
+      if (diff !== 0) return diff;
+      return circular.indexOf(a) - circular.indexOf(b);
+    });
+  }
+
+  private formatProviderError(
+    kind: string,
+    status: number,
+    detail: ErrorDetail | undefined,
+  ): string {
+    let text = `${kind} ${status}`;
+    if (detail && (detail.code !== undefined || detail.message !== undefined)) {
+      if (detail.code !== undefined) {
+        text += `; código=${this.safeDetail(detail.code)}`;
+      }
+      if (detail.message !== undefined) {
+        text += `; mensagem=${this.safeDetail(detail.message)}`;
+      }
+    } else {
+      text += '; erro sem detalhes em JSON reconhecido (corpo não exibido)';
+    }
+    return this.safeDetail(text);
+  }
+
+  private async attemptAccount(
+    index: number,
+    serializedBody: string,
+    model: string,
+    timeoutMs?: number,
+  ): Promise<AttemptOutcome> {
+    const startedAt = this.now();
+    const account = this.accounts[index]!;
+
+    if (!account.accountId.trim() || !account.apiToken.trim()) {
+      return {
+        diagnostic: {
+          accountIndex: index,
+          model,
+          latencyMs: Math.max(0, this.now() - startedAt),
+          ok: false,
+          error: 'configuração inválida: account ID ou token vazio',
+        },
+        shouldCooldown: false,
+      };
+    }
+
+    let controller: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (timeoutMs !== undefined && timeoutMs > 0) {
+      controller = new AbortController();
+      timer = setTimeout(() => {
+        controller?.abort(new Error(`timeout após ${timeoutMs}ms`));
+      }, timeoutMs);
+    }
+
+    let response: Response;
+    let bodyText: string;
+    try {
+      response = await this.fetchImpl(account.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${account.apiToken}`,
+        },
+        body: serializedBody,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      bodyText = await response.text();
+    } catch (err) {
+      const latencyMs = Math.max(0, this.now() - startedAt);
+      const isTimeout =
+        Boolean(controller?.signal.aborted) ||
+        (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'));
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      const error = isTimeout
+        ? timeoutMs !== undefined
+          ? `timeout após ${timeoutMs}ms`
+          : 'timeout na requisição'
+        : `erro de rede: ${this.safeDetail(rawMessage)}`;
+      return {
+        diagnostic: {
+          accountIndex: index,
+          model,
+          latencyMs,
+          ok: false,
+          error,
+        },
+        shouldCooldown: false,
+      };
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+
+    const latencyMs = Math.max(0, this.now() - startedAt);
+    const status = response.status;
+    const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'), this.now());
+    const rawRequestId = extractRequestId(response.headers);
+    const requestId = rawRequestId ? this.safeDetail(rawRequestId) : undefined;
+
+    const baseDiagnostic = {
+      accountIndex: index,
+      model,
+      latencyMs,
+      status,
+      ...(retryAfterSec !== undefined ? { retryAfterSec } : {}),
+      ...(requestId !== undefined ? { requestId } : {}),
+    };
+
+    let parsed: unknown;
+    let parseError: unknown;
+    try {
+      parsed = JSON.parse(bodyText);
+    } catch (err) {
+      parseError = err;
+    }
+
+    if (!response.ok) {
+      const detail = parseError === undefined ? extractProviderError(parsed) : undefined;
+      const evidence = [detail?.code, detail?.message].filter(Boolean).join(' ');
+      const error = this.formatProviderError('HTTP', status, detail);
+      return {
+        diagnostic: {
+          ...baseDiagnostic,
+          ok: false,
+          error,
+        },
+        shouldCooldown: isQuotaOrThrottle(status, evidence),
+      };
+    }
+
+    if (parseError !== undefined) {
+      const message = parseError instanceof Error ? parseError.message : String(parseError);
+      return {
+        diagnostic: {
+          ...baseDiagnostic,
+          ok: false,
+          error: this.safeDetail(`JSON inválido em HTTP ${status}: ${message} (corpo não exibido)`),
+        },
+        shouldCooldown: false,
+      };
+    }
+
+    const logicalError = extractProviderError(parsed);
+    if (logicalError) {
+      const evidence = [logicalError.code, logicalError.message].filter(Boolean).join(' ');
+      const error = this.formatProviderError('erro lógico do provedor', status, logicalError);
+      return {
+        diagnostic: {
+          ...baseDiagnostic,
+          ok: false,
+          error,
+        },
+        shouldCooldown: isQuotaOrThrottle(status, evidence),
+      };
+    }
+
+    if (!hasValidCompletion(parsed)) {
+      return {
+        diagnostic: {
+          ...baseDiagnostic,
+          ok: false,
+          error: `protocolo inválido em HTTP ${status}: resposta sem conteúdo nem ferramentas (corpo não exibido)`,
+        },
+        shouldCooldown: false,
+      };
+    }
+
+    return {
+      diagnostic: {
+        ...baseDiagnostic,
+        ok: true,
+      },
+      raw: parsed,
+      shouldCooldown: false,
+    };
+  }
+}
