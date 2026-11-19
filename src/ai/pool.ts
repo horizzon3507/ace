@@ -340,6 +340,11 @@ async function readSseCompletion(
         ttftMs = Math.max(1, now() - startedAt);
       }
       content += delta.content;
+    } else if (typeof delta.content === 'number' || typeof delta.content === 'boolean') {
+      if (ttftMs === undefined) {
+        ttftMs = Math.max(1, now() - startedAt);
+      }
+      content += String(delta.content);
     }
 
     if (Array.isArray(delta.tool_calls)) {

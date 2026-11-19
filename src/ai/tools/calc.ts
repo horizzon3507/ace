@@ -737,7 +737,7 @@ export function evaluateMath(expression: string): MathEvaluationResult {
     throw new Error('Expressão vazia.');
   }
 
-  const normalized = normalizeExpression(trimmed);
+  const normalized = normalizeExpression(trimmed.replace(/%\s+(?:de|of)\s+/gi, '% * '));
   const tokens = tokenize(normalized);
   const parser = new MathParser(tokens);
   const value = parser.parse();

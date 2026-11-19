@@ -8,8 +8,8 @@ import {
 } from './state.js';
 import type { AiConfig, AiTurn, ChannelMemoryRecord, ChatMessage } from './types.js';
 
-export const MAX_SUMMARY_CHARS = 1_200;
-export const MAX_TURN_CHARS = 1_200;
+export const MAX_SUMMARY_CHARS = 900;
+export const MAX_TURN_CHARS = 700;
 
 const MEMORY_VARIABLE_NAME = 'ai_memory';
 const MAX_REFERENCED_CHARS = 280;

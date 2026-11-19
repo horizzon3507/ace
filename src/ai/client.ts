@@ -275,10 +275,13 @@ export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompleti
   const isWorkersAi = isWorkersAiModel(options.model);
   const hasTools = Boolean(options.tools && options.tools.length > 0);
   const useStream = options.stream !== false;
+  const normalizedMessages = isWorkersAi
+    ? options.messages.map((msg) => (msg.content === null ? { ...msg, content: '' } : msg))
+    : options.messages;
 
   return {
     model: options.model,
-    messages: options.messages,
+    messages: normalizedMessages,
     ...(useStream
       ? {
           stream: true,

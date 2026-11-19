@@ -41,7 +41,8 @@ test('AiPool + completeChat leem stream SSE, medem TTFT e velocidades de input/o
     fetchImpl: async () =>
       sseResponse([
         JSON.stringify({ choices: [{ delta: { content: 'Olá ' } }] }),
-        JSON.stringify({ choices: [{ delta: { content: 'mundo!' } }] }),
+        JSON.stringify({ choices: [{ delta: { content: 2026 } }] }),
+        JSON.stringify({ choices: [{ delta: { content: ' mundo!' } }] }),
         JSON.stringify({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140 } }),
         '[DONE]',
       ]),
@@ -53,7 +54,7 @@ test('AiPool + completeChat leem stream SSE, medem TTFT e velocidades de input/o
     messages: [{ role: 'user', content: 'oi' }],
   });
 
-  assert.equal(result.content, 'Olá mundo!');
+  assert.equal(result.content, 'Olá 2026 mundo!');
   assert.equal(result.streamed, true);
   assert.ok(result.ttftMs !== undefined && result.ttftMs > 0);
   assert.ok(result.inputTokPerSec !== undefined && result.inputTokPerSec > 0);

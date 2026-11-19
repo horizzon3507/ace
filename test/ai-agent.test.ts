@@ -555,7 +555,7 @@ describe('prompt.ts', () => {
     });
 
     assert.match(prompt, /Ace/);
-    assert.match(prompt, /"Ace" no início de frase e "ace" no meio/);
+    assert.match(prompt, /"Ace" no início de frase, "ace" no meio/);
     assert.match(prompt, /português do Brasil/);
     assert.match(prompt, /2026-11-19 12:30 BRT/);
     assert.match(prompt, /Ferramentas:/);

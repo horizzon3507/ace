@@ -274,6 +274,13 @@ function toFluxerEmbed(item: Embed): SDK.EmbedBuilder {
   return builder;
 }
 
+function maxTokensForProfile(profile: string, cap: number): number {
+  if (profile === 'ultra_fast') return Math.min(cap, 160);
+  if (profile === 'fast') return Math.min(cap, 420);
+  if (profile === 'agent') return Math.min(cap, 520);
+  return cap;
+}
+
 export async function handleAiMessage(
   message: AiMessageLike,
   bot: AiBotLike,
@@ -413,6 +420,9 @@ export async function handleAiMessage(
     let totalGenMs = 0;
     let hasStreamed = false;
 
+    const stepMaxTokens = maxTokensForProfile(decision.profile, config.maxCompletionTokens);
+    const stepTemperature = hasTools ? 0.35 : 0.65;
+
     for (let step = 0; step <= maxToolSteps; step += 1) {
       const canUseTools = hasTools && step < maxToolSteps;
       const result = await completeChat(pool, config, {
@@ -420,7 +430,8 @@ export async function handleAiMessage(
         messages,
         ...(canUseTools ? { tools } : {}),
         disableThinking: decision.disableThinking,
-        maxTokens: config.maxCompletionTokens,
+        maxTokens: stepMaxTokens,
+        temperature: stepTemperature,
         timeoutMs: config.requestTimeoutMs,
       });
 
@@ -447,7 +458,7 @@ export async function handleAiMessage(
       if (result.toolCalls.length > 0 && canUseTools) {
         messages.push({
           role: 'assistant',
-          content: result.content,
+          content: result.content ?? '',
           tool_calls: result.toolCalls,
         });
 
