@@ -29,6 +29,17 @@ Só chamamos algo de **stable** quando é pra valer.
 
 </details>
 
+## v1.0.0-canary.0 · 19/11/2026
+
+Agente de IA conversacional com ferramentas em Cloudflare Workers AI (pool multi-conta), roteamento multi-modelo rápido e atualização para Yuzuha 0.8.0 — experimental, exclusivo da branch `canary`. Esta versão foi feita para CLI com canal de release canary em 19/11/2026 (v1.0.0-canary.0).
+
+- Atualização da biblioteca `yuzuha` de `^0.7.0` para `^0.8.0`.
+- Agente de IA acionado por menção (`@Ace <pedido>`), reply em mensagens do Ace ou DM (sem comando dedicado), mantendo menção seca inalterada.
+- Pool multi-conta da Cloudflare Workers AI compatível com o formato de credenciais de `~/Projects/Son` (`CF_ACCOUNT_ID` e `CF_API_TOKEN` separados por vírgula), com rotação sticky, failover automático, cooldown por conta respeitando `Retry-After`, redaction rigoroso de credenciais e suporte opcional a `CF_AI_GATEWAY`.
+- Roteamento heurístico em 0 ms entre modelos especializados (`ultra_fast`, `fast`, `agent`, `deep`, `fallback`), calibrado para contas Free e sobrescrevível via `ACE_AI_MODEL_*` no `.env`.
+- Ferramentas integradas em paralelo com cache TTL: `calculate` (parser matemático seguro e conversões), `weather` (Open-Meteo), `market_quote` (Yahoo Finance / Brapi / AwesomeAPI), `sports` (ESPN Scoreboard), `web_search` (Tavily multi-chave com fallback DuckDuckGo/Wikipedia), `fetch_page` (leitura limpa com anti-SSRF) e `create_embed` (tokens de `src/brand.ts`).
+- Cooldown/rate limit por usuário e servidor, trava de concorrência por canal, memória em duas camadas (RAM + `bot.store` com resumo assíncrono em background) e integração com hot-reload em `npm run dev`.
+
 ## v0.1.3-alpha · 19/11/2026
 
 Migração da yuzuha para 0.7.0, enxurrada de otimizações e cobertura de testes — ainda em construção, ainda não é release. Esta versão foi feita para CLI com canal de release alpha em 19/11/2026 (v0.1.3-alpha).

@@ -65,6 +65,14 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 
 `a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix` e `a.autorole` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock` e `a.autorole` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix` pede Gerenciar Servidor.
 
+## Agente de IA (experimental `1.0.0-canary`)
+
+Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando em **Cloudflare Workers AI** — sem comando dedicado por enquanto: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
+
+- **Multi-conta compatível com o Son:** configure `CF_ACCOUNT_ID` e `CF_API_TOKEN` no `.env` (uma ou mais contas separadas por vírgula na mesma posição). Quando uma conta bate limite/erro, o pool rotaciona automaticamente para a próxima com cooldown respeitando `Retry-After`.
+- **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
+- **Sem credenciais:** se `CF_ACCOUNT_ID`/`CF_API_TOKEN` não estiverem definidos, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
+
 ## Dados
 
 O token fica só no `.env`; `data/` e `.env` nunca entram no Git. Variáveis (como o prefixo de cada servidor) vão para o diretório de dados do Yuzuha sob o nome `ace`.
