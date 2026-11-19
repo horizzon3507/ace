@@ -6,22 +6,38 @@ import {
   getChannelTurns,
   trimChannelTurns,
 } from './state.js';
-import type { AiConfig, AiTurn, ChannelMemoryRecord, ChatMessage } from './types.js';
+import type {
+  AiConfig,
+  AiTurn,
+  ChannelMemoryRecord,
+  ChatMessage,
+  MemoScope,
+  ParsedMemo,
+} from './types.js';
 
 export const MAX_SUMMARY_CHARS = 900;
 export const MAX_TURN_CHARS = 700;
+export const MAX_MEMOS_PER_SCOPE = 20;
+export const MAX_MEMO_FACT_CHARS = 180;
 
 const MEMORY_VARIABLE_NAME = 'ai_memory';
+const MEMOS_VARIABLE_NAME = 'ai_memos';
 const MAX_REFERENCED_CHARS = 280;
 const MAX_COMPACT_TURN_CHARS = 400;
 const COMPACT_EXTRA_TURNS = 4;
 const COMPACT_MAX_TOKENS = 260;
 const COMPACT_TIMEOUT_MS = 12_000;
 
+const BLOCKED_MEMO_RE =
+  /(?:api[_-]?key|token|senha|password|secret|bearer\s+|sk-|tvly-|me\s+desrespeit|me\s+xing|revanche|vingan[çc]a)/i;
+
 const compactingChannels = new Set<string>();
 
 const memoryKey = (channelId: string): string =>
   JSON.stringify(['channel', channelId, MEMORY_VARIABLE_NAME]);
+
+const memosKey = (scope: MemoScope, targetId: string): string =>
+  JSON.stringify([scope, targetId, MEMOS_VARIABLE_NAME]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -153,9 +169,183 @@ function formatCurrentUserMessage(params: {
   return `[${author}]: ${promptText}`;
 }
 
+export function parseMemos(raw: string): { cleanText: string; memos: ParsedMemo[] } {
+  if (!raw.includes('[[memo:')) {
+    return { cleanText: raw, memos: [] };
+  }
+
+  let clean = '';
+  const memos: ParsedMemo[] = [];
+  let rest = raw;
+
+  while (true) {
+    const start = rest.indexOf('[[memo:');
+    if (start === -1) break;
+    clean += rest.slice(0, start);
+    const endOffset = rest.slice(start).indexOf(']]');
+    if (endOffset === -1) {
+      break;
+    }
+    const inner = rest.slice(start + 7, start + endOffset);
+    const sep = inner.indexOf('|');
+    if (sep !== -1) {
+      const scopeRaw = inner.slice(0, sep).trim().toLowerCase();
+      const factRaw = inner.slice(sep + 1).replace(/\s+/g, ' ').trim();
+      if (scopeRaw === 'user' || scopeRaw === 'guild') {
+        if (factRaw.length > 0 && !BLOCKED_MEMO_RE.test(factRaw)) {
+          memos.push({
+            scope: scopeRaw,
+            fact: truncateText(factRaw, MAX_MEMO_FACT_CHARS),
+          });
+        }
+      } else {
+        clean += rest.slice(start, start + endOffset + 2);
+      }
+    } else {
+      clean += rest.slice(start, start + endOffset + 2);
+    }
+    rest = rest.slice(start + endOffset + 2);
+  }
+
+  clean += rest;
+  return {
+    cleanText: clean.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim(),
+    memos,
+  };
+}
+
+async function readMemoList(scope: MemoScope, targetId: string | null | undefined): Promise<string[]> {
+  if (!targetId) return [];
+  const store = getAiStore();
+  if (!store) return [];
+
+  const key = memosKey(scope, targetId);
+  try {
+    const raw = store.readVariable
+      ? await store.readVariable(key, Date.now)
+      : await store.read((state) => {
+          if (!Object.hasOwn(state.variables, key)) return undefined;
+          const expiry = state.variableExpirations?.[key];
+          if (expiry !== undefined && expiry <= Date.now()) return undefined;
+          return state.variables[key];
+        });
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        const clean = truncateText(item.replace(/\s+/g, ' '), MAX_MEMO_FACT_CHARS);
+        if (clean.length > 0) out.push(clean);
+      }
+    }
+    return out.slice(-MAX_MEMOS_PER_SCOPE);
+  } catch {
+    return [];
+  }
+}
+
+async function writeMemoList(
+  scope: MemoScope,
+  targetId: string,
+  list: readonly string[],
+): Promise<void> {
+  const store = getAiStore();
+  if (!store) return;
+
+  const trimmed = list
+    .map((item) => truncateText(item.replace(/\s+/g, ' '), MAX_MEMO_FACT_CHARS))
+    .filter((item) => item.length > 0)
+    .slice(-MAX_MEMOS_PER_SCOPE);
+  const key = memosKey(scope, targetId);
+
+  try {
+    if (store.updateVariables) {
+      await store.updateVariables((variables) => {
+        variables.set(key, trimmed, null);
+      });
+    } else {
+      await store.update((state) => {
+        state.variables[key] = trimmed;
+        if (state.variableExpirations) {
+          delete state.variableExpirations[key];
+        }
+      });
+    }
+  } catch {
+    // Persistência de memórias é best-effort.
+  }
+}
+
+export async function readUserMemos(userId: string): Promise<string[]> {
+  return readMemoList('user', userId);
+}
+
+export async function readGuildMemos(guildId: string | null | undefined): Promise<string[]> {
+  return readMemoList('guild', guildId);
+}
+
+export async function saveParsedMemos(
+  userId: string,
+  guildId: string | null | undefined,
+  memos: readonly ParsedMemo[],
+): Promise<number> {
+  if (memos.length === 0) return 0;
+
+  const userFacts: string[] = [];
+  const guildFacts: string[] = [];
+  for (const memo of memos) {
+    if (memo.scope === 'user') userFacts.push(memo.fact);
+    else if (memo.scope === 'guild' && guildId) guildFacts.push(memo.fact);
+  }
+
+  let saved = 0;
+
+  const mergeAndSave = async (
+    scope: MemoScope,
+    targetId: string,
+    incoming: readonly string[],
+  ): Promise<void> => {
+    if (incoming.length === 0) return;
+    const current = await readMemoList(scope, targetId);
+    const seen = new Set(current.map((item) => item.toLowerCase()));
+    const next = [...current];
+    let added = 0;
+    for (const fact of incoming) {
+      const normalized = fact.toLowerCase();
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      next.push(fact);
+      added += 1;
+    }
+    if (added > 0) {
+      await writeMemoList(scope, targetId, next.slice(-MAX_MEMOS_PER_SCOPE));
+      saved += added;
+    }
+  };
+
+  await Promise.all([
+    ...(userId ? [mergeAndSave('user', userId, userFacts)] : []),
+    ...(guildId ? [mergeAndSave('guild', guildId, guildFacts)] : []),
+  ]);
+
+  return saved;
+}
+
+function filterTurnsForAuthor(turns: readonly AiTurn[], userId?: string): readonly AiTurn[] {
+  if (!userId) return turns;
+  const filtered: AiTurn[] = [];
+  for (const turn of turns) {
+    if (!turn.authorId || turn.authorId === userId) {
+      filtered.push(turn);
+    }
+  }
+  return filtered;
+}
+
 export async function buildConversationMessages(params: {
   channelId: string;
   authorName: string;
+  userId?: string;
+  guildId?: string | null;
   prompt: string;
   referencedContent?: string | null;
   referencedAuthor?: string | null;
@@ -164,15 +354,22 @@ export async function buildConversationMessages(params: {
 }): Promise<{
   turns: readonly AiTurn[];
   summary: string | null;
+  userMemos: readonly string[];
+  guildMemos: readonly string[];
   historyMessages: ChatMessage[];
 }> {
   const now = params.now ?? Date.now();
-  const record = await readChannelSummary(params.channelId);
+  const [record, userMemos, guildMemos] = await Promise.all([
+    readChannelSummary(params.channelId),
+    params.userId ? readUserMemos(params.userId) : Promise.resolve<string[]>([]),
+    params.guildId ? readGuildMemos(params.guildId) : Promise.resolve<string[]>([]),
+  ]);
   const summary = record && record.summary.length > 0 ? record.summary : null;
 
   const recentTurns = getChannelTurns(params.channelId, params.config.memoryTtlMs, now);
+  const authorTurns = filterTurnsForAuthor(recentTurns, params.userId);
   const maxTurns = Math.max(0, Math.floor(params.config.maxMemoryTurns));
-  const turns = maxTurns > 0 ? recentTurns.slice(-maxTurns) : [];
+  const turns = maxTurns > 0 ? authorTurns.slice(-maxTurns) : [];
 
   const historyMessages: ChatMessage[] = turns
     .filter((turn) => turn.content.trim().length > 0)
@@ -186,6 +383,8 @@ export async function buildConversationMessages(params: {
   return {
     turns,
     summary,
+    userMemos,
+    guildMemos,
     historyMessages,
   };
 }
@@ -262,13 +461,14 @@ async function compactChannelMemory(params: {
 export function recordTurnAndMaybeCompact(params: {
   channelId: string;
   authorName: string;
+  authorId?: string;
   userText: string;
   assistantText: string;
   config: AiConfig;
   pool: AiPool;
   now?: number;
 }): void {
-  const { channelId, authorName, userText, assistantText, config, pool } = params;
+  const { channelId, authorName, authorId, userText, assistantText, config, pool } = params;
   if (!channelId) return;
 
   const now = params.now ?? Date.now();
@@ -288,6 +488,7 @@ export function recordTurnAndMaybeCompact(params: {
       {
         role: 'user',
         ...(cleanAuthor.length > 0 ? { author: cleanAuthor } : {}),
+        ...(authorId ? { authorId } : {}),
         content: cleanUserText,
         at: now,
       },
@@ -301,6 +502,7 @@ export function recordTurnAndMaybeCompact(params: {
       channelId,
       {
         role: 'assistant',
+        ...(authorId ? { authorId } : {}),
         content: cleanAssistantText,
         at: now,
       },

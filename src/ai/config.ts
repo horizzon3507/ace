@@ -1,10 +1,10 @@
 import type { AiConfig, AiCredential, AiModelMap } from './types.js';
 
 export const DEFAULT_MODELS: AiModelMap = Object.freeze({
-  ultra_fast: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  fast: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  agent: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  deep: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  ultra_fast: '@cf/qwen/qwen3.8-27b',
+  fast: '@cf/qwen/qwen3.8-27b',
+  agent: '@cf/qwen/qwen3.8-27b',
+  deep: '@cf/qwen/qwen3.8-27b',
   fallback: '@cf/google/gemma-4-26b-a4b-it',
 });
 
@@ -15,7 +15,7 @@ const DEFAULTS = Object.freeze({
   userMaxPerMinute: 8,
   guildMaxPerMinute: 20,
   maxToolSteps: 4,
-  requestTimeoutMs: 25_000,
+  requestTimeoutMs: 12_000,
   toolTimeoutMs: 8_000,
   maxCompletionTokens: 900,
   maxMemoryTurns: 12,

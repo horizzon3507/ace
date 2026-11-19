@@ -5,8 +5,18 @@ import { logAiTurn, logAiWarn } from '../metrics.js';
 import { prefix } from '../prefix.js';
 import { completeChat } from './client.js';
 import { loadAiConfig } from './config.js';
-import { buildConversationMessages, recordTurnAndMaybeCompact } from './memory.js';
-import { buildSystemPrompt, sanitizeAssistantText } from './prompt.js';
+import {
+  buildConversationMessages,
+  parseMemos,
+  recordTurnAndMaybeCompact,
+  saveParsedMemos,
+} from './memory.js';
+import {
+  buildSearchFallbackAnswer,
+  buildSystemPrompt,
+  claimsSearchUnavailable,
+  sanitizeAssistantText,
+} from './prompt.js';
 import { routeRequest } from './router.js';
 import {
   acquireChannelLock,
@@ -365,6 +375,8 @@ export async function handleAiMessage(
     const conversation = await buildConversationMessages({
       channelId,
       authorName,
+      userId: message.author.id,
+      guildId,
       prompt: extracted.prompt,
       referencedContent: message.referencedMessage?.content ?? null,
       referencedAuthor,
@@ -382,6 +394,9 @@ export async function handleAiMessage(
       hasTools,
       hasWebTools,
       memorySummary: conversation.summary,
+      userMemos: conversation.userMemos,
+      guildMemos: conversation.guildMemos,
+      authorName,
     });
 
     const messages: ChatMessage[] = [
@@ -415,6 +430,7 @@ export async function handleAiMessage(
     let lastAccountIndex = 0;
     let totalInputTokens = 0;
     let totalOutputTokens = 0;
+    let totalNeurons = 0;
     let hasUsage = false;
     let firstTtftMs: number | undefined;
     let totalGenMs = 0;
@@ -444,6 +460,9 @@ export async function handleAiMessage(
       if (result.usage?.completionTokens !== undefined) {
         totalOutputTokens += result.usage.completionTokens;
         hasUsage = true;
+      }
+      if (result.usage?.neurons !== undefined) {
+        totalNeurons += result.usage.neurons;
       }
       if (result.ttftMs !== undefined && firstTtftMs === undefined) {
         firstTtftMs = result.ttftMs;
@@ -485,7 +504,16 @@ export async function handleAiMessage(
       break;
     }
 
-    let cleanedText = sanitizeAssistantText(finalText);
+    const parsedMemos = parseMemos(finalText);
+    if (parsedMemos.memos.length > 0) {
+      void saveParsedMemos(message.author.id, guildId, parsedMemos.memos).catch(() => {});
+    }
+
+    let cleanedText = sanitizeAssistantText(parsedMemos.cleanText);
+
+    if (collectedSources.length > 0 && claimsSearchUnavailable(cleanedText)) {
+      cleanedText = buildSearchFallbackAnswer(collectedSources);
+    }
 
     if (collectedSources.length > 0 && !URL_PRESENCE_RE.test(cleanedText)) {
       const footer = formatSourcesFooter(collectedSources);
@@ -523,6 +551,7 @@ export async function handleAiMessage(
       accountIndex: lastAccountIndex,
       ...(hasUsage && totalInputTokens > 0 ? { inputTokens: totalInputTokens } : {}),
       ...(hasUsage && totalOutputTokens > 0 ? { outputTokens: totalOutputTokens } : {}),
+      ...(totalNeurons > 0 ? { neurons: totalNeurons } : {}),
       inputChars: extracted.prompt.length,
       outputChars: cleanedText.length,
       ...(firstTtftMs !== undefined ? { ttftMs: firstTtftMs } : {}),
@@ -537,6 +566,7 @@ export async function handleAiMessage(
       recordTurnAndMaybeCompact({
         channelId,
         authorName,
+        authorId: message.author.id,
         userText: extracted.prompt,
         assistantText: cleanedText.length > 0 ? cleanedText : '[embed enviado]',
         config,

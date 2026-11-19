@@ -9,6 +9,7 @@ export type AiTurnLogStats = {
   readonly accountIndex: number;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
+  readonly neurons?: number;
   readonly inputChars: number;
   readonly outputChars: number;
   readonly ttftMs?: number;
@@ -182,6 +183,10 @@ export function formatAiTurnMetrics(stats: AiTurnLogStats): string {
     const toolMs = stats.tools.reduce((sum, item) => sum + item.ms, 0);
     const names = stats.tools.map((item) => (item.ok ? item.name : `${item.name}!`)).join(',');
     parts.push(`tools ${formatDuration(toolMs)} (${names})`);
+  }
+
+  if (stats.neurons !== undefined && stats.neurons > 0) {
+    parts.push(`${stats.neurons.toFixed(1)}n`);
   }
 
   parts.push(`total ${formatDuration(totalMs)}`);

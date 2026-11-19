@@ -73,6 +73,7 @@ export type ChatCompletionPayload = {
   readonly messages: readonly ChatMessage[];
   readonly tools?: readonly ToolSchema[];
   readonly tool_choice?: 'auto' | 'none';
+  readonly parallel_tool_calls?: boolean;
   readonly max_tokens?: number;
   readonly max_completion_tokens?: number;
   readonly temperature?: number;
@@ -97,6 +98,7 @@ export type ChatCompletionResult = {
     readonly promptTokens?: number;
     readonly completionTokens?: number;
     readonly totalTokens?: number;
+    readonly neurons?: number;
   };
 };
 
@@ -121,8 +123,16 @@ export type RouteDecision = {
 export type AiTurn = {
   readonly role: 'user' | 'assistant';
   readonly author?: string;
+  readonly authorId?: string;
   readonly content: string;
   readonly at: number;
+};
+
+export type MemoScope = 'user' | 'guild';
+
+export type ParsedMemo = {
+  readonly scope: MemoScope;
+  readonly fact: string;
 };
 
 export type ChannelMemoryRecord = {

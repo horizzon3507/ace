@@ -130,11 +130,13 @@ function parseUsage(rawUsage: unknown): ChatCompletionResult['usage'] {
   const promptTokens = toFiniteNumber(rawUsage.prompt_tokens);
   const completionTokens = toFiniteNumber(rawUsage.completion_tokens);
   const totalTokens = toFiniteNumber(rawUsage.total_tokens);
+  const neurons = toFiniteNumber(rawUsage.neurons);
 
   if (
     promptTokens === undefined &&
     completionTokens === undefined &&
-    totalTokens === undefined
+    totalTokens === undefined &&
+    neurons === undefined
   ) {
     return undefined;
   }
@@ -143,6 +145,7 @@ function parseUsage(rawUsage: unknown): ChatCompletionResult['usage'] {
     ...(promptTokens !== undefined ? { promptTokens } : {}),
     ...(completionTokens !== undefined ? { completionTokens } : {}),
     ...(totalTokens !== undefined ? { totalTokens } : {}),
+    ...(neurons !== undefined ? { neurons } : {}),
   };
 }
 
@@ -292,6 +295,7 @@ export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompleti
       ? {
           tools: options.tools,
           tool_choice: 'auto' as const,
+          parallel_tool_calls: true,
         }
       : {}),
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
