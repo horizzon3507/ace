@@ -452,15 +452,13 @@ export const marketTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'market_quote',
-      description:
-        'Consulta a cotação atual de ações (B3 e internacionais), índices (Ibovespa, S&P 500, Nasdaq), moedas (USD/BRL, EUR/BRL, GBP/BRL) e criptomoedas (BTC, ETH).',
+      description: 'Cotação atual de ações (B3/EUA), índices, moedas e cripto.',
       parameters: {
         type: 'object',
         properties: {
           symbol: {
             type: 'string',
-            description:
-              'Ticker, índice, moeda ou cripto (ex.: PETR4, VALE3, AAPL, NVDA, Ibovespa, S&P 500, Nasdaq, dolar, euro, bitcoin, USD-BRL).',
+            description: 'Ticker, índice, moeda ou cripto (ex.: PETR4, AAPL, Ibovespa, dolar, bitcoin).',
           },
         },
         required: ['symbol'],

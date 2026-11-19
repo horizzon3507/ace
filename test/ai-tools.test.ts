@@ -9,11 +9,12 @@ import { embedTool, resolveBrandColor, sanitizeEmbedText } from '../src/ai/tools
 import { executeToolCalls, getToolSchemas, parseToolArguments } from '../src/ai/tools/index.js';
 import { marketTool, normalizeMarketSymbol } from '../src/ai/tools/market.js';
 import { DEFAULT_TEAM_SEARCH_LEAGUES, resolveLeague, sportsTool } from '../src/ai/tools/sports.js';
-import { describeWmoCode, weatherTool } from '../src/ai/tools/weather.js';
+import { describeWmoCode, resolveKnownCity, weatherTool } from '../src/ai/tools/weather.js';
 import {
   extractReadableText,
   fetchPage,
   isPublicIp,
+  rankAndFilterSearchResults,
   validatePublicUrl,
   webSearchTool,
 } from '../src/ai/tools/web.js';
@@ -45,6 +46,7 @@ function makeAiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
     maxConcurrentAuthors: 3,
     maxToolSteps: 4,
     requestTimeoutMs: 5_000,
+    firstByteTimeoutMs: 2_500,
     toolTimeoutMs: 5_000,
     maxCompletionTokens: 1024,
     maxMemoryTurns: 10,
@@ -478,6 +480,15 @@ describe('weather', () => {
     const res = await weatherTool.execute({ location: 'CidadeInexistenteXYZ' }, ctx);
     assert.equal(res.ok, false);
     assert.match(res.error ?? '', /Não encontrei a localidade "CidadeInexistenteXYZ"/);
+  });
+
+  it('resolveKnownCity resolve capitais e apelidos comuns sem precisar de geocoding', () => {
+    assert.equal(resolveKnownCity('São Paulo, Brasil')?.name, 'São Paulo');
+    assert.equal(resolveKnownCity('sp')?.name, 'São Paulo');
+    assert.equal(resolveKnownCity('Floripa')?.name, 'Florianópolis');
+    assert.equal(resolveKnownCity('curitiba')?.timezone, 'America/Sao_Paulo');
+    assert.equal(resolveKnownCity('Lisboa, PT')?.country, 'Portugal');
+    assert.equal(resolveKnownCity('CidadeInventadaXYZ'), null);
   });
 });
 
@@ -1043,6 +1054,34 @@ describe('web', () => {
     assert.equal(data.results[0]?.url, 'https://nodejs.org/pt');
     assert.equal(data.results[1]?.url, 'https://pt.wikipedia.org/wiki/Node.js');
     assert.equal(data.results[1]?.snippet, 'Node.js é um software de código aberto.');
+  });
+
+  it('rankAndFilterSearchResults prioriza resultados aderentes ao assunto e descarta ruído', () => {
+    const ranked = rankAndFilterSearchResults(
+      'pesquise sobre linguagem rust ownership',
+      [
+        { title: 'Receita de bolo', url: 'https://a.example.org/bolo', snippet: 'farinha e açúcar' },
+        { title: 'Rust docs', url: 'https://b.example.org/rust', snippet: 'introdução básica' },
+        {
+          title: 'Entendendo Ownership em Rust',
+          url: 'https://c.example.org/rust-ownership',
+          snippet: 'como a linguagem rust gerencia memória sem gc',
+        },
+      ],
+      4,
+    );
+
+    assert.equal(ranked.length, 2);
+    assert.equal(ranked[0]?.url, 'https://c.example.org/rust-ownership');
+    assert.equal(ranked[1]?.url, 'https://b.example.org/rust');
+
+    // Quando nenhum casa com os termos, não descarta tudo (fallback seguro)
+    const fallback = rankAndFilterSearchResults(
+      'termo-completamente-raro',
+      [{ title: 'Outro', url: 'https://d.example.org/x', snippet: 'algo' }],
+      4,
+    );
+    assert.equal(fallback.length, 1);
   });
 });
 

@@ -546,3 +546,56 @@ test('rotaciona em erro de rede e timeout sem vazar credenciais', async () => {
     },
   );
 });
+
+test('firstByteTimeoutMs aborta conta travada rápido e aplica cooldown curto na conta lenta', async () => {
+  let currentNow = 10_000;
+  const called: number[] = [];
+
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const idx = url.includes('acc-0') ? 0 : 1;
+    called.push(idx);
+    if (idx === 0) {
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    }
+    return jsonResponse(okContent('ok-fast'), 200);
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    {
+      fetchImpl,
+      now: () => currentNow,
+      accountCooldownMs: 30_000,
+    },
+  );
+
+  const started = Date.now();
+  const res1 = await pool.request(makePayload('oi'), {
+    timeoutMs: 2_000,
+    firstByteTimeoutMs: 30,
+  });
+  const elapsed = Date.now() - started;
+
+  assert.equal(res1.accountIndex, 1);
+  assert.ok(elapsed < 500, `esperava failover rápido via firstByteTimeoutMs, levou ${elapsed}ms`);
+  assert.deepEqual(called, [0, 1]);
+
+  // Próximo request dentro dos 15s vai direto pra conta 1 sem bater na conta 0
+  currentNow += 5_000;
+  const res2 = await pool.request(makePayload('oi 2'), {
+    timeoutMs: 2_000,
+    firstByteTimeoutMs: 30,
+  });
+  assert.equal(res2.accountIndex, 1);
+  assert.deepEqual(called, [0, 1, 1]);
+});

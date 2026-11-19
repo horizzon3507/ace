@@ -903,25 +903,21 @@ export const sportsTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'sports',
-      description:
-        'Consulta placares, jogos ao vivo, resultados e agenda de esportes na ESPN (Brasileirão, Copa do Brasil, Libertadores, Sul-Americana, Champions League, Premier League, La Liga, NBA, NFL, F1 e UFC).',
+      description: 'Placares, jogos ao vivo e agenda esportiva (ESPN).',
       parameters: {
         type: 'object',
         properties: {
           league: {
             type: 'string',
-            description:
-              'Liga ou campeonato (ex.: "brasileirao", "copa do brasil", "libertadores", "sul-americana", "champions", "premier league", "la liga", "nba", "nfl", "f1", "ufc"). Opcional se team for informado.',
+            description: 'Liga (brasileirao, libertadores, champions, premier, laliga, nba, nfl, f1, ufc).',
           },
           team: {
             type: 'string',
-            description:
-              'Nome do time, piloto ou lutador para filtrar os eventos (ex.: "Flamengo", "Lakers", "Real Madrid"). Opcional.',
+            description: 'Time, piloto ou lutador (opcional).',
           },
           date: {
             type: 'string',
-            description:
-              'Data opcional no formato YYYY-MM-DD ou YYYYMMDD (ex.: "2026-05-01"). Omita para buscar a rodada ou jogos atuais.',
+            description: 'Data YYYY-MM-DD (opcional).',
           },
         },
         additionalProperties: false,

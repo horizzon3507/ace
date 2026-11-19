@@ -276,81 +276,31 @@ export const embedTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'create_embed',
-      description:
-        'Cria um embed formatado para enviar na resposta do Fluxer. Use quando o usuário pedir um embed, card, aviso estruturado, resumo visual ou lista organizada em campos.',
+      description: 'Cria um embed/card formatado no Fluxer.',
       parameters: {
         type: 'object',
         properties: {
-          title: {
-            type: 'string',
-            maxLength: MAX_TITLE_LENGTH,
-            description: 'Título do embed (máx. 256 caracteres).',
-          },
-          description: {
-            type: 'string',
-            maxLength: MAX_DESCRIPTION_LENGTH,
-            description: 'Descrição principal do embed em Markdown (máx. 4096 caracteres).',
-          },
-          color: {
-            type: 'string',
-            description:
-              'Cor da barra lateral em hex #RRGGBB ou token da marca: primary, canary, online, error, unstable, primaryDeep, primaryLight, background, eyes, onlineText.',
-          },
-          url: {
-            type: 'string',
-            description: 'URL http(s) clicável associada ao título.',
-          },
-          author_name: {
-            type: 'string',
-            maxLength: MAX_AUTHOR_NAME_LENGTH,
-            description: 'Nome exibido no cabeçalho de autor (máx. 256 caracteres).',
-          },
-          author_icon_url: {
-            type: 'string',
-            description: 'URL http(s) do ícone do autor (exige author_name).',
-          },
-          footer_text: {
-            type: 'string',
-            maxLength: MAX_FOOTER_TEXT_LENGTH,
-            description: 'Texto exibido no rodapé do embed (máx. 2048 caracteres).',
-          },
-          footer_icon_url: {
-            type: 'string',
-            description: 'URL http(s) do ícone do rodapé (exige footer_text).',
-          },
-          thumbnail_url: {
-            type: 'string',
-            description: 'URL http(s) da miniatura exibida no canto superior direito.',
-          },
-          image_url: {
-            type: 'string',
-            description: 'URL http(s) da imagem principal do embed.',
-          },
-          timestamp: {
-            type: 'boolean',
-            description: 'Se true, inclui o horário atual (ISO-8601) no rodapé.',
-          },
+          title: { type: 'string', maxLength: MAX_TITLE_LENGTH, description: 'Título.' },
+          description: { type: 'string', maxLength: MAX_DESCRIPTION_LENGTH, description: 'Descrição em Markdown.' },
+          color: { type: 'string', description: 'Hex #RRGGBB ou token (primary, canary, online, error, unstable).' },
+          url: { type: 'string', description: 'URL http(s) do título.' },
+          author_name: { type: 'string', maxLength: MAX_AUTHOR_NAME_LENGTH, description: 'Autor.' },
+          author_icon_url: { type: 'string', description: 'Ícone do autor (URL).' },
+          footer_text: { type: 'string', maxLength: MAX_FOOTER_TEXT_LENGTH, description: 'Rodapé.' },
+          footer_icon_url: { type: 'string', description: 'Ícone do rodapé (URL).' },
+          thumbnail_url: { type: 'string', description: 'Miniatura (URL).' },
+          image_url: { type: 'string', description: 'Imagem principal (URL).' },
+          timestamp: { type: 'boolean', description: 'Incluir horário atual.' },
           fields: {
             type: 'array',
             maxItems: MAX_FIELDS,
-            description: 'Até 25 campos estruturados no embed.',
+            description: 'Campos estruturados.',
             items: {
               type: 'object',
               properties: {
-                name: {
-                  type: 'string',
-                  maxLength: MAX_FIELD_NAME_LENGTH,
-                  description: 'Título do campo (1 a 256 caracteres).',
-                },
-                value: {
-                  type: 'string',
-                  maxLength: MAX_FIELD_VALUE_LENGTH,
-                  description: 'Conteúdo do campo (máx. 1024 caracteres).',
-                },
-                inline: {
-                  type: 'boolean',
-                  description: 'Se true, posiciona o campo lado a lado com outros campos inline.',
-                },
+                name: { type: 'string', maxLength: MAX_FIELD_NAME_LENGTH, description: 'Nome.' },
+                value: { type: 'string', maxLength: MAX_FIELD_VALUE_LENGTH, description: 'Valor.' },
+                inline: { type: 'boolean', description: 'Lado a lado.' },
               },
               required: ['name', 'value'],
               additionalProperties: false,

@@ -34,6 +34,7 @@ export type AiConfig = {
   readonly maxConcurrentAuthors: number;
   readonly maxToolSteps: number;
   readonly requestTimeoutMs: number;
+  readonly firstByteTimeoutMs: number;
   readonly toolTimeoutMs: number;
   readonly maxCompletionTokens: number;
   readonly maxMemoryTurns: number;

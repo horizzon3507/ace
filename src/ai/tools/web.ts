@@ -8,14 +8,15 @@ const CACHE_TTL_MS = 300_000;
 const MAX_DOWNLOAD_BYTES = Math.floor(1.5 * 1024 * 1024); // 1.5 MiB
 const MAX_REDIRECTS = 5;
 const MAX_PAGE_TIMEOUT_MS = 6_000;
-const DEFAULT_MAX_CHARS = 6_000;
-const MAX_TITLE_CHARS = 240;
-const MAX_SNIPPET_CHARS = 600;
+const FALLBACK_SEARCH_TIMEOUT_MS = 4_500;
+const DEFAULT_MAX_CHARS = 4_500;
+const MAX_TITLE_CHARS = 200;
+const MAX_SNIPPET_CHARS = 420;
 const MAX_QUERY_CHARS = 400;
 
 const MIN_SEARCH_RESULTS = 1;
 const MAX_SEARCH_RESULTS = 6;
-const DEFAULT_SEARCH_RESULTS = 5;
+const DEFAULT_SEARCH_RESULTS = 4;
 
 const TAVILY_ENDPOINT = 'https://api.tavily.com/search';
 const MAX_TAVILY_KEYS = 5;
@@ -631,6 +632,62 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const SEARCH_STOPWORDS = new Set([
+  'que', 'qual', 'quais', 'quem', 'onde', 'quando', 'como', 'porque', 'para', 'pra', 'com', 'sem',
+  'por', 'sobre', 'mais', 'menos', 'muito', 'muita', 'esta', 'este', 'essa', 'esse', 'isso', 'aqui',
+  'hoje', 'agora', 'ontem', 'amanha', 'ultimas', 'ultima', 'ultimo', 'ultimos', 'noticias', 'noticia',
+  'pesquise', 'pesquisa', 'pesquisar', 'busque', 'busca', 'buscar', 'procure', 'procurar', 'fontes',
+  'fonte', 'web', 'internet', 'melhor', 'melhores', 'novo', 'nova', 'novos', 'novas', 'atual', 'atuais',
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'what', 'when', 'where', 'how', 'news', 'latest',
+]);
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function extractSubjectTerms(query: string): string[] {
+  const normalized = normalizeSearchToken(query);
+  const rawTokens = normalized.split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  const unique: string[] = [];
+  for (const token of rawTokens) {
+    if (SEARCH_STOPWORDS.has(token) || unique.includes(token)) continue;
+    unique.push(token);
+  }
+  return unique;
+}
+
+export function rankAndFilterSearchResults(
+  query: string,
+  items: readonly WebSearchResultItem[],
+  limit: number,
+): WebSearchResultItem[] {
+  const deduped = deduplicateResults(items, Math.max(limit * 2, limit));
+  const terms = extractSubjectTerms(query);
+  if (terms.length === 0 || deduped.length <= 1) {
+    return deduped.slice(0, limit);
+  }
+
+  const scored = deduped.map((item, index) => {
+    const haystack = normalizeSearchToken(`${item.title} ${item.snippet} ${item.url}`);
+    let hits = 0;
+    for (const term of terms) {
+      if (haystack.includes(term)) hits += 1;
+    }
+    return { item, index, hits };
+  });
+
+  const relevant = scored.filter((entry) => entry.hits > 0);
+  if (relevant.length === 0) {
+    return deduped.slice(0, limit);
+  }
+
+  relevant.sort((a, b) => b.hits - a.hits || a.index - b.index);
+  return relevant.slice(0, limit).map((entry) => entry.item);
+}
+
 function deduplicateResults(
   items: readonly WebSearchResultItem[],
   limit: number,
@@ -948,17 +1005,17 @@ export const webSearchTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'web_search',
-      description: 'Busca páginas públicas na web e retorna títulos, resumos e URLs.',
+      description: 'Busca na web e retorna títulos, resumos e URLs.',
       parameters: {
         type: 'object',
         properties: {
           query: {
             type: 'string',
-            description: 'Termo ou pergunta para pesquisar na web.',
+            description: 'Consulta de busca.',
           },
           max_results: {
             type: 'integer',
-            description: 'Quantidade máxima de resultados (1 a 6, padrão 5).',
+            description: 'Resultados (1-6, padrão 4).',
             minimum: MIN_SEARCH_RESULTS,
             maximum: MAX_SEARCH_RESULTS,
           },
@@ -994,7 +1051,7 @@ export const webSearchTool: ToolDefinition = {
 
       if (tavilyKeys.length > 0) {
         provider = 'tavily';
-        results = await searchWithTavily(
+        const rawResults = await searchWithTavily(
           query,
           maxResults,
           tavilyKeys,
@@ -1002,10 +1059,12 @@ export const webSearchTool: ToolDefinition = {
           ctx.config.toolTimeoutMs,
           nowFn,
         );
+        results = rankAndFilterSearchResults(query, rawResults, maxResults);
       } else {
+        const fallbackTimeoutMs = Math.min(ctx.config.toolTimeoutMs, FALLBACK_SEARCH_TIMEOUT_MS);
         const [ddgSettled, wikiSettled] = await Promise.allSettled([
-          searchDuckDuckGo(query, maxResults, fetchImpl, ctx.config.toolTimeoutMs),
-          searchWikipediaPt(query, maxResults, fetchImpl, ctx.config.toolTimeoutMs),
+          searchDuckDuckGo(query, maxResults, fetchImpl, fallbackTimeoutMs),
+          searchWikipediaPt(query, maxResults, fetchImpl, fallbackTimeoutMs),
         ]);
 
         const ddgResults = ddgSettled.status === 'fulfilled' ? ddgSettled.value : [];
@@ -1019,7 +1078,7 @@ export const webSearchTool: ToolDefinition = {
           provider = 'wikipedia';
         }
 
-        results = deduplicateResults([...ddgResults, ...wikiResults], maxResults);
+        results = rankAndFilterSearchResults(query, [...ddgResults, ...wikiResults], maxResults);
       }
 
       if (results.length === 0) {
@@ -1056,13 +1115,13 @@ export const fetchPageTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'fetch_page',
-      description: 'Lê e extrai o texto principal de uma página web pública (http/https).',
+      description: 'Extrai texto principal de uma URL http(s).',
       parameters: {
         type: 'object',
         properties: {
           url: {
             type: 'string',
-            description: 'URL pública http ou https da página.',
+            description: 'URL http(s).',
           },
         },
         required: ['url'],

@@ -29,6 +29,7 @@ export type CompleteChatOptions = {
   readonly maxTokens?: number;
   readonly temperature?: number;
   readonly timeoutMs?: number;
+  readonly firstByteTimeoutMs?: number;
   readonly stream?: boolean;
 };
 
@@ -326,6 +327,7 @@ export async function completeChat(
   }
 
   const timeoutMs = options.timeoutMs ?? config.requestTimeoutMs;
+  const firstByteTimeoutMs = options.firstByteTimeoutMs ?? config.firstByteTimeoutMs;
   const maxTokens = options.maxTokens ?? config.maxCompletionTokens;
   const failures: string[] = [];
 
@@ -345,7 +347,7 @@ export async function completeChat(
     });
 
     try {
-      const response = await pool.request(payload, { timeoutMs });
+      const response = await pool.request(payload, { timeoutMs, firstByteTimeoutMs });
       return parseCompletionEnvelope(
         response.raw,
         model,

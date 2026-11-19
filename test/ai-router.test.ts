@@ -294,6 +294,9 @@ test('evita falsos positivos comuns em termos ambiguos', () => {
 
   const dateText = routeRequest('o evento foi em 19/11/2024 e funciona 24/7');
   assert.deepEqual(dateText.tools, []);
+
+  const whatDayToday = routeRequest('que dia é hoje?');
+  assert.deepEqual(whatDayToday.tools, []);
 });
 
 test('mantem latencia media sub-milissegundo por roteamento', () => {

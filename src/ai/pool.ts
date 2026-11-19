@@ -8,6 +8,7 @@ import type {
 const DETAIL_MAX_CHARS = 512;
 const MAX_RETRY_AFTER_SEC = 600;
 const DEFAULT_ACCOUNT_COOLDOWN_MS = 60_000;
+const TIMEOUT_COOLDOWN_CAP_MS = 15_000;
 
 const REQUEST_ID_HEADERS = [
   'cf-ray',
@@ -34,6 +35,7 @@ type AttemptOutcome = {
   readonly ttftMs?: number;
   readonly streamed?: boolean;
   readonly shouldCooldown: boolean;
+  readonly cooldownMsOverride?: number;
   readonly shouldRotateAccount: boolean;
 };
 
@@ -300,6 +302,7 @@ async function readSseCompletion(
   response: Response,
   startedAt: number,
   now: () => number,
+  onFirstByte?: () => void,
 ): Promise<{ parsed: unknown; ttftMs?: number }> {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -310,7 +313,15 @@ async function readSseCompletion(
   let content = '';
   let ttftMs: number | undefined;
   let usage: unknown;
+  let notifiedFirstByte = false;
   const toolCallsByIndex = new Map<number, SseToolAccumulator>();
+
+  const markFirstByte = (): void => {
+    if (!notifiedFirstByte) {
+      notifiedFirstByte = true;
+      onFirstByte?.();
+    }
+  };
 
   const processData = (rawData: string): void => {
     const trimmed = rawData.trim();
@@ -380,6 +391,9 @@ async function readSseCompletion(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (value && value.byteLength > 0) {
+        markFirstByte();
+      }
       buffer += decoder.decode(value, { stream: true });
       let nl = buffer.indexOf('\n');
       while (nl !== -1) {
@@ -510,7 +524,7 @@ export class AiPool {
 
   async request(
     payload: ChatCompletionPayload,
-    options?: { readonly timeoutMs?: number },
+    options?: { readonly timeoutMs?: number; readonly firstByteTimeoutMs?: number },
   ): Promise<AiPoolRequestResult> {
     if (this.accounts.length === 0) {
       throw new Error(this.safeDetail(`nenhuma credencial configurada para ${payload.model}`));
@@ -526,6 +540,7 @@ export class AiPool {
         serializedBody,
         payload.model,
         options?.timeoutMs,
+        options?.firstByteTimeoutMs,
       );
 
       if (outcome.diagnostic.ok) {
@@ -545,7 +560,7 @@ export class AiPool {
         const cooldownMs =
           retryAfterSec !== undefined && retryAfterSec > 0
             ? retryAfterSec * 1000
-            : this.accountCooldownMs;
+            : (outcome.cooldownMsOverride ?? this.accountCooldownMs);
         this.cooldownUntil[index] = this.now() + cooldownMs;
       }
 
@@ -637,6 +652,7 @@ export class AiPool {
     serializedBody: string,
     model: string,
     timeoutMs?: number,
+    firstByteTimeoutMs?: number,
   ): Promise<AttemptOutcome> {
     const startedAt = this.now();
     const account = this.accounts[index]!;
@@ -656,13 +672,40 @@ export class AiPool {
     }
 
     let controller: AbortController | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (timeoutMs !== undefined && timeoutMs > 0) {
+    let totalTimer: ReturnType<typeof setTimeout> | undefined;
+    let firstByteTimer: ReturnType<typeof setTimeout> | undefined;
+    let abortedBy: 'first_byte' | 'total' | undefined;
+
+    const effectiveTotalMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : undefined;
+    const effectiveFirstByteMs =
+      firstByteTimeoutMs !== undefined &&
+      firstByteTimeoutMs > 0 &&
+      (effectiveTotalMs === undefined || firstByteTimeoutMs < effectiveTotalMs)
+        ? firstByteTimeoutMs
+        : undefined;
+
+    if (effectiveTotalMs !== undefined || effectiveFirstByteMs !== undefined) {
       controller = new AbortController();
-      timer = setTimeout(() => {
-        controller?.abort(new Error(`timeout após ${timeoutMs}ms`));
-      }, timeoutMs);
+      if (effectiveTotalMs !== undefined) {
+        totalTimer = setTimeout(() => {
+          abortedBy = 'total';
+          controller?.abort(new Error(`timeout após ${effectiveTotalMs}ms`));
+        }, effectiveTotalMs);
+      }
+      if (effectiveFirstByteMs !== undefined) {
+        firstByteTimer = setTimeout(() => {
+          abortedBy = 'first_byte';
+          controller?.abort(new Error(`timeout primeiro byte após ${effectiveFirstByteMs}ms`));
+        }, effectiveFirstByteMs);
+      }
     }
+
+    const clearFirstByteTimer = (): void => {
+      if (firstByteTimer !== undefined) {
+        clearTimeout(firstByteTimer);
+        firstByteTimer = undefined;
+      }
+    };
 
     let response: Response;
     let bodyText = '';
@@ -681,8 +724,9 @@ export class AiPool {
       const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
       if (response.ok && contentType.includes('text/event-stream') && response.body) {
         isStreamed = true;
-        streamedParsed = await readSseCompletion(response, startedAt, this.now);
+        streamedParsed = await readSseCompletion(response, startedAt, this.now, clearFirstByteTimer);
       } else {
+        clearFirstByteTimer();
         bodyText = await response.text();
       }
     } catch (err) {
@@ -692,10 +736,13 @@ export class AiPool {
         (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'));
       const rawMessage = err instanceof Error ? err.message : String(err);
       const error = isTimeout
-        ? timeoutMs !== undefined
-          ? `timeout após ${timeoutMs}ms`
-          : 'timeout na requisição'
+        ? abortedBy === 'first_byte' && effectiveFirstByteMs !== undefined
+          ? `timeout primeiro byte após ${effectiveFirstByteMs}ms`
+          : effectiveTotalMs !== undefined
+            ? `timeout após ${effectiveTotalMs}ms`
+            : 'timeout na requisição'
         : `erro de rede: ${this.safeDetail(rawMessage)}`;
+      const timeoutCooldownMs = Math.min(this.accountCooldownMs, TIMEOUT_COOLDOWN_CAP_MS);
       return {
         diagnostic: {
           accountIndex: index,
@@ -704,12 +751,14 @@ export class AiPool {
           ok: false,
           error,
         },
-        shouldCooldown: false,
+        shouldCooldown: isTimeout && timeoutCooldownMs > 0,
+        ...(isTimeout && timeoutCooldownMs > 0 ? { cooldownMsOverride: timeoutCooldownMs } : {}),
         shouldRotateAccount: true,
       };
     } finally {
-      if (timer !== undefined) {
-        clearTimeout(timer);
+      clearFirstByteTimer();
+      if (totalTimer !== undefined) {
+        clearTimeout(totalTimer);
       }
     }
 

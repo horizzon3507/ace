@@ -67,6 +67,8 @@ const WEB_SEARCH_CONTEXTUAL_RE =
   /\b(?:hoje|atual|atuais|preco\s+(?:de|do|da)|quanto\s+custa)\b/;
 const CASUAL_TODAY_RE =
   /^(?:oi+|ola+|e\s*ai|eai|salve|fala|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+(?:bem|certo|bom)|como\s+(?:voce|vc|tu)\s+(?:esta|ta)|blz)\b.*\b(?:hoje|novo)\b[?!.\s]*$/;
+const DATE_TIME_NOW_RE =
+  /^(?:que\s+(?:dia|data|horas?)|qual\s+(?:e\s+)?(?:o\s+dia|a\s+data|o\s+horario))\b.*\b(?:hoje|agora)\b[?!.\s]*$/;
 const WEB_SEARCH_NOVO_RE = /\bnov[oa]s?\b/;
 const NON_SEARCH_NOVO_RE = /\b(?:sou\s+novo|novo\s+(?:aqui|por\s+aqui|embed)|de\s+novo)\b/;
 
@@ -158,7 +160,7 @@ function detectWebSearch(
   if (WEB_SEARCH_SOURCE_RE.test(normalizedNoUrls) && !NON_SEARCH_SOURCE_RE.test(normalizedNoUrls)) {
     return true;
   }
-  if (!hasSpecializedTool && !CASUAL_TODAY_RE.test(normalizedNoUrls)) {
+  if (!hasSpecializedTool && !CASUAL_TODAY_RE.test(normalizedNoUrls) && !DATE_TIME_NOW_RE.test(normalizedNoUrls)) {
     if (WEB_SEARCH_CONTEXTUAL_RE.test(normalizedNoUrls)) {
       return true;
     }

@@ -14,6 +14,75 @@ const MIN_FORECAST_DAYS = 1;
 const MAX_FORECAST_DAYS = 7;
 const DEFAULT_FORECAST_DAYS = 3;
 
+const DIACRITICS_RE = /[\u0300-\u036f]/g;
+
+type KnownCityEntry = {
+  readonly name: string;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly country: string;
+  readonly admin1: string;
+  readonly timezone: string;
+};
+
+const KNOWN_CITIES: Readonly<Record<string, KnownCityEntry>> = Object.freeze({
+  'sao paulo': { name: 'São Paulo', latitude: -23.5505, longitude: -46.6333, country: 'Brasil', admin1: 'São Paulo', timezone: 'America/Sao_Paulo' },
+  sp: { name: 'São Paulo', latitude: -23.5505, longitude: -46.6333, country: 'Brasil', admin1: 'São Paulo', timezone: 'America/Sao_Paulo' },
+  'rio de janeiro': { name: 'Rio de Janeiro', latitude: -22.9068, longitude: -43.1729, country: 'Brasil', admin1: 'Rio de Janeiro', timezone: 'America/Sao_Paulo' },
+  rj: { name: 'Rio de Janeiro', latitude: -22.9068, longitude: -43.1729, country: 'Brasil', admin1: 'Rio de Janeiro', timezone: 'America/Sao_Paulo' },
+  rio: { name: 'Rio de Janeiro', latitude: -22.9068, longitude: -43.1729, country: 'Brasil', admin1: 'Rio de Janeiro', timezone: 'America/Sao_Paulo' },
+  curitiba: { name: 'Curitiba', latitude: -25.4284, longitude: -49.2733, country: 'Brasil', admin1: 'Paraná', timezone: 'America/Sao_Paulo' },
+  'belo horizonte': { name: 'Belo Horizonte', latitude: -19.9167, longitude: -43.9345, country: 'Brasil', admin1: 'Minas Gerais', timezone: 'America/Sao_Paulo' },
+  bh: { name: 'Belo Horizonte', latitude: -19.9167, longitude: -43.9345, country: 'Brasil', admin1: 'Minas Gerais', timezone: 'America/Sao_Paulo' },
+  brasilia: { name: 'Brasília', latitude: -15.7939, longitude: -47.8828, country: 'Brasil', admin1: 'Distrito Federal', timezone: 'America/Sao_Paulo' },
+  salvador: { name: 'Salvador', latitude: -12.9714, longitude: -38.5014, country: 'Brasil', admin1: 'Bahia', timezone: 'America/Bahia' },
+  fortaleza: { name: 'Fortaleza', latitude: -3.7172, longitude: -38.5433, country: 'Brasil', admin1: 'Ceará', timezone: 'America/Fortaleza' },
+  recife: { name: 'Recife', latitude: -8.0476, longitude: -34.877, country: 'Brasil', admin1: 'Pernambuco', timezone: 'America/Recife' },
+  'porto alegre': { name: 'Porto Alegre', latitude: -30.0346, longitude: -51.2177, country: 'Brasil', admin1: 'Rio Grande do Sul', timezone: 'America/Sao_Paulo' },
+  poa: { name: 'Porto Alegre', latitude: -30.0346, longitude: -51.2177, country: 'Brasil', admin1: 'Rio Grande do Sul', timezone: 'America/Sao_Paulo' },
+  manaus: { name: 'Manaus', latitude: -3.119, longitude: -60.0217, country: 'Brasil', admin1: 'Amazonas', timezone: 'America/Manaus' },
+  belem: { name: 'Belém', latitude: -1.4558, longitude: -48.4902, country: 'Brasil', admin1: 'Pará', timezone: 'America/Belem' },
+  goiania: { name: 'Goiânia', latitude: -16.6869, longitude: -49.2648, country: 'Brasil', admin1: 'Goiás', timezone: 'America/Sao_Paulo' },
+  florianopolis: { name: 'Florianópolis', latitude: -27.5954, longitude: -48.548, country: 'Brasil', admin1: 'Santa Catarina', timezone: 'America/Sao_Paulo' },
+  floripa: { name: 'Florianópolis', latitude: -27.5954, longitude: -48.548, country: 'Brasil', admin1: 'Santa Catarina', timezone: 'America/Sao_Paulo' },
+  vitoria: { name: 'Vitória', latitude: -20.3155, longitude: -40.3128, country: 'Brasil', admin1: 'Espírito Santo', timezone: 'America/Sao_Paulo' },
+  campinas: { name: 'Campinas', latitude: -22.9056, longitude: -47.0608, country: 'Brasil', admin1: 'São Paulo', timezone: 'America/Sao_Paulo' },
+  natal: { name: 'Natal', latitude: -5.7945, longitude: -35.211, country: 'Brasil', admin1: 'Rio Grande do Norte', timezone: 'America/Fortaleza' },
+  'joao pessoa': { name: 'João Pessoa', latitude: -7.1195, longitude: -34.845, country: 'Brasil', admin1: 'Paraíba', timezone: 'America/Fortaleza' },
+  maceio: { name: 'Maceió', latitude: -9.6658, longitude: -35.7353, country: 'Brasil', admin1: 'Alagoas', timezone: 'America/Maceio' },
+  aracaju: { name: 'Aracaju', latitude: -10.9472, longitude: -37.0731, country: 'Brasil', admin1: 'Sergipe', timezone: 'America/Maceio' },
+  teresina: { name: 'Teresina', latitude: -5.0892, longitude: -42.8019, country: 'Brasil', admin1: 'Piauí', timezone: 'America/Fortaleza' },
+  'sao luis': { name: 'São Luís', latitude: -2.5307, longitude: -44.3068, country: 'Brasil', admin1: 'Maranhão', timezone: 'America/Fortaleza' },
+  cuiaba: { name: 'Cuiabá', latitude: -15.6014, longitude: -56.0979, country: 'Brasil', admin1: 'Mato Grosso', timezone: 'America/Cuiaba' },
+  'campo grande': { name: 'Campo Grande', latitude: -20.4697, longitude: -54.6201, country: 'Brasil', admin1: 'Mato Grosso do Sul', timezone: 'America/Campo_Grande' },
+  joinville: { name: 'Joinville', latitude: -26.3045, longitude: -48.8487, country: 'Brasil', admin1: 'Santa Catarina', timezone: 'America/Sao_Paulo' },
+  londrina: { name: 'Londrina', latitude: -23.3045, longitude: -51.1696, country: 'Brasil', admin1: 'Paraná', timezone: 'America/Sao_Paulo' },
+  santos: { name: 'Santos', latitude: -23.9608, longitude: -46.3336, country: 'Brasil', admin1: 'São Paulo', timezone: 'America/Sao_Paulo' },
+  lisboa: { name: 'Lisboa', latitude: 38.7223, longitude: -9.1393, country: 'Portugal', admin1: 'Lisboa', timezone: 'Europe/Lisbon' },
+  porto: { name: 'Porto', latitude: 41.1579, longitude: -8.6291, country: 'Portugal', admin1: 'Porto', timezone: 'Europe/Lisbon' },
+  'nova york': { name: 'Nova York', latitude: 40.7128, longitude: -74.006, country: 'Estados Unidos', admin1: 'New York', timezone: 'America/New_York' },
+  'new york': { name: 'New York', latitude: 40.7128, longitude: -74.006, country: 'Estados Unidos', admin1: 'New York', timezone: 'America/New_York' },
+  miami: { name: 'Miami', latitude: 25.7617, longitude: -80.1918, country: 'Estados Unidos', admin1: 'Florida', timezone: 'America/New_York' },
+  londres: { name: 'Londres', latitude: 51.5074, longitude: -0.1278, country: 'Reino Unido', admin1: 'England', timezone: 'Europe/London' },
+  london: { name: 'London', latitude: 51.5074, longitude: -0.1278, country: 'Reino Unido', admin1: 'England', timezone: 'Europe/London' },
+  paris: { name: 'Paris', latitude: 48.8566, longitude: 2.3522, country: 'França', admin1: 'Île-de-France', timezone: 'Europe/Paris' },
+  toquio: { name: 'Tóquio', latitude: 35.6762, longitude: 139.6503, country: 'Japão', admin1: 'Tokyo', timezone: 'Asia/Tokyo' },
+  tokyo: { name: 'Tokyo', latitude: 35.6762, longitude: 139.6503, country: 'Japão', admin1: 'Tokyo', timezone: 'Asia/Tokyo' },
+  'buenos aires': { name: 'Buenos Aires', latitude: -34.6037, longitude: -58.3816, country: 'Argentina', admin1: 'Buenos Aires', timezone: 'America/Argentina/Buenos_Aires' },
+});
+
+export function resolveKnownCity(location: string): KnownCityEntry | null {
+  const key = location
+    .trim()
+    .normalize('NFD')
+    .replace(DIACRITICS_RE, '')
+    .toLowerCase()
+    .replace(/,\s*(?:br|brasil|brazil|pt|portugal)$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return KNOWN_CITIES[key] ?? null;
+}
+
 type GeocodingApiResult = {
   readonly name?: unknown;
   readonly latitude?: unknown;
@@ -208,6 +277,13 @@ async function resolveLocation(
   location: string,
   ctx: ToolExecutionContext,
 ): Promise<CachedLocation | null> {
+  if (!ctx.fetchImpl) {
+    const known = resolveKnownCity(location);
+    if (known) {
+      return known;
+    }
+  }
+
   const now = ctx.now?.();
   const cacheKey = `weather:geo:${location.trim().toLowerCase()}`;
   const cached = getCachedToolValue<CachedLocation>(cacheKey, now);
@@ -329,18 +405,17 @@ export const weatherTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'weather',
-      description:
-        'Consulta o clima atual e a previsão do tempo dos próximos dias para uma cidade ou localidade.',
+      description: 'Clima atual e previsão para uma cidade.',
       parameters: {
         type: 'object',
         properties: {
           location: {
             type: 'string',
-            description: 'Nome da cidade ou localidade (ex.: "São Paulo", "Lisboa", "Curitiba").',
+            description: 'Cidade ou localidade (ex.: "São Paulo", "Curitiba").',
           },
           days: {
             type: 'integer',
-            description: 'Número de dias de previsão, entre 1 e 7 (padrão: 3).',
+            description: 'Dias de previsão (1-7, padrão 3).',
             minimum: MIN_FORECAST_DAYS,
             maximum: MAX_FORECAST_DAYS,
           },

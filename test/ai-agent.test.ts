@@ -6,6 +6,7 @@ import {
   extractAiPrompt,
   handleAiMessage,
   splitReplyChunks,
+  tryFastCalculate,
 } from '../src/ai/agent.js';
 import {
   buildChatPayload,
@@ -1135,6 +1136,100 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(calls[1]?.headers.authorization, 'Bearer tok-one');
     assert.equal(msg.replies.length, 1);
     assert.equal(msg.replies[0]?.payload, 'Resposta via conta 1 após failover.');
+  });
+
+  it('fast-path de cálculo puro responde localmente em 0 chamadas ao LLM', async () => {
+    assert.equal(tryFastCalculate('quanto é 25% de 640?')?.reply, 'dá 160');
+    assert.equal(tryFastCalculate('converta 100 km para milhas')?.reply, 'dá 62,137119 mi');
+    assert.equal(tryFastCalculate('30 celsius para fahrenheit')?.reply, 'dá 86 °F');
+    assert.equal(tryFastCalculate('qual a capital da frança?'), null);
+
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder(() => {
+      throw new Error('não deveria chamar LLM no fast-path de cálculo puro');
+    });
+
+    const msg = makeMessage({ content: `<@${BOT_ID}> quanto é 15% de 480?` });
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(calls.length, 0);
+    assert.equal(msg.replies.length, 1);
+    assert.equal(msg.replies[0]?.payload, 'dá 72');
+  });
+
+  it('faz curto-circuito em create_embed puro (1 única chamada ao LLM) e omite schemas na síntese pós-weather', async () => {
+    const bot = makeBot();
+
+    // 1) create_embed puro: 1 chamada ao LLM -> já responde com embed + "tá na mão"
+    const embedRec = createFetchRecorder(() =>
+      jsonResponse(
+        completionJson({
+          content: null,
+          toolCalls: [
+            {
+              id: 'tc_emb_only',
+              type: 'function',
+              function: {
+                name: 'create_embed',
+                arguments: JSON.stringify({ title: 'Regras', description: 'Seja legal', color: 'online' }),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    const embMsg = makeMessage({ content: `<@${BOT_ID}> cria um embed com as regras`, authorId: 'u-emb' });
+    assert.equal(
+      await handleAiMessage(embMsg.message, bot, { env: makeEnv(), fetchImpl: embedRec.fetchImpl, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(embedRec.calls.length, 1);
+    const sentEmb = embMsg.replies[0]?.payload;
+    assert.equal(typeof sentEmb, 'object');
+    if (typeof sentEmb === 'string') assert.fail('esperava objeto com embeds');
+    assert.equal(sentEmb.content, 'tá na mão');
+    assert.equal(sentEmb.embeds?.length, 1);
+
+    // 2) síntese pós-weather omite schemas de tools no step 1
+    let llmStep = 0;
+    let step1Tools: unknown = 'unset';
+    const weatherRec = createFetchRecorder((call) => {
+      if (call.url.includes('geocoding-api.open-meteo.com')) {
+        return jsonResponse({
+          results: [{ name: 'Curitiba', latitude: -25.43, longitude: -49.27, country: 'Brasil', timezone: 'America/Sao_Paulo' }],
+        });
+      }
+      if (call.url.includes('api.open-meteo.com')) {
+        return jsonResponse({
+          timezone: 'America/Sao_Paulo',
+          current: { temperature_2m: 20, apparent_temperature: 20, relative_humidity_2m: 55, precipitation: 0, weather_code: 0, wind_speed_10m: 8 },
+          daily: { time: ['2026-11-19'], weather_code: [0], temperature_2m_max: [24], temperature_2m_min: [14], precipitation_probability_max: [5] },
+        });
+      }
+      llmStep += 1;
+      const payload = call.bodyJson as ChatCompletionPayload;
+      if (llmStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [{ id: 'tc_w', type: 'function', function: { name: 'weather', arguments: '{"location":"Curitiba"}' } }],
+          }),
+        );
+      }
+      step1Tools = payload.tools;
+      return jsonResponse(completionJson({ content: 'em curitiba tá 20°C com céu limpo' }));
+    });
+    const wMsg = makeMessage({ content: `<@${BOT_ID}> clima em curitiba`, authorId: 'u-weather' });
+    assert.equal(
+      await handleAiMessage(wMsg.message, bot, { env: makeEnv(), fetchImpl: weatherRec.fetchImpl, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(step1Tools, undefined);
   });
 });
 

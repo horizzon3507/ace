@@ -903,32 +903,29 @@ export const calcTool: ToolDefinition = {
     type: 'function',
     function: {
       name: 'calculate',
-      description:
-        'Avalia expressões matemáticas seguras (operadores, porcentagens, potências, fatorial, constantes e funções científicas) e/ou converte unidades de temperatura, comprimento, massa, tempo e dados.',
+      description: 'Avalia expressões matemáticas e converte unidades.',
       parameters: {
         type: 'object',
         properties: {
           expression: {
             type: 'string',
-            description:
-              'Expressão matemática para avaliar (ex: "200 + 10%", "3,5 * 2", "sqrt(144) + 2^3", "5!").',
+            description: 'Expressão (ex: "200 + 10%", "25% de 640", "sqrt(144)", "5!").',
           },
           convert: {
             type: 'object',
-            description: 'Conversão entre unidades da mesma categoria.',
+            description: 'Conversão de unidade.',
             properties: {
               value: {
                 type: 'number',
-                description: 'Valor numérico a converter.',
+                description: 'Valor.',
               },
               from: {
                 type: 'string',
-                description:
-                  'Unidade de origem (temperatura: c/f/k; comprimento: mm/cm/m/km/in/ft/yd/mi; massa: mg/g/kg/t/oz/lb; tempo: ms/s/min/h/d; dados: b/kb/mb/gb/tb).',
+                description: 'Origem (c/f/k, mm/cm/m/km/in/ft/yd/mi, mg/g/kg/t/oz/lb, ms/s/min/h/d, b/kb/mb/gb/tb).',
               },
               to: {
                 type: 'string',
-                description: 'Unidade de destino da mesma categoria.',
+                description: 'Destino.',
               },
             },
             required: ['value', 'from', 'to'],
