@@ -41,6 +41,7 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 | `a.ajuda` | `[página]` | Lista os comandos do Ace, já na página pedida. |
 | `a.ping` | | Latência do Ace. |
 | `a.uptime` | | Há quanto tempo o Ace está acordado. |
+| `a.changelog` | `[página\|versão]` | Mostra as notas de versão do Ace paginadas por reação. |
 | `a.avatar` | `[usuário]` | Avatar seu ou de outro usuário. |
 | `a.userbanner` | `[usuário]` | Banner seu ou de outro usuário. |
 | `a.guildicon` | | Ícone do servidor atual. |
