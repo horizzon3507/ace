@@ -10,7 +10,7 @@ type Category = { icon: EmojiKey; label: string; commands: readonly string[] };
 
 const categories: readonly Category[] = Object.freeze([
   Object.freeze({ icon: 'ban', label: 'Moderação', commands: Object.freeze(['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban']) }),
-  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ajuda', 'ping', 'uptime', 'setprefix', 'userinfo', 'guildinfo', 'autorole']) }),
+  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ajuda', 'ping', 'uptime', 'changelog', 'setprefix', 'userinfo', 'guildinfo', 'autorole']) }),
   Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump']) }),
 ]);
 
@@ -18,7 +18,7 @@ const categories: readonly Category[] = Object.freeze([
 const PAGE_NUMBER_RE = /^\d+$/;
 
 const commandIcons: Readonly<Record<string, EmojiKey>> = Object.freeze({
-  ajuda: 'information', ping: 'globe', uptime: 'time', setprefix: 'settings',
+  ajuda: 'information', ping: 'globe', uptime: 'time', changelog: 'stickyNote', setprefix: 'settings',
   userinfo: 'accountCircle', guildinfo: 'idCard',
   avatar: 'accountBox', userbanner: 'stickyNote', guildicon: 'medal', guildbanner: 'shining',
   emojilist: 'sparkling', emojidump: 'sparkling', stickerdump: 'sparkling',
