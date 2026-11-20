@@ -11,7 +11,7 @@ type Category = { icon: EmojiKey; label: string; commands: readonly string[] };
 const categories: readonly Category[] = Object.freeze([
   Object.freeze({ icon: 'ban', label: 'Moderação', commands: Object.freeze(['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban']) }),
   Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ajuda', 'ping', 'uptime', 'setprefix', 'userinfo', 'guildinfo', 'autorole']) }),
-  Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump']) }),
+  Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump']) }),
 ]);
 
 // Ícone por comando quando um encaixa melhor que o da categoria.
@@ -21,7 +21,7 @@ const commandIcons: Readonly<Record<string, EmojiKey>> = Object.freeze({
   ajuda: 'information', ping: 'globe', uptime: 'time', setprefix: 'settings',
   userinfo: 'accountCircle', guildinfo: 'idCard',
   avatar: 'accountBox', userbanner: 'stickyNote', guildicon: 'medal', guildbanner: 'shining',
-  emojilist: 'sparkling', emojidump: 'sparkling',
+  emojilist: 'sparkling', emojidump: 'sparkling', stickerdump: 'sparkling',
   kick: 'kick', ban: 'ban', softban: 'ban', lock: 'lock', unlock: 'unlock',
   clear: 'purge', purge: 'purge', timeout: 'time', unban: 'unban', autorole: 'team',
 });
@@ -86,7 +86,7 @@ export default defineCommand({
       color: brand.primary,
       title: `${ctx.emoji.home} Ace`,
       description: [
-        'Heey! Eu sou o **Ace**! Eu seguro a **moderação** com kicks, bans, timeouts e limpeza de mensagens, te conto tudo sobre **usuários** e este **servidor**, busco artes como **avatares** e **banners** e listo e empacoto os **emojis** daqui...',
+        'Heey! Eu sou o **Ace**! Eu seguro a **moderação** com kicks, bans, timeouts e limpeza de mensagens, te conto tudo sobre **usuários** e este **servidor**, busco artes como **avatares** e **banners** e listo e empacoto os **emojis** e **stickers** daqui...',
         '',
         `${ctx.emoji.dot} Prefixo: \`${p}\``,
         `${ctx.emoji.dot} Comandos: **${descriptions.size}**`,

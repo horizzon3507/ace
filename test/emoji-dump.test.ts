@@ -2,16 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestBot, type MockResourceOverrides } from 'yuzuha/testing';
 import { emoji } from '../src/emoji.js';
-import { buildZip, compareSnowflakeDesc } from '../src/emoji-dump.js';
+import { buildZip, compareSnowflakeDesc, replyStickerDump } from '../src/emoji-dump.js';
+import type { AceContext } from '../src/context.js';
 import emojilist from '../commands/emojilist.js';
 import emojidump from '../commands/emojidump.js';
 import iddrop from '../commands/iddrop.js';
+import stickerdump from '../commands/stickerdump.js';
 
 const makeEmojis = (count: number) => Array.from({ length: count }, (_, i) => ({
   id: `${1000 + i}`,
   name: `emoji_${i}`,
   animated: i % 5 === 0,
   url: null,
+}));
+
+const makeStickers = (count: number) => Array.from({ length: count }, (_, i) => ({
+  id: `${2000 + i}`,
+  name: `sticker_${i}`,
+  animated: i % 3 === 0,
+  description: null,
+  tags: null,
 }));
 
 const guild = { id: '7', name: 'Ace', ownerID: '1', iconURL: null, bannerURL: null, memberCount: 3, createdTimestamp: 0 };
@@ -35,14 +45,17 @@ function voteQueue(initial: string[] = []) {
   };
 }
 
-function bot(count: number, votes: string[] = []) {
+function bot(count: number, votes: string[] = [], stickerCount = count) {
   const resources: MockResourceOverrides = {
-    expressions: { emojis: async () => makeEmojis(count) },
+    expressions: {
+      emojis: async () => makeEmojis(count),
+      stickers: async () => makeStickers(stickerCount),
+    },
     users: { guild: async () => guild },
     collectors: voteQueue(votes).collectors,
     messages: { removeReaction: async () => undefined, clearReactions: async () => undefined },
   };
-  return createTestBot({ prefix: 'a.', commands: [emojilist, emojidump, iddrop], emoji, authorization: 'off', resources });
+  return createTestBot({ prefix: 'a.', commands: [emojilist, emojidump, iddrop, stickerdump], emoji, authorization: 'off', resources });
 }
 
 test('emojilist mostra 15 por página com nome e menção', async (t) => {
@@ -143,6 +156,80 @@ test('emojidump servidor sem emojis avisa', async (t) => {
   assert.equal(await fixture.send('a.emojidump'), 'success');
   assert.equal(fixture.messages.length, 1);
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não tem emojis para eu empacotar/);
+});
+
+test('stickerdump sem arquivos baixáveis edita o espere', async (t) => {
+  const fixture = bot(0, [], 5);
+  t.after(() => fixture.destroy());
+
+  assert.equal(await fixture.send('a.stickerdump'), 'success');
+  assert.equal(fixture.messages.length, 1);
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não consegui baixar os arquivos/);
+});
+
+test('stickerdump servidor sem stickers avisa e aceita alias', async (t) => {
+  const fixture = bot(0, [], 0);
+  t.after(() => fixture.destroy());
+
+  assert.equal(await fixture.send('a.dumpstickers'), 'success');
+  assert.equal(fixture.messages.length, 1);
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não tem stickers para eu empacotar/);
+});
+
+test('stickerdump empacota stickers válidos em zip com nomes sanitizados e deduplicados', async () => {
+  const edits: { id: string; text: string }[] = [];
+  const streams: { name: string; bytes: Uint8Array }[] = [];
+  const stickers = [
+    { id: '2001', name: 'Gato Bravo!', animated: false, description: null, tags: null, url: 'https://fluxerusercontent.com/stickers/2001.png' },
+    { id: '2002', name: 'gato bravo', animated: true, description: null, tags: null, url: 'https://fluxerusercontent.com/stickers/2002.gif' },
+    { id: '2003', name: '🔥🔥🔥', animated: false, description: null, tags: null, url: 'https://fluxerusercontent.com/stickers/2003.webp' },
+    { id: '2004', name: 'falhou', animated: false, description: null, tags: null, url: 'https://fluxerusercontent.com/stickers/2004.png' },
+  ];
+  const ctx = {
+    emoji,
+    channelID: 'c1',
+    requireGuild: () => '7',
+    reply: async () => 'm1',
+    edit: async (id: string, text: string) => { edits.push({ id, text }); },
+    resources: {
+      users: { guild: async () => ({ ...guild, name: 'Café & Ace' }) },
+      expressions: { stickers: async () => stickers },
+    },
+    http: {
+      requestBytes: async ({ url }: { url: string }) => {
+        if (url.includes('2004')) return { ok: false, status: 404, body: new Uint8Array() };
+        return { ok: true, status: 200, body: new TextEncoder().encode(`data:${url}`) };
+      },
+    },
+    sendStream: async (stream: ReadableStream<Uint8Array>, opts: { name: string }) => {
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) chunks.push(value);
+      }
+      const total = chunks.reduce((sum, c) => sum + c.length, 0);
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) { bytes.set(c, offset); offset += c.length; }
+      streams.push({ name: opts.name, bytes });
+    },
+  } as unknown as AceContext;
+
+  await replyStickerDump(ctx);
+
+  assert.equal(edits.length, 1);
+  assert.match(edits[0]!.text, /Empacotei \*\*3\*\* stickers em `stickers-cafe-ace\.zip`! 1 ficaram de fora por falha no download/);
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0]!.name, 'stickers-cafe-ace.zip');
+  const zip = streams[0]!.bytes;
+  assert.equal(zip[0], 0x50);
+  assert.equal(zip[1], 0x4b);
+  const decoded = new TextDecoder().decode(zip);
+  assert.ok(decoded.includes('sticker.webp'), 'fallback para nome só de emoji');
+  assert.ok(decoded.includes('gato_bravo.gif'), 'sticker mais recente mantém nome base');
+  assert.ok(decoded.includes('Gato_Bravo-2.png'), 'duplicata case-insensitive recebe sufixo -2');
 });
 
 test('iddrop junta todos os emojis em linha separada por vírgula', async (t) => {
