@@ -3,6 +3,7 @@ import { SDK, type Embed } from 'yuzuha';
 import { emoji } from '../emoji.js';
 import { logAiTurn, logAiWarn } from '../metrics.js';
 import { prefix } from '../prefix.js';
+import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
 import { completeChat } from './client.js';
 import { loadAiConfig } from './config.js';
 import {
@@ -37,6 +38,7 @@ import type {
   AiToolName,
   ChatMessage,
   SourceLink,
+  ToolChoice,
   ToolExecutionContext,
 } from './types.js';
 
@@ -371,6 +373,7 @@ function maxTokensForProfile(profile: string, cap: number): number {
   if (profile === 'ultra_fast') return Math.min(cap, 160);
   if (profile === 'fast') return Math.min(cap, 420);
   if (profile === 'agent') return Math.min(cap, 520);
+  if (profile === 'deep') return Math.min(cap, 650);
   return cap;
 }
 
@@ -457,7 +460,7 @@ export async function handleAiMessage(
     }
 
     const hasReferencedMessage = Boolean(message.referencedMessage?.content?.trim());
-    const decision = routeRequest(extracted.prompt, { hasReferencedMessage });
+    const baseDecision = routeRequest(extracted.prompt, { hasReferencedMessage });
 
     const authorName =
       message.author.globalName?.trim() ||
@@ -476,8 +479,8 @@ export async function handleAiMessage(
 
     if (
       !hasReferencedMessage &&
-      decision.tools.length === 1 &&
-      decision.tools[0] === 'calculate'
+      baseDecision.tools.length === 1 &&
+      baseDecision.tools[0] === 'calculate'
     ) {
       const calcStart = performance.now();
       const fastCalc = tryFastCalculate(extracted.prompt);
@@ -488,7 +491,7 @@ export async function handleAiMessage(
         if (sentId) markAgentMessage(sentId);
 
         logAiTurn({
-          profile: decision.profile,
+          profile: baseDecision.profile,
           model: 'local/calc',
           accountIndex: 0,
           inputChars: extracted.prompt.length,
@@ -533,12 +536,18 @@ export async function handleAiMessage(
     const seenSourceUrls = new Set<string>();
     const toolTimings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
 
-    const prefetchUrl = decision.tools.includes('fetch_page')
+    const prefetchUrl = baseDecision.tools.includes('fetch_page')
       ? extractFirstUrl(extracted.prompt)
       : null;
     const prefetchStartedAt = prefetchUrl ? performance.now() : 0;
 
-    const [conversation, prefetchedPage] = await Promise.all([
+    const runClef =
+      config.classifierEnabled &&
+      shouldUseClef(extracted.prompt, baseDecision) &&
+      (!options?.fetchImpl || options?.env?.ACE_AI_CLASSIFIER_ENABLED === '1');
+    const clefStartedAt = runClef ? performance.now() : 0;
+
+    const [conversation, prefetchedPage, clefResult] = await Promise.all([
       buildConversationMessages({
         channelId,
         authorName,
@@ -553,7 +562,20 @@ export async function handleAiMessage(
       prefetchUrl
         ? fetchPageTool.execute({ url: prefetchUrl }, toolCtx).catch(() => null)
         : Promise.resolve(null),
+      runClef
+        ? classifyWithClef(pool, config, extracted.prompt, { now: nowFn })
+        : Promise.resolve(null),
     ]);
+
+    if (clefResult && !clefResult.cached) {
+      toolTimings.push({
+        name: 'clef',
+        ms: Math.max(1, performance.now() - clefStartedAt),
+        ok: true,
+      });
+    }
+
+    const decision = mergeRouteWithClef(baseDecision, clefResult);
 
     let prefetchedContextMessage: ChatMessage | null = null;
     let activeToolNames: readonly AiToolName[] = decision.tools;
@@ -614,19 +636,54 @@ export async function handleAiMessage(
     let allowToolsNextStep = hasTools;
     let calledCreateEmbed = false;
     let calledRenderCanvas = false;
+    let forcedCanvasRetry = false;
 
     for (let step = 0; step <= maxToolSteps; step += 1) {
       const canUseTools = allowToolsNextStep && step < maxToolSteps;
-      const stepTemperature = canUseTools && step === 0 ? 0.35 : 0.72;
+      const stepTemperature = canUseTools && (step === 0 || forcedCanvasRetry) ? 0.3 : 0.72;
       const currentMaxTokens =
         canUseTools && canvasEnabled ? Math.max(stepMaxTokens, 1_100) : stepMaxTokens;
       const currentTimeoutMs =
-        canUseTools && canvasEnabled ? Math.max(config.requestTimeoutMs, 25_000) : config.requestTimeoutMs;
+        canUseTools && canvasEnabled
+          ? Math.max(config.requestTimeoutMs, 25_000)
+          : decision.profile === 'deep'
+            ? Math.max(config.requestTimeoutMs, 28_000)
+            : config.requestTimeoutMs;
+      const effectiveDisableThinking =
+        config.models[decision.profile].startsWith('@cf/') ? true : decision.disableThinking;
+
+      let stepToolChoice: ToolChoice | undefined;
+      if (canUseTools) {
+        if (
+          step === 0 &&
+          activeToolNames.length === 1 &&
+          (activeToolNames[0] === 'render_canvas' || activeToolNames[0] === 'create_embed')
+        ) {
+          stepToolChoice = { type: 'function', function: { name: activeToolNames[0] } };
+        } else if (
+          (step > 0 || forcedCanvasRetry) &&
+          canvasEnabled &&
+          !calledRenderCanvas &&
+          collectedFiles.length === 0
+        ) {
+          stepToolChoice = { type: 'function', function: { name: 'render_canvas' } };
+        } else if (
+          step > 0 &&
+          activeToolNames.includes('create_embed') &&
+          !calledCreateEmbed &&
+          collectedEmbeds.length === 0
+        ) {
+          stepToolChoice = { type: 'function', function: { name: 'create_embed' } };
+        } else {
+          stepToolChoice = 'auto';
+        }
+      }
+
       const result = await completeChat(pool, config, {
         profile: decision.profile,
         messages,
-        ...(canUseTools ? { tools } : {}),
-        disableThinking: decision.disableThinking,
+        ...(canUseTools ? { tools, toolChoice: stepToolChoice } : {}),
+        disableThinking: effectiveDisableThinking,
         maxTokens: currentMaxTokens,
         temperature: stepTemperature,
         timeoutMs: currentTimeoutMs,
@@ -713,6 +770,29 @@ export async function handleAiMessage(
         continue;
       }
 
+      // Anti-alucinação: se o turno pedia imagem via render_canvas e o modelo respondeu só texto
+      // sem chamar a ferramenta, força 1 retry exigindo render_canvas.
+      if (
+        canUseTools &&
+        canvasEnabled &&
+        !calledRenderCanvas &&
+        collectedFiles.length === 0 &&
+        !forcedCanvasRetry &&
+        step + 1 < maxToolSteps
+      ) {
+        forcedCanvasRetry = true;
+        messages.push({
+          role: 'assistant',
+          content: result.content ?? '',
+        });
+        messages.push({
+          role: 'user',
+          content:
+            'chame a ferramenta render_canvas agora com os dados ou primitivas para gerar o PNG real. não responda só texto.',
+        });
+        continue;
+      }
+
       finalText = result.content ?? '';
       break;
     }
@@ -723,6 +803,14 @@ export async function handleAiMessage(
     }
 
     let cleanedText = sanitizeAssistantText(parsedMemos.cleanText);
+
+    if (
+      canvasEnabled &&
+      collectedFiles.length === 0 &&
+      /^(?:t[aá]\s+na\s+m[aã]o|feito|pronto|aqui\s+est[aá]\s+a\s+imagem)[!.\s]*$/i.test(cleanedText)
+    ) {
+      cleanedText = `${emoji.unhappy} opa, não consegui renderizar a imagem agora — tenta de novo ou simplifica um pouco o pedido.`;
+    }
 
     if (collectedSources.length > 0 && claimsSearchUnavailable(cleanedText)) {
       cleanedText = buildSearchFallbackAnswer(collectedSources);

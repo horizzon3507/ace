@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { SDK } from 'yuzuha';
+
+import { handleAiMessage } from '../src/ai/agent.js';
+import {
+  classifyWithClef,
+  mergeRouteWithClef,
+  parseClefEnvelope,
+  resetClefCache,
+  shouldUseClef,
+} from '../src/ai/clef.js';
+import { loadAiConfig } from '../src/ai/config.js';
+import { AiPool, buildWorkersAiRunUrl } from '../src/ai/pool.js';
+import { routeRequest } from '../src/ai/router.js';
+import { resetAiState } from '../src/ai/state.js';
+import type { ChatCompletionPayload } from '../src/ai/types.js';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+beforeEach(() => {
+  resetAiState();
+  resetClefCache();
+});
+
+afterEach(() => {
+  resetAiState();
+  resetClefCache();
+});
+
+describe('clef-flash classifier & anti-hallucination routing', () => {
+  it('buildWorkersAiRunUrl monta endpoint nativo direto e via AI Gateway', () => {
+    assert.equal(
+      buildWorkersAiRunUrl('acc-1', '@cf/cloudflare/clef-flash'),
+      'https://api.cloudflare.com/client/v4/accounts/acc-1/ai/run/@cf/cloudflare/clef-flash',
+    );
+    assert.equal(
+      buildWorkersAiRunUrl('acc-1', '@cf/cloudflare/clef-flash', 'meu-gw'),
+      'https://gateway.ai.cloudflare.com/v1/acc-1/meu-gw/workers-ai/@cf/cloudflare/clef-flash',
+    );
+  });
+
+  it('parseClefEnvelope, shouldUseClef e mergeRouteWithClef roteiam perfil e injetam render_canvas/web_search', () => {
+    assert.equal(shouldUseClef('oi', routeRequest('oi')), false);
+    assert.equal(shouldUseClef('eai tudo bem?', routeRequest('eai tudo bem?')), false);
+    assert.equal(
+      shouldUseClef('me explica docker em poucas linhas', routeRequest('me explica docker em poucas linhas')),
+      true,
+    );
+
+    const parsed = parseClefEnvelope(
+      {
+        result: {
+          model: 'clef-flash',
+          answers: {
+            tier: { type: 'choice', choice: 'deep', confidence: 0.85, probabilities: { deep: 0.85 } },
+            canvas: { type: 'noul', noul: 0.91 },
+            web: { type: 'noul', noul: 0.12 },
+            embed: { type: 'noul', noul: 0.03 },
+          },
+        },
+      },
+      280,
+    );
+    assert.ok(parsed);
+    assert.equal(parsed.tier, 'deep');
+    assert.equal(parsed.canvasProb, 0.91);
+
+    // Sem regex de canvas, Clef detecta pedido visual e injeta render_canvas no perfil agent
+    const base = routeRequest('quero entender a diferença entre tcp e udp com um esquema');
+    const merged = mergeRouteWithClef(base, parsed);
+    assert.ok(merged.tools.includes('render_canvas'));
+    assert.equal(merged.profile, 'agent');
+
+    // Pedido profundo sem tools sobe para deep
+    const deepClef = parseClefEnvelope(
+      {
+        answers: {
+          tier: { type: 'choice', choice: 'deep', confidence: 0.82 },
+          canvas: { type: 'noul', noul: 0.02 },
+          web: { type: 'noul', noul: 0.1 },
+          embed: { type: 'noul', noul: 0.01 },
+        },
+      },
+      210,
+    );
+    const mergedDeep = mergeRouteWithClef(routeRequest('me ajuda a planejar um sistema de filas'), deepClef);
+    assert.equal(mergedDeep.profile, 'deep');
+    assert.equal(mergedDeep.disableThinking, false);
+  });
+
+  it('classifyWithClef rotaciona contas via AiPool.runNative e cacheia resultado', async () => {
+    const cfg = loadAiConfig({ CF_ACCOUNT_ID: 'acc-0,acc-1', CF_API_TOKEN: 'tok-0,tok-1' });
+    let calls = 0;
+    const pool = new AiPool(cfg, {
+      fetchImpl: async (input) => {
+        calls += 1;
+        const url = String(input);
+        if (url.includes('/acc-0/')) {
+          return jsonResponse({ errors: [{ code: 429, message: 'rate limit' }] }, 429);
+        }
+        assert.ok(url.includes('/ai/run/@cf/cloudflare/clef-flash'));
+        return jsonResponse({
+          result: {
+            answers: {
+              tier: { type: 'choice', choice: 'fast', confidence: 0.7 },
+              canvas: { type: 'noul', noul: 0.05 },
+              web: { type: 'noul', noul: 0.04 },
+              embed: { type: 'noul', noul: 0.01 },
+            },
+          },
+        });
+      },
+      now: () => 1_000,
+    });
+
+    const first = await classifyWithClef(pool, cfg, 'me explica o que é redis', { now: () => 1_000 });
+    assert.equal(first?.tier, 'fast');
+    assert.equal(first?.cached, false);
+    assert.equal(calls, 2);
+
+    const second = await classifyWithClef(pool, cfg, 'me explica o que é redis', { now: () => 2_000 });
+    assert.equal(second?.tier, 'fast');
+    assert.equal(second?.cached, true);
+    assert.equal(calls, 2);
+  });
+
+  it('handleAiMessage usa clef-flash + tool_choice forçado para render_canvas e bloqueia alucinação sem anexo', async () => {
+    const capturedChoices: unknown[] = [];
+    let llmCalls = 0;
+
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes('/ai/run/@cf/cloudflare/clef-flash')) {
+        return jsonResponse({
+          result: {
+            answers: {
+              tier: { type: 'choice', choice: 'fast', confidence: 0.6 },
+              canvas: { type: 'noul', noul: 0.94 },
+              web: { type: 'noul', noul: 0.05 },
+              embed: { type: 'noul', noul: 0.02 },
+            },
+          },
+        });
+      }
+
+      const body = JSON.parse(String(init?.body ?? '{}')) as ChatCompletionPayload;
+      capturedChoices.push(body.tool_choice);
+      llmCalls += 1;
+
+      // Simula modelo alucinando texto no step 0 apesar do pedido de imagem -> agente força retry!
+      if (llmCalls === 1) {
+        return jsonResponse({
+          choices: [{ message: { role: 'assistant', content: 'tá na mão' } }],
+        });
+      }
+
+      // No retry forçado o modelo chama render_canvas
+      return jsonResponse({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'tc_retry_canvas',
+                  type: 'function',
+                  function: {
+                    name: 'render_canvas',
+                    arguments: JSON.stringify({
+                      mode: 'diagram',
+                      title: 'TCP vs UDP',
+                      nodes: [
+                        { id: 'tcp', label: 'TCP', sublabel: 'confiável' },
+                        { id: 'udp', label: 'UDP', sublabel: 'rápido' },
+                      ],
+                      edges: [{ from: 'tcp', to: 'udp', label: 'vs' }],
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    };
+
+    const replies: Array<unknown> = [];
+    const handled = await handleAiMessage(
+      {
+        id: 'msg-clef-1',
+        content: '<@bot-1> quero ver a diferença entre tcp e udp',
+        channelId: 'ch-clef',
+        guildId: 'g-clef',
+        author: { id: 'u-clef', username: 'gabriel', globalName: 'Gabriel' },
+        mentions: [{ id: 'bot-1' }],
+        reply: async (p) => {
+          replies.push(p);
+          return { id: 'sent-clef-1' };
+        },
+      },
+      { client: { user: { id: 'bot-1' } }, owners: ['u-clef'] },
+      {
+        commandPrefix: 'a.',
+        env: {
+          CF_ACCOUNT_ID: 'acc-1',
+          CF_API_TOKEN: 'tok-1',
+          ACE_AI_CLASSIFIER_ENABLED: '1',
+        },
+        fetchImpl,
+      },
+    );
+
+    assert.equal(handled, true);
+    assert.equal(llmCalls, 2);
+    // Ambas as chamadas exigiram render_canvas explicitamente
+    assert.deepEqual(capturedChoices[0], { type: 'function', function: { name: 'render_canvas' } });
+    assert.deepEqual(capturedChoices[1], { type: 'function', function: { name: 'render_canvas' } });
+
+    const reply = replies[0] as { content?: string; files?: SDK.AttachmentBuilder[] };
+    assert.equal(reply.content, 'tá na mão');
+    assert.equal(reply.files?.length, 1);
+    assert.ok(reply.files![0] instanceof SDK.AttachmentBuilder);
+  });
+});

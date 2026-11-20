@@ -28,12 +28,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-test('DEFAULT_MODELS usa @cf/qwen/qwen3.8-27b como modelo principal e envia parallel_tool_calls', () => {
-  assert.equal(DEFAULT_MODELS.ultra_fast, '@cf/qwen/qwen3.8-27b');
-  assert.equal(DEFAULT_MODELS.fast, '@cf/qwen/qwen3.8-27b');
-  assert.equal(DEFAULT_MODELS.agent, '@cf/qwen/qwen3.8-27b');
+test('DEFAULT_MODELS usa arquitetura multi-modelo por perfil + classificador clef-flash e envia parallel_tool_calls', () => {
+  assert.equal(DEFAULT_MODELS.ultra_fast, '@cf/google/gemma-4-26b-a4b-it');
+  assert.equal(DEFAULT_MODELS.fast, '@cf/zai-org/glm-4.7-flash');
+  assert.equal(DEFAULT_MODELS.agent, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   assert.equal(DEFAULT_MODELS.deep, '@cf/qwen/qwen3.8-27b');
   assert.equal(DEFAULT_MODELS.fallback, '@cf/google/gemma-4-26b-a4b-it');
+
+  const cfg = loadAiConfig({ CF_ACCOUNT_ID: 'acc', CF_API_TOKEN: 'tok' });
+  assert.equal(cfg.classifierEnabled, true);
+  assert.equal(cfg.classifierModel, '@cf/cloudflare/clef-flash');
 
   const payload = buildChatPayload({
     model: DEFAULT_MODELS.agent,

@@ -66,6 +66,16 @@ export function buildWorkersAiUrl(accountId: string, gateway?: string): string {
   return `https://api.cloudflare.com/client/v4/accounts/${encodedAccount}/ai/v1/chat/completions`;
 }
 
+export function buildWorkersAiRunUrl(accountId: string, model: string, gateway?: string): string {
+  const encodedAccount = encodeURIComponent(accountId);
+  const cleanModel = model.trim().replace(/^\/+/, '');
+  const trimmedGateway = gateway?.trim();
+  if (trimmedGateway) {
+    return `https://gateway.ai.cloudflare.com/v1/${encodedAccount}/${encodeURIComponent(trimmedGateway)}/workers-ai/${cleanModel}`;
+  }
+  return `https://api.cloudflare.com/client/v4/accounts/${encodedAccount}/ai/run/${cleanModel}`;
+}
+
 export function parseRetryAfter(
   value: string | null | undefined,
   nowMs = Date.now(),
@@ -451,6 +461,7 @@ async function readSseCompletion(
 
 export class AiPool {
   private readonly accounts: readonly PreparedAccount[];
+  private readonly gateway?: string;
   private readonly expandedSecrets: readonly string[];
   private readonly accountCooldownMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -481,6 +492,9 @@ export class AiPool {
     const rawGateway = options?.gateway ?? configInput?.gateway;
     const rawCooldown = options?.accountCooldownMs ?? configInput?.accountCooldownMs;
     const gateway = rawGateway?.trim() || undefined;
+    if (gateway !== undefined) {
+      this.gateway = gateway;
+    }
     const rawSecrets: string[] = [];
     this.accounts = credentials.map((cred) => {
       if (cred.accountId) rawSecrets.push(cred.accountId);
@@ -593,6 +607,99 @@ export class AiPool {
     }
 
     throw new Error(this.safeDetail(`todas as contas falharam: ${failures.join('; ')}`));
+  }
+
+  async runNative(
+    model: string,
+    input: Record<string, unknown>,
+    options?: { readonly timeoutMs?: number },
+  ): Promise<AiPoolRequestResult> {
+    if (this.accounts.length === 0) {
+      throw new Error(this.safeDetail(`nenhuma credencial configurada para ${model}`));
+    }
+
+    const serializedBody = JSON.stringify(input);
+    const order = this.selectAccountOrder(this.now());
+    const failures: string[] = [];
+    const timeoutMs = options?.timeoutMs ?? 2_500;
+    let timeoutAttempts = 0;
+
+    for (const index of order) {
+      const account = this.accounts[index]!;
+      const url = buildWorkersAiRunUrl(account.accountId, model, this.gateway);
+      const startedAt = this.now();
+      this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        controller.abort(new Error(`timeout após ${timeoutMs}ms`));
+      }, timeoutMs);
+
+      try {
+        const response = await this.fetchImpl(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${account.apiToken}`,
+          },
+          body: serializedBody,
+          signal: controller.signal,
+        });
+        const latencyMs = Math.max(0, this.now() - startedAt);
+        const bodyText = await response.text();
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(bodyText);
+        } catch {
+          failures.push(`conta[${index}]: JSON inválido em HTTP ${response.status}`);
+          continue;
+        }
+        if (!response.ok) {
+          const detail = extractProviderError(parsed);
+          const evidence = [detail?.code, detail?.message].filter(Boolean).join(' ');
+          if (isQuotaOrThrottle(response.status, evidence)) {
+            const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'), this.now());
+            const cooldownMs =
+              retryAfterSec !== undefined && retryAfterSec > 0
+                ? retryAfterSec * 1000
+                : this.accountCooldownMs;
+            this.cooldownUntil[index] = this.now() + cooldownMs;
+          }
+          failures.push(`conta[${index}]: ${this.formatProviderError('HTTP', response.status, detail)}`);
+          if (response.status === 400 || response.status === 404 || response.status === 422) {
+            break;
+          }
+          continue;
+        }
+        const logicalError = extractProviderError(parsed);
+        if (logicalError) {
+          failures.push(`conta[${index}]: ${this.formatProviderError('erro lógico', response.status, logicalError)}`);
+          continue;
+        }
+        this.cooldownUntil[index] = 0;
+        return {
+          raw: parsed,
+          accountIndex: index,
+          latencyMs,
+        };
+      } catch (err) {
+        const isTimeout =
+          controller.signal.aborted ||
+          (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'));
+        failures.push(
+          `conta[${index}]: ${isTimeout ? `timeout após ${timeoutMs}ms` : this.safeDetail(err instanceof Error ? err.message : String(err))}`,
+        );
+        if (isTimeout) {
+          timeoutAttempts += 1;
+          if (timeoutAttempts >= MAX_TIMEOUT_RETRIES_PER_REQUEST) break;
+        }
+      } finally {
+        clearTimeout(timer);
+        this.inFlight[index] = Math.max(0, (this.inFlight[index] ?? 1) - 1);
+      }
+    }
+
+    throw new Error(this.safeDetail(`falha em ${model}: ${failures.join('; ')}`));
   }
 
   async probeAll(model: string, timeoutMs = 15_000): Promise<PoolAttemptDiagnostic[]> {

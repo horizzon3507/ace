@@ -30,6 +30,8 @@ export type AiConfig = {
   readonly credentials: readonly AiCredential[];
   readonly gateway?: string;
   readonly models: AiModelMap;
+  readonly classifierEnabled: boolean;
+  readonly classifierModel: string;
   readonly reasoningEffort: 'low' | 'medium' | 'high';
   readonly tavilyApiKeys: readonly string[];
   readonly brapiToken?: string;
@@ -77,11 +79,17 @@ export type ToolSchema = {
   };
 };
 
+export type ToolChoice =
+  | 'auto'
+  | 'none'
+  | 'required'
+  | { readonly type: 'function'; readonly function: { readonly name: AiToolName } };
+
 export type ChatCompletionPayload = {
   readonly model: string;
   readonly messages: readonly ChatMessage[];
   readonly tools?: readonly ToolSchema[];
-  readonly tool_choice?: 'auto' | 'none';
+  readonly tool_choice?: ToolChoice;
   readonly parallel_tool_calls?: boolean;
   readonly max_tokens?: number;
   readonly max_completion_tokens?: number;

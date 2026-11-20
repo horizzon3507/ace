@@ -1899,8 +1899,10 @@ function executeDrawOps(
   height: number,
   theme: ThemeTokens,
   rawOps: readonly unknown[],
+  startAutoY = 104,
 ): number {
   let executed = 0;
+  let autoY = startAutoY;
 
   for (const raw of rawOps.slice(0, MAX_OPS)) {
     if (!isRecord(raw)) continue;
@@ -2165,9 +2167,10 @@ function executeDrawOps(
       if (text) {
         const size = clamp(toNum(raw.size ?? raw.fontSize, 18), 8, 180);
         const weight: 400 | 700 = raw.weight === 700 || raw.weight === 'bold' || raw.bold === true ? 700 : 400;
-        const x = toNum(raw.x, 40);
-        const y = toNum(raw.y, 40);
-        const maxWidth = toNum(raw.maxWidth, Math.max(40, width - x - 24));
+        const x = toNum(raw.x, 44);
+        const explicitY = toOptNum(raw.y);
+        const y = explicitY ?? autoY;
+        const maxWidth = toNum(raw.maxWidth, Math.max(40, width - x - 36));
         const maxLines = clamp(Math.trunc(toNum(raw.maxLines, 6)), 1, 30);
         const lineHeight = size * clamp(toNum(raw.lineHeight, 1.35), 0.9, 2.5);
         setFont(ctx, size, weight);
@@ -2181,6 +2184,9 @@ function executeDrawOps(
         lines.forEach((line, idx) => {
           ctx.fillText(line, x, y + idx * lineHeight);
         });
+        if (explicitY === undefined) {
+          autoY = y + lines.length * lineHeight + 8;
+        }
         executed += 1;
       }
     } else if (kind === 'badge') {
@@ -2296,11 +2302,9 @@ export async function renderCanvasImage(args: Record<string, unknown>): Promise<
   } else if (mode === 'freeform') {
     const title = toStr(args.title);
     const subtitle = toStr(args.subtitle);
-    if (title || subtitle) {
-      drawHeader(ctx, width, theme, title, subtitle);
-    }
+    const headerBottom = title || subtitle ? drawHeader(ctx, width, theme, title, subtitle) : 40;
     const ops = Array.isArray(args.ops) ? args.ops : [];
-    const drawn = executeDrawOps(ctx, width, height, theme, ops);
+    const drawn = executeDrawOps(ctx, width, height, theme, ops, headerBottom);
     if (drawn === 0 && !title) {
       modeError = 'Informe operações válidas em "ops" (rect, circle, line, arrow, polygon, path, text, badge, progress, grid).';
     }
@@ -2315,9 +2319,9 @@ export async function renderCanvasImage(args: Record<string, unknown>): Promise<
     return { ok: false, error: modeError };
   }
 
-  // Optional custom overlay ops on top of any preset mode
+  // Optional custom overlay ops on top of any preset mode (auto-stacked below title if y omitted)
   if (mode !== 'freeform' && Array.isArray(args.ops) && args.ops.length > 0) {
-    executeDrawOps(ctx, width, height, theme, args.ops);
+    executeDrawOps(ctx, width, height, theme, args.ops, height - 92);
   }
 
   const png = new Uint8Array(await canvas.encode('png'));

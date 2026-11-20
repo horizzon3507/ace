@@ -1,12 +1,14 @@
 import type { AiConfig, AiCredential, AiModelMap } from './types.js';
 
 export const DEFAULT_MODELS: AiModelMap = Object.freeze({
-  ultra_fast: '@cf/qwen/qwen3.8-27b',
-  fast: '@cf/qwen/qwen3.8-27b',
-  agent: '@cf/qwen/qwen3.8-27b',
+  ultra_fast: '@cf/google/gemma-4-26b-a4b-it',
+  fast: '@cf/zai-org/glm-4.7-flash',
+  agent: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   deep: '@cf/qwen/qwen3.8-27b',
   fallback: '@cf/google/gemma-4-26b-a4b-it',
 });
+
+export const DEFAULT_CLASSIFIER_MODEL = '@cf/cloudflare/clef-flash';
 
 const MAX_TAVILY_KEYS = 5;
 
@@ -140,6 +142,8 @@ export function loadAiConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): Ai
     credentials,
     ...(gateway !== undefined ? { gateway } : {}),
     models,
+    classifierEnabled: parseBoolean(env.ACE_AI_CLASSIFIER_ENABLED, true),
+    classifierModel: pickTrimmed(env, 'ACE_AI_CLASSIFIER_MODEL') ?? DEFAULT_CLASSIFIER_MODEL,
     reasoningEffort: parseReasoningEffort(env.ACE_AI_REASONING_EFFORT),
     tavilyApiKeys: parseTavilyKeys(env.TAVILY_API_KEY),
     ...(brapiToken !== undefined ? { brapiToken } : {}),

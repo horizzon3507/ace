@@ -7,6 +7,7 @@ import type {
   ChatCompletionResult,
   ChatMessage,
   ToolCall,
+  ToolChoice,
   ToolSchema,
 } from './types.js';
 
@@ -14,6 +15,7 @@ export type BuildChatPayloadOptions = {
   readonly model: string;
   readonly messages: readonly ChatMessage[];
   readonly tools?: readonly ToolSchema[];
+  readonly toolChoice?: ToolChoice;
   readonly disableThinking?: boolean;
   readonly reasoningEffort?: 'low' | 'medium' | 'high';
   readonly maxTokens?: number;
@@ -25,6 +27,7 @@ export type CompleteChatOptions = {
   readonly profile: AiProfile;
   readonly messages: readonly ChatMessage[];
   readonly tools?: readonly ToolSchema[];
+  readonly toolChoice?: ToolChoice;
   readonly disableThinking?: boolean;
   readonly maxTokens?: number;
   readonly temperature?: number;
@@ -162,24 +165,21 @@ function resolveModelCandidates(config: AiConfig, profile: AiProfile): readonly 
   const primaryModel = config.models[profile];
   const models: string[] = [];
 
-  if (primaryModel.trim().length > 0) {
-    models.push(primaryModel);
-  }
+  const pushUnique = (candidate: string): void => {
+    const trimmed = candidate.trim();
+    if (trimmed.length > 0 && !models.includes(trimmed)) {
+      models.push(trimmed);
+    }
+  };
 
-  if (
-    config.models.fallback.trim().length > 0 &&
-    config.models.fallback !== primaryModel
-  ) {
-    models.push(config.models.fallback);
-  }
+  pushUnique(primaryModel);
+  pushUnique(config.models.fallback);
 
-  if (
-    profile === 'agent' &&
-    config.models.fast.trim().length > 0 &&
-    config.models.fast !== primaryModel &&
-    config.models.fast !== config.models.fallback
-  ) {
-    models.push(config.models.fast);
+  if (profile === 'agent') {
+    pushUnique(config.models.deep);
+    pushUnique(config.models.fast);
+  } else if (profile === 'ultra_fast') {
+    pushUnique(config.models.fast);
   }
 
   return models;
@@ -295,7 +295,7 @@ export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompleti
     ...(hasTools
       ? {
           tools: options.tools,
-          tool_choice: 'auto' as const,
+          tool_choice: options.toolChoice ?? ('auto' as const),
           parallel_tool_calls: true,
         }
       : {}),
@@ -337,6 +337,7 @@ export async function completeChat(
       model,
       messages: options.messages,
       ...(options.tools !== undefined ? { tools: options.tools } : {}),
+      ...(options.toolChoice !== undefined ? { toolChoice: options.toolChoice } : {}),
       ...(options.disableThinking !== undefined
         ? { disableThinking: options.disableThinking }
         : {}),

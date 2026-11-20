@@ -15,7 +15,7 @@ const CREATE_EMBED_RE =
   /\b(?:embeds?|(?:cartao|card)\s+(?:formatado|rico|visual)|(?:cria|criar|crie|faz|faca|fazer|monta|montar|monte)\s+(?:um\s+)?(?:embed|cartao\s+formatado|card\s+formatado))\b/;
 
 const RENDER_CANVAS_RE =
-  /\b(?:graficos?|charts?|histogramas?|fluxogramas?|flowcharts?|diagramas?|mapas?\s+menta(?:l|is)|mindmaps?|organogramas?|infograficos?|esquema\s+visual|venn|canvas|plot(?:a|e|ar|agem)?|desenh(?:a|e|ar|o)|dashboards?|banners?|posters?|(?:gera|gerar|gere|cria|criar|crie|faz|faca|fazer|monta|montar|monte|renderiz(?:a|e|ar))\s+(?:uma?\s+)?(?:imagem|png|grafico|diagrama|fluxograma|tabela\s+visual|card\s+visual|arte|ilustracao)|(?:em|como)\s+(?:uma?\s+)?(?:imagem|png)|grafico\s+de\s+(?:barra|barras|linha|linhas|pizza|rosca|donut|radar|dispersao|area))\b/;
+  /\b(?:graficos?|charts?|histogramas?|fluxogramas?|flowcharts?|diagramas?|mapas?\s+menta(?:l|is)|mindmaps?|organogramas?|infograficos?|esquema\s+visual|mostr(?:a|e|ar)\s+visualmente|ilustr(?:a|e|ar|acao)|linha\s+do\s+tempo|timeline|venn|canvas|plot(?:a|e|ar|agem)?|desenh(?:a|e|ar|o)|dashboards?|banners?|posters?|(?:gera|gerar|gere|cria|criar|crie|faz|faca|fazer|monta|montar|monte|renderiz(?:a|e|ar))\s+(?:uma?\s+)?(?:imagem|png|grafico|diagrama|fluxograma|tabela\s+visual|card\s+visual|arte|ilustracao)|(?:em|como)\s+(?:uma?\s+)?(?:imagem|png)|grafico\s+de\s+(?:barra|barras|linha|linhas|pizza|rosca|donut|radar|dispersao|area))\b/;
 
 const WEATHER_RE =
   /\b(?:clima|weather|forecast|tempo\s+(?:em|na|no)|como\s+(?:esta|ta)\s+o\s+tempo|previsao|temperatura|chuva|chovendo|chover|vai\s+chover|garoa|temporal|umidade|sensacao\s+termica|neve|nevando)\b/;
