@@ -51,7 +51,12 @@ const BOT_ID = '999000111222';
 type RecordedReply = {
   readonly payload:
     | string
-    | { content?: string; embeds?: SDK.EmbedBuilder[]; allowedMentions?: Record<string, unknown> };
+    | {
+        content?: string;
+        embeds?: SDK.EmbedBuilder[];
+        files?: SDK.AttachmentBuilder[];
+        allowedMentions?: Record<string, unknown>;
+      };
   readonly options?: { ping?: boolean };
   readonly sentId: string;
 };
@@ -1230,6 +1235,56 @@ describe('agent.ts (end-to-end)', () => {
       true,
     );
     assert.equal(step1Tools, undefined);
+  });
+
+  it('executa render_canvas em 1 chamada ao LLM (short-circuit) e envia PNG como SDK.AttachmentBuilder', async () => {
+    const bot = makeBot();
+    const rec = createFetchRecorder(() =>
+      jsonResponse(
+        completionJson({
+          content: null,
+          toolCalls: [
+            {
+              id: 'tc_canvas_1',
+              type: 'function',
+              function: {
+                name: 'render_canvas',
+                arguments: JSON.stringify({
+                  mode: 'chart',
+                  chartType: 'bar',
+                  title: 'Vendas',
+                  data: [
+                    { label: 'Jan', value: 120 },
+                    { label: 'Fev', value: 185 },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    const msg = makeMessage({
+      content: `<@${BOT_ID}> faz um gráfico de barras das vendas`,
+      authorId: 'u-canvas',
+    });
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv(),
+      fetchImpl: rec.fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(rec.calls.length, 1);
+    assert.equal(msg.replies.length, 1);
+
+    const payload = msg.replies[0]!.payload;
+    assert.equal(typeof payload, 'object');
+    if (typeof payload === 'string') assert.fail('esperava objeto com files');
+    assert.equal(payload.content, 'tá na mão');
+    assert.equal(payload.files?.length, 1);
+    assert.ok(payload.files![0] instanceof SDK.AttachmentBuilder);
   });
 });
 

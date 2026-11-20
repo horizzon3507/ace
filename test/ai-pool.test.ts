@@ -599,3 +599,44 @@ test('firstByteTimeoutMs aborta conta travada rápido e aplica cooldown curto na
   assert.equal(res2.accountIndex, 1);
   assert.deepEqual(called, [0, 1, 1]);
 });
+
+test('espalha requisições concorrentes em contas distintas sem quebrar sticky sequencial', async () => {
+  const started: number[] = [];
+  let releaseFirst!: () => void;
+  let firstEntered!: () => void;
+  const firstInFlight = new Promise<void>((resolve) => {
+    firstEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+
+  const fetchImpl: typeof fetch = async (input) => {
+    const idx = String(input).includes('acc-0') ? 0 : 1;
+    started.push(idx);
+    if (idx === 0) {
+      firstEntered();
+      await gate;
+    }
+    return jsonResponse(okContent(`ok-${idx}`), 200);
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    { fetchImpl, now: () => 1_000 },
+  );
+
+  const req1 = pool.request(makePayload('paralelo-1'));
+  await firstInFlight;
+  const req2 = pool.request(makePayload('paralelo-2'));
+  const res2 = await req2;
+  releaseFirst();
+  const res1 = await req1;
+
+  assert.equal(res1.accountIndex, 0);
+  assert.equal(res2.accountIndex, 1);
+  assert.deepEqual(started, [0, 1]);
+});

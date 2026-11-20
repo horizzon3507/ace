@@ -14,6 +14,9 @@ const FULL_DATE_RE = /\b(?:\d{4}-\d{1,2}-\d{1,2}|(?:0?[1-9]|[12]\d|3[01])\/(?:0?
 const CREATE_EMBED_RE =
   /\b(?:embeds?|(?:cartao|card)\s+(?:formatado|rico|visual)|(?:cria|criar|crie|faz|faca|fazer|monta|montar|monte)\s+(?:um\s+)?(?:embed|cartao\s+formatado|card\s+formatado))\b/;
 
+const RENDER_CANVAS_RE =
+  /\b(?:graficos?|charts?|histogramas?|fluxogramas?|flowcharts?|diagramas?|mapas?\s+menta(?:l|is)|mindmaps?|organogramas?|infograficos?|esquema\s+visual|venn|canvas|plot(?:a|e|ar|agem)?|desenh(?:a|e|ar|o)|dashboards?|banners?|posters?|(?:gera|gerar|gere|cria|criar|crie|faz|faca|fazer|monta|montar|monte|renderiz(?:a|e|ar))\s+(?:uma?\s+)?(?:imagem|png|grafico|diagrama|fluxograma|tabela\s+visual|card\s+visual|arte|ilustracao)|(?:em|como)\s+(?:uma?\s+)?(?:imagem|png)|grafico\s+de\s+(?:barra|barras|linha|linhas|pizza|rosca|donut|radar|dispersao|area))\b/;
+
 const WEATHER_RE =
   /\b(?:clima|weather|forecast|tempo\s+(?:em|na|no)|como\s+(?:esta|ta)\s+o\s+tempo|previsao|temperatura|chuva|chovendo|chover|vai\s+chover|garoa|temporal|umidade|sensacao\s+termica|neve|nevando)\b/;
 const WEATHER_DEGREES_RE = /\bgraus\b/;
@@ -182,9 +185,10 @@ export function routeRequest(prompt: string, options?: RouteOptions): RouteDecis
   const hasSports = detectSports(normalizedNoUrls, hasWeather);
   const hasCalculate = detectCalculate(normalizedNoUrls);
   const hasCreateEmbed = CREATE_EMBED_RE.test(normalizedNoUrls);
+  const hasRenderCanvas = RENDER_CANVAS_RE.test(normalizedNoUrls);
 
   const hasSpecializedTool =
-    hasWeather || hasMarketQuote || hasCalculate || hasCreateEmbed || hasUrl;
+    hasWeather || hasMarketQuote || hasCalculate || hasCreateEmbed || hasRenderCanvas || hasUrl;
   const hasWebSearch = detectWebSearch(normalizedNoUrls, hasSpecializedTool, hasSports);
 
   const tools: AiToolName[] = [];
@@ -195,6 +199,7 @@ export function routeRequest(prompt: string, options?: RouteOptions): RouteDecis
   if (hasUrl) tools.push('fetch_page');
   if (hasWebSearch) tools.push('web_search');
   if (hasCreateEmbed) tools.push('create_embed');
+  if (hasRenderCanvas) tools.push('render_canvas');
 
   if (tools.length > 0) {
     const isDeepResearch =

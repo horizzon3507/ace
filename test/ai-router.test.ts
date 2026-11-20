@@ -182,6 +182,28 @@ test('combina multiplas ferramentas no subconjunto minimo', () => {
   const urlAndSearch = routeRequest('leia https://example.com e pesquise fontes complementares');
   assert.deepEqual(urlAndSearch.tools, ['fetch_page', 'web_search']);
   assert.equal(urlAndSearch.profile, 'agent');
+
+  const weatherChart = routeRequest('como tá o clima em SP e Curitiba? gera um gráfico comparando');
+  assert.deepEqual(weatherChart.tools, ['weather', 'render_canvas']);
+  assert.equal(weatherChart.profile, 'agent');
+});
+
+test('roteia render_canvas para gráficos, diagramas, fluxogramas, plotagem e imagens', () => {
+  const cases = [
+    'faz um gráfico de barras comparando Node, Deno e Bun',
+    'gera um diagrama de fluxo de autenticação JWT',
+    'desenha um fluxograma de CI/CD',
+    'plota a função sin(x) de -6 a 6',
+    'cria uma imagem png com um dashboard de status',
+    'gera um mapa mental sobre redes de computadores',
+    'faz um infográfico em imagem com esses dados',
+  ];
+
+  for (const prompt of cases) {
+    const decision = routeRequest(prompt);
+    assert.ok(decision.tools.includes('render_canvas'), prompt);
+    assert.equal(decision.profile, 'agent', prompt);
+  }
 });
 
 test('roteia saudacoes e perguntas muito curtas para ultra_fast sem tools', () => {

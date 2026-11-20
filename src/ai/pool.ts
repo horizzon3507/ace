@@ -9,6 +9,7 @@ const DETAIL_MAX_CHARS = 512;
 const MAX_RETRY_AFTER_SEC = 600;
 const DEFAULT_ACCOUNT_COOLDOWN_MS = 60_000;
 const TIMEOUT_COOLDOWN_CAP_MS = 15_000;
+const MAX_TIMEOUT_RETRIES_PER_REQUEST = 2;
 
 const REQUEST_ID_HEADERS = [
   'cf-ray',
@@ -37,6 +38,7 @@ type AttemptOutcome = {
   readonly shouldCooldown: boolean;
   readonly cooldownMsOverride?: number;
   readonly shouldRotateAccount: boolean;
+  readonly isTimeout?: boolean;
 };
 
 export type AiPoolOptions = {
@@ -455,6 +457,7 @@ export class AiPool {
   private readonly now: () => number;
   private readonly onWarn?: (msg: string) => void;
   private readonly cooldownUntil: number[];
+  private readonly inFlight: number[];
   private next = 0;
 
   constructor(credentials: readonly AiCredential[], options?: AiPoolOptions);
@@ -494,6 +497,7 @@ export class AiPool {
     this.now = options?.now ?? (() => Date.now());
     this.onWarn = options?.onWarn;
     this.cooldownUntil = new Array<number>(this.accounts.length).fill(0);
+    this.inFlight = new Array<number>(this.accounts.length).fill(0);
   }
 
   len(): number {
@@ -533,15 +537,22 @@ export class AiPool {
     const serializedBody = JSON.stringify(payload);
     const order = this.selectAccountOrder(this.now());
     const failures: string[] = [];
+    let timeoutAttempts = 0;
 
     for (const index of order) {
-      const outcome = await this.attemptAccount(
-        index,
-        serializedBody,
-        payload.model,
-        options?.timeoutMs,
-        options?.firstByteTimeoutMs,
-      );
+      this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
+      let outcome: AttemptOutcome;
+      try {
+        outcome = await this.attemptAccount(
+          index,
+          serializedBody,
+          payload.model,
+          options?.timeoutMs,
+          options?.firstByteTimeoutMs,
+        );
+      } finally {
+        this.inFlight[index] = Math.max(0, (this.inFlight[index] ?? 1) - 1);
+      }
 
       if (outcome.diagnostic.ok) {
         this.cooldownUntil[index] = 0;
@@ -568,6 +579,13 @@ export class AiPool {
       const entry = `conta[${index}]: ${detail}`;
       failures.push(entry);
       this.onWarn?.(this.safeDetail(`[ai/pool] ${entry}`));
+
+      if (outcome.isTimeout) {
+        timeoutAttempts += 1;
+        if (timeoutAttempts >= MAX_TIMEOUT_RETRIES_PER_REQUEST) {
+          break;
+        }
+      }
 
       if (!outcome.shouldRotateAccount) {
         break;
@@ -618,6 +636,13 @@ export class AiPool {
 
     const ready = circular.filter((index) => (this.cooldownUntil[index] ?? 0) <= nowMs);
     if (ready.length > 0) {
+      if (ready.some((index) => (this.inFlight[index] ?? 0) > 0)) {
+        return [...ready].sort((a, b) => {
+          const loadDiff = (this.inFlight[a] ?? 0) - (this.inFlight[b] ?? 0);
+          if (loadDiff !== 0) return loadDiff;
+          return ready.indexOf(a) - ready.indexOf(b);
+        });
+      }
       return ready;
     }
 
@@ -675,6 +700,7 @@ export class AiPool {
     let totalTimer: ReturnType<typeof setTimeout> | undefined;
     let firstByteTimer: ReturnType<typeof setTimeout> | undefined;
     let abortedBy: 'first_byte' | 'total' | undefined;
+    let receivedFirstByte = false;
 
     const effectiveTotalMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : undefined;
     const effectiveFirstByteMs =
@@ -701,6 +727,7 @@ export class AiPool {
     }
 
     const clearFirstByteTimer = (): void => {
+      receivedFirstByte = true;
       if (firstByteTimer !== undefined) {
         clearTimeout(firstByteTimer);
         firstByteTimer = undefined;
@@ -753,7 +780,8 @@ export class AiPool {
         },
         shouldCooldown: isTimeout && timeoutCooldownMs > 0,
         ...(isTimeout && timeoutCooldownMs > 0 ? { cooldownMsOverride: timeoutCooldownMs } : {}),
-        shouldRotateAccount: true,
+        shouldRotateAccount: !(abortedBy === 'total' && receivedFirstByte),
+        isTimeout,
       };
     } finally {
       clearFirstByteTimer();

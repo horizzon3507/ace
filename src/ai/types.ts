@@ -16,7 +16,14 @@ export type AiToolName =
   | 'sports'
   | 'web_search'
   | 'fetch_page'
-  | 'create_embed';
+  | 'create_embed'
+  | 'render_canvas';
+
+export type AiAttachment = {
+  readonly name: string;
+  readonly data: Uint8Array;
+  readonly description?: string;
+};
 
 export type AiConfig = {
   readonly enabled: boolean;
@@ -163,6 +170,7 @@ export type ToolResult = {
   readonly error?: string;
   readonly sources?: readonly SourceLink[];
   readonly embeds?: readonly Embed[];
+  readonly files?: readonly AiAttachment[];
   readonly externalData?: boolean;
 };
 
@@ -199,7 +207,14 @@ export type AiMessageLike = {
     readonly sendTyping?: () => Promise<unknown>;
   } | null;
   reply(
-    payload: string | { content?: string; embeds?: SDK.EmbedBuilder[]; allowedMentions?: Record<string, unknown> },
+    payload:
+      | string
+      | {
+          content?: string;
+          embeds?: SDK.EmbedBuilder[];
+          files?: SDK.AttachmentBuilder[];
+          allowedMentions?: Record<string, unknown>;
+        },
     options?: { ping?: boolean },
   ): Promise<unknown>;
 };

@@ -3,6 +3,7 @@ import type { Embed } from 'yuzuha';
 import { logAiTool } from '../../metrics.js';
 import { formatExternalToolData } from '../prompt.js';
 import type {
+  AiAttachment,
   AiToolName,
   ChatMessage,
   SourceLink,
@@ -13,6 +14,7 @@ import type {
   ToolSchema,
 } from '../types.js';
 import { calcTool } from './calc.js';
+import { canvasTool } from './canvas.js';
 import { embedTool } from './embed.js';
 import { marketTool } from './market.js';
 import { sportsTool } from './sports.js';
@@ -20,6 +22,7 @@ import { weatherTool } from './weather.js';
 import { fetchPageTool, webSearchTool } from './web.js';
 
 const MAX_EMBEDS_PER_RESPONSE = 4;
+const MAX_FILES_PER_RESPONSE = 4;
 const DISALLOWED_TOOL_ERROR = 'ferramenta não permitida neste turno';
 
 export const ALL_TOOLS: Readonly<Record<AiToolName, ToolDefinition>> = Object.freeze({
@@ -30,6 +33,7 @@ export const ALL_TOOLS: Readonly<Record<AiToolName, ToolDefinition>> = Object.fr
   web_search: webSearchTool,
   fetch_page: fetchPageTool,
   create_embed: embedTool,
+  render_canvas: canvasTool,
 });
 
 function isKnownToolName(name: string): name is AiToolName {
@@ -85,17 +89,26 @@ export function getToolSchemas(names: readonly AiToolName[]): ToolSchema[] {
 }
 
 export function parseToolArguments(raw: string): Record<string, unknown> {
-  const trimmed = raw.trim();
+  let trimmed = raw.trim();
   if (trimmed.length === 0) {
     return {};
+  }
+
+  if (trimmed.startsWith('```')) {
+    trimmed = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new Error(`Argumentos JSON inválidos: ${detail}`);
+    const cleaned = trimmed.replace(/,\s*([}\]])/g, '$1');
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(`Argumentos JSON inválidos: ${detail}`);
+    }
   }
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -160,9 +173,21 @@ async function executeSingleToolCall(
     };
   }
 
+  // Nunca serializa bytes crus de anexos (`files`) no histórico JSON enviado ao LLM.
+  const llmPayload: ToolResult =
+    result.files !== undefined
+      ? {
+          ok: result.ok,
+          ...(result.data !== undefined ? { data: result.data } : {}),
+          ...(result.error !== undefined ? { error: result.error } : {}),
+          ...(result.sources !== undefined ? { sources: result.sources } : {}),
+          ...(result.externalData !== undefined ? { externalData: result.externalData } : {}),
+        }
+      : result;
+
   const content = result.externalData
-    ? formatExternalToolData(toolName, result)
-    : safeJsonStringify(result);
+    ? formatExternalToolData(toolName, llmPayload)
+    : safeJsonStringify(llmPayload);
   const ms = Math.max(0.1, performance.now() - startedAt);
   logAiTool({
     name: toolName,
@@ -191,6 +216,7 @@ export async function executeToolCalls(
 ): Promise<{
   messages: ChatMessage[];
   embeds: Embed[];
+  files: AiAttachment[];
   sources: SourceLink[];
   timings: { readonly name: string; readonly ms: number; readonly ok: boolean }[];
 }> {
@@ -202,6 +228,7 @@ export async function executeToolCalls(
 
   const messages: ChatMessage[] = [];
   const embeds: Embed[] = [];
+  const files: AiAttachment[] = [];
   const sources: SourceLink[] = [];
   const timings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
   const seenSourceUrls = new Set<string>();
@@ -219,6 +246,15 @@ export async function executeToolCalls(
       }
     }
 
+    if (result.files) {
+      for (const file of result.files) {
+        if (files.length >= MAX_FILES_PER_RESPONSE) {
+          break;
+        }
+        files.push(file);
+      }
+    }
+
     if (result.sources) {
       for (const source of result.sources) {
         const url = source.url.trim();
@@ -231,5 +267,5 @@ export async function executeToolCalls(
     }
   }
 
-  return { messages, embeds, sources, timings };
+  return { messages, embeds, files, sources, timings };
 }

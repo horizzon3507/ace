@@ -31,6 +31,7 @@ import { convertUnit, evaluateMath } from './tools/calc.js';
 import { executeToolCalls, getToolSchemas } from './tools/index.js';
 import { fetchPageTool } from './tools/web.js';
 import type {
+  AiAttachment,
   AiBotLike,
   AiMessageLike,
   AiToolName,
@@ -57,6 +58,7 @@ const FLUXER_MESSAGE_CEILING = 2_000;
 const DEFAULT_CHUNK_LIMIT = 1_950;
 const TYPING_REFRESH_MS = 7_000;
 const MAX_EMBEDS_PER_REPLY = 4;
+const MAX_FILES_PER_REPLY = 4;
 const MAX_FOOTER_SOURCES = 3;
 const MAX_SOURCE_LABEL_CHARS = 48;
 const MAX_MENTION_REGEX_CACHE = 64;
@@ -198,7 +200,14 @@ function formatSourcesFooter(sources: readonly SourceLink[]): string {
 
 async function safeReply(
   message: AiMessageLike,
-  payload: string | { content?: string; embeds?: SDK.EmbedBuilder[]; allowedMentions?: Record<string, unknown> },
+  payload:
+    | string
+    | {
+        content?: string;
+        embeds?: SDK.EmbedBuilder[];
+        files?: SDK.AttachmentBuilder[];
+        allowedMentions?: Record<string, unknown>;
+      },
 ): Promise<unknown> {
   try {
     return await message.reply(payload, { ping: false });
@@ -349,6 +358,13 @@ function toFluxerEmbed(item: Embed): SDK.EmbedBuilder {
     builder.setThumbnail(item.thumbnail.description === undefined ? item.thumbnail.url : { url: item.thumbnail.url, description: item.thumbnail.description });
   }
   return builder;
+}
+
+function toFluxerAttachment(file: AiAttachment): SDK.AttachmentBuilder {
+  return new SDK.AttachmentBuilder(Buffer.from(file.data), {
+    name: file.name,
+    ...(file.description ? { description: file.description } : {}),
+  });
 }
 
 function maxTokensForProfile(profile: string, cap: number): number {
@@ -512,6 +528,7 @@ export async function handleAiMessage(
     };
 
     const collectedEmbeds: Embed[] = [];
+    const collectedFiles: AiAttachment[] = [];
     const collectedSources: SourceLink[] = [];
     const seenSourceUrls = new Set<string>();
     const toolTimings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
@@ -593,20 +610,26 @@ export async function handleAiMessage(
     let hasStreamed = false;
 
     const stepMaxTokens = maxTokensForProfile(decision.profile, config.maxCompletionTokens);
+    const canvasEnabled = activeToolNames.includes('render_canvas');
     let allowToolsNextStep = hasTools;
     let calledCreateEmbed = false;
+    let calledRenderCanvas = false;
 
     for (let step = 0; step <= maxToolSteps; step += 1) {
       const canUseTools = allowToolsNextStep && step < maxToolSteps;
       const stepTemperature = canUseTools && step === 0 ? 0.35 : 0.72;
+      const currentMaxTokens =
+        canUseTools && canvasEnabled ? Math.max(stepMaxTokens, 1_100) : stepMaxTokens;
+      const currentTimeoutMs =
+        canUseTools && canvasEnabled ? Math.max(config.requestTimeoutMs, 25_000) : config.requestTimeoutMs;
       const result = await completeChat(pool, config, {
         profile: decision.profile,
         messages,
         ...(canUseTools ? { tools } : {}),
         disableThinking: decision.disableThinking,
-        maxTokens: stepMaxTokens,
+        maxTokens: currentMaxTokens,
         temperature: stepTemperature,
-        timeoutMs: config.requestTimeoutMs,
+        timeoutMs: currentTimeoutMs,
         firstByteTimeoutMs: config.firstByteTimeoutMs,
       });
 
@@ -649,6 +672,11 @@ export async function handleAiMessage(
           collectedEmbeds.push(item);
         }
 
+        for (const file of executed.files) {
+          if (collectedFiles.length >= MAX_FILES_PER_REPLY) break;
+          collectedFiles.push(file);
+        }
+
         for (const source of executed.sources) {
           const url = source.url.trim();
           if (url.length === 0 || seenSourceUrls.has(url)) continue;
@@ -657,10 +685,10 @@ export async function handleAiMessage(
         }
 
         const allOk = executed.timings.every((t) => t.ok);
-        const onlyCreateEmbed = result.toolCalls.every(
-          (tc) => tc.function.name === 'create_embed',
+        const onlyVisualTools = result.toolCalls.every(
+          (tc) => tc.function.name === 'create_embed' || tc.function.name === 'render_canvas',
         );
-        if (onlyCreateEmbed && allOk && collectedEmbeds.length > 0) {
+        if (onlyVisualTools && allOk && (collectedEmbeds.length > 0 || collectedFiles.length > 0)) {
           finalText = result.content?.trim() || 'tá na mão';
           break;
         }
@@ -668,16 +696,20 @@ export async function handleAiMessage(
         if (result.toolCalls.some((tc) => tc.function.name === 'create_embed')) {
           calledCreateEmbed = true;
         }
+        if (result.toolCalls.some((tc) => tc.function.name === 'render_canvas')) {
+          calledRenderCanvas = true;
+        }
         const calledWebSearch = result.toolCalls.some(
           (tc) => tc.function.name === 'web_search',
         );
         const calledSports = result.toolCalls.some((tc) => tc.function.name === 'sports');
         const pendingEmbed = activeToolNames.includes('create_embed') && !calledCreateEmbed;
+        const pendingCanvas = activeToolNames.includes('render_canvas') && !calledRenderCanvas;
         const canFollowUpWeb =
           (calledWebSearch && activeToolNames.includes('fetch_page')) ||
           (calledSports && activeToolNames.includes('web_search') && !calledWebSearch);
 
-        allowToolsNextStep = !allOk || pendingEmbed || canFollowUpWeb;
+        allowToolsNextStep = !allOk || pendingEmbed || pendingCanvas || canFollowUpWeb;
         continue;
       }
 
@@ -703,14 +735,22 @@ export async function handleAiMessage(
       }
     }
 
-    if (cleanedText.length === 0 && collectedEmbeds.length === 0) {
+    if (cleanedText.length === 0 && collectedEmbeds.length === 0 && collectedFiles.length === 0) {
       cleanedText = `${emoji.unhappy} Não consegui responder agora. Tente novamente em instantes.`;
     }
 
     const fluxerEmbeds = collectedEmbeds.map(toFluxerEmbed);
+    const fluxerFiles = collectedFiles.map(toFluxerAttachment);
+    const hasAttachments = fluxerEmbeds.length > 0 || fluxerFiles.length > 0;
 
-    if (cleanedText.length === 0 && fluxerEmbeds.length > 0) {
-      const sent = await message.reply({ embeds: fluxerEmbeds }, { ping: false });
+    if (cleanedText.length === 0 && hasAttachments) {
+      const sent = await message.reply(
+        {
+          ...(fluxerEmbeds.length > 0 ? { embeds: fluxerEmbeds } : {}),
+          ...(fluxerFiles.length > 0 ? { files: fluxerFiles } : {}),
+        },
+        { ping: false },
+      );
       const sentId = extractSentMessageId(sent);
       if (sentId) markAgentMessage(sentId);
     } else {
@@ -718,8 +758,15 @@ export async function handleAiMessage(
       for (let i = 0; i < chunks.length; i += 1) {
         const chunk = chunks[i]!;
         const sent =
-          i === 0 && fluxerEmbeds.length > 0
-            ? await message.reply({ content: chunk, embeds: fluxerEmbeds }, { ping: false })
+          i === 0 && hasAttachments
+            ? await message.reply(
+                {
+                  content: chunk,
+                  ...(fluxerEmbeds.length > 0 ? { embeds: fluxerEmbeds } : {}),
+                  ...(fluxerFiles.length > 0 ? { files: fluxerFiles } : {}),
+                },
+                { ping: false },
+              )
             : await message.reply(chunk, { ping: false });
         const sentId = extractSentMessageId(sent);
         if (sentId) markAgentMessage(sentId);
@@ -749,7 +796,12 @@ export async function handleAiMessage(
         authorName,
         authorId: message.author.id,
         userText: extracted.prompt,
-        assistantText: cleanedText.length > 0 ? cleanedText : '[embed enviado]',
+        assistantText:
+          cleanedText.length > 0
+            ? cleanedText
+            : fluxerFiles.length > 0
+              ? '[imagem enviada]'
+              : '[embed enviado]',
         config,
         pool,
         now: nowFn(),
