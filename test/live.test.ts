@@ -31,6 +31,7 @@ const rest = {
   replyEmojiDump: async () => undefined,
   replyEmojiList: async () => undefined,
   replyEmojiIdDrop: async () => undefined,
+  replyStickerDump: async () => undefined,
   startPaginator: async () => undefined,
   handleAiMessage: async () => false,
 };

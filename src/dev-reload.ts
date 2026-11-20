@@ -70,6 +70,7 @@ export async function refreshRuntime(root: string): Promise<void> {
   if (typeof dumpMod.replyEmojiDump !== 'function') throw missingExport('src/emoji-dump.ts', 'replyEmojiDump');
   if (typeof dumpMod.replyEmojiList !== 'function') throw missingExport('src/emoji-dump.ts', 'replyEmojiList');
   if (typeof dumpMod.replyEmojiIdDrop !== 'function') throw missingExport('src/emoji-dump.ts', 'replyEmojiIdDrop');
+  if (typeof dumpMod.replyStickerDump !== 'function') throw missingExport('src/emoji-dump.ts', 'replyStickerDump');
   if (typeof paginatorMod.startPaginator !== 'function') throw missingExport('src/paginator.ts', 'startPaginator');
   if (typeof aiAgentMod.handleAiMessage !== 'function') throw missingExport('src/ai/agent.ts', 'handleAiMessage');
   installRuntime({
@@ -96,6 +97,7 @@ export async function refreshRuntime(root: string): Promise<void> {
     replyEmojiDump: dumpMod.replyEmojiDump,
     replyEmojiList: dumpMod.replyEmojiList,
     replyEmojiIdDrop: dumpMod.replyEmojiIdDrop,
+    replyStickerDump: dumpMod.replyStickerDump,
     startPaginator: paginatorMod.startPaginator,
     handleAiMessage: aiAgentMod.handleAiMessage,
     brand: brandMod.brand,

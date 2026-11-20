@@ -4,7 +4,7 @@ import { brand as initialBrand } from './brand.js';
 import { runChannelLock as initialLock, type LockAction } from './channel-lock.js';
 import type { AceContext } from './context.js';
 import { replyGuildAsset as initialGuildAsset, replyUserAsset as initialUserAsset, type GuildAsset, type UserAsset } from './embed.js';
-import { replyEmojiDump as initialDump, replyEmojiIdDrop as initialIdDrop, replyEmojiList as initialList } from './emoji-dump.js';
+import { replyEmojiDump as initialDump, replyEmojiIdDrop as initialIdDrop, replyEmojiList as initialList, replyStickerDump as initialStickerDump } from './emoji-dump.js';
 import { formatAge as initialAge, formatDayStamp as initialDay, formatStamp as initialStamp } from './format.js';
 import { replyGuildInfo as initialGuildInfo, replyUserInfo as initialUserInfo } from './info.js';
 import { grantJoinRole as initialGrant, type JoinMember } from './join-role.js';
@@ -66,6 +66,7 @@ export type RuntimeInstall = {
   replyEmojiDump: DumpFn;
   replyEmojiList: DumpFn;
   replyEmojiIdDrop: DumpFn;
+  replyStickerDump: DumpFn;
   startPaginator: PaginatorFn;
   handleAiMessage: HandleAiFn;
   brand: RuntimeBrand;
@@ -97,6 +98,7 @@ const slots: RuntimeInstall = {
   replyEmojiDump: initialDump,
   replyEmojiList: initialList,
   replyEmojiIdDrop: initialIdDrop,
+  replyStickerDump: initialStickerDump,
   startPaginator: initialPaginator,
   handleAiMessage: initialHandleAiMessage,
   brand: {
@@ -196,6 +198,10 @@ export function replyEmojiIdDrop(ctx: AceContext): Promise<void> {
   return slots.replyEmojiIdDrop(ctx);
 }
 
+export function replyStickerDump(ctx: AceContext): Promise<void> {
+  return slots.replyStickerDump(ctx);
+}
+
 export function startPaginator(ctx: AceContext, pages: readonly import('yuzuha').Embed[], options?: PaginatorOptions): Promise<void> {
   return slots.startPaginator(ctx, pages, options);
 }
@@ -223,7 +229,8 @@ const REQUIRED_FUNCTIONS: readonly (keyof RuntimeInstall)[] = [
   'resolveTarget', 'resolveBanTarget', 'resolveAssetTarget', 'moderationReason',
   'formatStamp', 'formatDayStamp', 'formatAge',
   'replyUserInfo', 'replyGuildInfo', 'replyUserAsset', 'replyGuildAsset', 'runPurge',
-  'handleAiMessage',
+  'replyEmojiDump', 'replyEmojiList', 'replyEmojiIdDrop', 'replyStickerDump',
+  'startPaginator', 'handleAiMessage',
 ] as const;
 
 export function installRuntime(next: RuntimeInstall): void {
