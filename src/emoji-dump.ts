@@ -1,4 +1,4 @@
-import { embed, type Embed, type EmojiInfo } from 'yuzuha';
+import { embed, type Embed, type EmojiInfo, type StickerInfo } from 'yuzuha';
 import { AttachmentBuilder } from '@fluxerjs/core';
 import type { AceContext } from './context.js';
 import { brand, startPaginator } from './live.js';
@@ -84,15 +84,37 @@ export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
   return out;
 }
 
-const EXT_RE = /\.(png|gif|webp|apng|jpe?g)(?:[?#]|$)/i;
+const EXT_RE = /\.(png|gif|webp|apng|jpe?g|json)(?:[?#]|$)/i;
 const ANIMATED_PNG_RE = /\/(a_[^/.]+)\.png(\?|$)/;
 const SAFE_NAME_RE = /[^\w.-]+/g;
+const TRIM_UNDERSCORE_RE = /^_+|_+$/g;
 const DIACRITICS_RE = /[\u0300-\u036f]/g;
 const NON_ALNUM_RE = /[^a-z0-9]+/g;
 const TRIM_DASH_RE = /^-+|-+$/g;
 
+interface DumpableItem {
+  id: string;
+  name: string;
+  animated?: boolean;
+  url?: string | null;
+}
+
+interface ExpressionDumpSpec {
+  command: string;
+  fallbackBase: string;
+  filePrefix: string;
+  singular: string;
+  plural: string;
+  waitingText: (icon: string) => string;
+  emptyText: (icon: string) => string;
+  fetch: (ctx: AceContext, guildID: string) => Promise<{
+    guild: { name: string; iconURL: string | null } | null;
+    items: DumpableItem[] | null;
+  }>;
+}
+
 const tag = (item: EmojiInfo) => `<${item.animated ? 'a' : ''}:${item.name}:${item.id}>`;
-const extOf = (item: EmojiInfo): string =>
+const extOf = (item: DumpableItem): string =>
   item.url?.match(EXT_RE)?.[1]?.toLowerCase() ?? (item.animated ? 'gif' : 'png');
 
 // Mesma regra do fixAnimatedAssetUrl da yuzuha: hash a_* em .png aponta pro .gif.
@@ -101,24 +123,35 @@ const fixGif = (url?: string | null) => url?.replace(ANIMATED_PNG_RE, '/$1.gif$2
 export const compareSnowflakeDesc = (a: string, b: string): number =>
   a.length !== b.length ? b.length - a.length : b > a ? 1 : b < a ? -1 : 0;
 
+const fetchGuildMeta = (ctx: AceContext, guildID: string) => safe(async () => {
+  // guilds.resolve bate no cache do gateway: nome+ícone sem REST extra.
+  // A porta (users.guild) sempre faz fetch force — só serve de fallback.
+  const client = ctx.client;
+  if (client?.isReady()) {
+    const g = await client.guilds.resolve(guildID);
+    return { name: g.name, iconURL: fixGif(g.iconURL()) };
+  }
+  const info = await ctx.resources.users.guild(guildID);
+  return info ? { name: info.name, iconURL: info.iconURL } : null;
+});
+
 const fetchEmojis = async (ctx: AceContext, guildID: string) => {
   const [guild, emojis] = await Promise.all([
-    safe(async () => {
-      // guilds.resolve bate no cache do gateway: nome+ícone sem REST extra.
-      // A porta (users.guild) sempre faz fetch force — só serve de fallback.
-      const client = ctx.client;
-      if (client?.isReady()) {
-        const g = await client.guilds.resolve(guildID);
-        return { name: g.name, iconURL: fixGif(g.iconURL()) };
-      }
-      const info = await ctx.resources.users.guild(guildID);
-      return info ? { name: info.name, iconURL: info.iconURL } : null;
-    }),
+    fetchGuildMeta(ctx, guildID),
     safe(() => ctx.resources.expressions.emojis(guildID)),
   ]);
   // Recentes primeiro — snowflake cresce com o tempo, ordem desc por id.
   emojis?.sort((a, b) => compareSnowflakeDesc(a.id, b.id));
   return { guild, emojis };
+};
+
+const fetchStickers = async (ctx: AceContext, guildID: string) => {
+  const [guild, stickers] = await Promise.all([
+    fetchGuildMeta(ctx, guildID),
+    safe<StickerInfo[]>(() => ctx.resources.expressions.stickers(guildID)),
+  ]);
+  stickers?.sort((a, b) => compareSnowflakeDesc(a.id, b.id));
+  return { guild, stickers };
 };
 
 /** Lista os emojis do servidor, 15 por página, navegável por reação. */
@@ -169,26 +202,31 @@ export async function replyEmojiIdDrop(ctx: AceContext): Promise<void> {
   if (line) await ctx.send(line);
 }
 
-/** Responde "espere" na hora, empacota o zip e edita a mesma mensagem com o anexo. */
-export async function replyEmojiDump(ctx: AceContext): Promise<void> {
+async function replyExpressionDump(ctx: AceContext, spec: ExpressionDumpSpec): Promise<void> {
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
-  const waiting = await ctx.reply(`${emoji.time} Me dê um momento! Estou empacotando os emojis deste servidor...`);
-  const { guild, emojis } = await fetchEmojis(ctx, guildID);
-  if (!emojis || emojis.length === 0) {
-    await ctx.edit(waiting, `${emoji.unhappy} Este servidor não tem emojis para eu empacotar...`);
+  const waiting = await ctx.reply(spec.waitingText(emoji.time));
+  const { guild, items } = await spec.fetch(ctx, guildID);
+  if (!items || items.length === 0) {
+    await ctx.edit(waiting, spec.emptyText(emoji.unhappy));
     return;
   }
-  const downloadable: EmojiInfo[] = [];
-  for (let i = 0; i < emojis.length; i += 1) {
-    const item = emojis[i]!;
+  const downloadable: DumpableItem[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
     if (item.url) downloadable.push(item);
   }
   const taken = new Map<string, number>();
-  const nameOf = (item: EmojiInfo): string => {
-    const base = item.name.replace(SAFE_NAME_RE, '_').slice(0, 60) || 'emoji';
-    const seen = (taken.get(base) ?? 0) + 1;
-    taken.set(base, seen);
+  const nameOf = (item: DumpableItem): string => {
+    const base = item.name
+      .normalize('NFD')
+      .replace(DIACRITICS_RE, '')
+      .replace(SAFE_NAME_RE, '_')
+      .replace(TRIM_UNDERSCORE_RE, '')
+      .slice(0, 60) || spec.fallbackBase;
+    const key = base.toLowerCase();
+    const seen = (taken.get(key) ?? 0) + 1;
+    taken.set(key, seen);
     return seen === 1 ? `${base}.${extOf(item)}` : `${base}-${seen}.${extOf(item)}`;
   };
   // ctx.http lança quando o serviço não veio no contexto — sonda com try.
@@ -221,10 +259,10 @@ export async function replyEmojiDump(ctx: AceContext): Promise<void> {
     .replace(DIACRITICS_RE, '')
     .replace(NON_ALNUM_RE, '-')
     .replace(TRIM_DASH_RE, '') || 'servidor';
-  const filename = `emojis-${slug}.zip`;
+  const filename = `${spec.filePrefix}-${slug}.zip`;
   const zip = buildZip(entries);
   const missing = downloadable.length - entries.length;
-  const done = `${emoji.happy} Empacotei **${entries.length}** ${noun(entries.length, 'emoji', 'emojis')} em \`${filename}\`!${missing > 0 ? ` ${missing} ficaram de fora por falha no download...` : ''}`;
+  const done = `${emoji.happy} Empacotei **${entries.length}** ${noun(entries.length, spec.singular, spec.plural)} em \`${filename}\`!${missing > 0 ? ` ${missing} ficaram de fora por falha no download...` : ''}`;
   // Anexo na própria mensagem: upload presignado + edit via client nativo.
   // Confere o anexo de volta — um PATCH que ignora upload_filename não pode
   // contar como sucesso, senão o zip some sem deixar rastro.
@@ -248,7 +286,7 @@ export async function replyEmojiDump(ctx: AceContext): Promise<void> {
   if (edited) return;
   const nativeCode = (nativeError as { code?: string } | undefined)?.code;
   if (nativeError && nativeCode !== 'NATIVE_UNAVAILABLE') {
-    console.warn('[emojidump] anexo na mensagem falhou, caindo pro envio separado:', nativeError);
+    console.warn(`[${spec.command}] anexo na mensagem falhou, caindo pro envio separado:`, nativeError);
   }
   // Sem anexo na própria mensagem: edita o texto e manda o zip como reply.
   await ctx.edit(waiting, done);
@@ -263,4 +301,38 @@ export async function replyEmojiDump(ctx: AceContext): Promise<void> {
   if (!replied && ctx.sendStream) {
     await ctx.sendStream(new ReadableStream({ start(controller) { controller.enqueue(zip); controller.close(); } }), { name: filename });
   }
+}
+
+/** Responde "espere" na hora, empacota o zip de emojis e edita a mesma mensagem com o anexo. */
+export async function replyEmojiDump(ctx: AceContext): Promise<void> {
+  await replyExpressionDump(ctx, {
+    command: 'emojidump',
+    fallbackBase: 'emoji',
+    filePrefix: 'emojis',
+    singular: 'emoji',
+    plural: 'emojis',
+    waitingText: (icon) => `${icon} Me dê um momento! Estou empacotando os emojis deste servidor...`,
+    emptyText: (icon) => `${icon} Este servidor não tem emojis para eu empacotar...`,
+    fetch: async (c, guildID) => {
+      const { guild, emojis } = await fetchEmojis(c, guildID);
+      return { guild, items: emojis };
+    },
+  });
+}
+
+/** Responde "espere" na hora, empacota o zip de stickers e edita a mesma mensagem com o anexo. */
+export async function replyStickerDump(ctx: AceContext): Promise<void> {
+  await replyExpressionDump(ctx, {
+    command: 'stickerdump',
+    fallbackBase: 'sticker',
+    filePrefix: 'stickers',
+    singular: 'sticker',
+    plural: 'stickers',
+    waitingText: (icon) => `${icon} Me dê um momento! Estou empacotando os stickers deste servidor...`,
+    emptyText: (icon) => `${icon} Este servidor não tem stickers para eu empacotar...`,
+    fetch: async (c, guildID) => {
+      const { guild, stickers } = await fetchStickers(c, guildID);
+      return { guild, items: stickers };
+    },
+  });
 }
