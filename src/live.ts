@@ -1,6 +1,7 @@
 import { handleAiMessage as initialHandleAiMessage } from './ai/agent.js';
 import type { AiBotLike, AiMessageLike } from './ai/types.js';
 import { brand as initialBrand } from './brand.js';
+import { replyChangelog as initialChangelog, type ChangelogEntry } from './changelog.js';
 import { runChannelLock as initialLock, type LockAction } from './channel-lock.js';
 import type { AceContext } from './context.js';
 import { replyGuildAsset as initialGuildAsset, replyUserAsset as initialUserAsset, type GuildAsset, type UserAsset } from './embed.js';
@@ -33,6 +34,7 @@ type UserAssetFn = (ctx: AceContext, kind: UserAsset) => Promise<void>;
 type GuildAssetFn = (ctx: AceContext, kind: GuildAsset) => Promise<void>;
 type PurgeFn = (ctx: AceContext, mode: PurgeMode) => Promise<void>;
 type DumpFn = (ctx: AceContext) => Promise<void>;
+type ChangelogFn = (ctx: AceContext, options?: { entries?: readonly ChangelogEntry[] }) => Promise<void>;
 type PaginatorFn = (ctx: AceContext, pages: readonly import('yuzuha').Embed[], options?: PaginatorOptions) => Promise<void>;
 type HandleAiFn = (
   message: AiMessageLike,
@@ -67,6 +69,7 @@ export type RuntimeInstall = {
   replyEmojiList: DumpFn;
   replyEmojiIdDrop: DumpFn;
   replyStickerDump: DumpFn;
+  replyChangelog: ChangelogFn;
   startPaginator: PaginatorFn;
   handleAiMessage: HandleAiFn;
   brand: RuntimeBrand;
@@ -99,6 +102,7 @@ const slots: RuntimeInstall = {
   replyEmojiList: initialList,
   replyEmojiIdDrop: initialIdDrop,
   replyStickerDump: initialStickerDump,
+  replyChangelog: initialChangelog,
   startPaginator: initialPaginator,
   handleAiMessage: initialHandleAiMessage,
   brand: {
@@ -202,6 +206,10 @@ export function replyStickerDump(ctx: AceContext): Promise<void> {
   return slots.replyStickerDump(ctx);
 }
 
+export function replyChangelog(ctx: AceContext, options?: { entries?: readonly ChangelogEntry[] }): Promise<void> {
+  return slots.replyChangelog(ctx, options);
+}
+
 export function startPaginator(ctx: AceContext, pages: readonly import('yuzuha').Embed[], options?: PaginatorOptions): Promise<void> {
   return slots.startPaginator(ctx, pages, options);
 }
@@ -229,7 +237,7 @@ const REQUIRED_FUNCTIONS: readonly (keyof RuntimeInstall)[] = [
   'resolveTarget', 'resolveBanTarget', 'resolveAssetTarget', 'moderationReason',
   'formatStamp', 'formatDayStamp', 'formatAge',
   'replyUserInfo', 'replyGuildInfo', 'replyUserAsset', 'replyGuildAsset', 'runPurge',
-  'replyEmojiDump', 'replyEmojiList', 'replyEmojiIdDrop', 'replyStickerDump',
+  'replyEmojiDump', 'replyEmojiList', 'replyEmojiIdDrop', 'replyStickerDump', 'replyChangelog',
   'startPaginator', 'handleAiMessage',
 ] as const;
 

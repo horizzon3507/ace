@@ -15,6 +15,7 @@ export const RUNTIME_FILES = [
   'src/info.ts',
   'src/emoji-dump.ts',
   'src/paginator.ts',
+  'src/changelog.ts',
   'src/ai/agent.ts',
 ] as const;
 

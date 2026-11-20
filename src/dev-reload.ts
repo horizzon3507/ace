@@ -19,7 +19,7 @@ export async function refreshRuntime(root: string): Promise<void> {
   reloadSeq += 1;
   const stamp = `${Date.now().toString(36)}${reloadSeq.toString(36)}`;
   const load = (file: string) => import(`${pathToFileURL(resolve(root, file)).href}?ace=${stamp}`);
-  const [mention, prefixMod, brandMod, joinMod, punishMod, resolveMod, emojiMod, lockMod, formatMod, embedMod, purgeMod, infoMod, dumpMod, paginatorMod, aiAgentMod] = await Promise.all(RUNTIME_FILES.map(load)) as [
+  const [mention, prefixMod, brandMod, joinMod, punishMod, resolveMod, emojiMod, lockMod, formatMod, embedMod, purgeMod, infoMod, dumpMod, paginatorMod, changelogMod, aiAgentMod] = await Promise.all(RUNTIME_FILES.map(load)) as [
     typeof import('./mention.js'),
     typeof import('./prefix.js'),
     typeof import('./brand.js'),
@@ -34,6 +34,7 @@ export async function refreshRuntime(root: string): Promise<void> {
     typeof import('./info.js'),
     typeof import('./emoji-dump.js'),
     typeof import('./paginator.js'),
+    typeof import('./changelog.js'),
     typeof import('./ai/agent.js'),
   ];
   if (typeof mention.mentionMessage !== 'function') throw missingExport('src/mention.ts', 'mentionMessage');
@@ -72,6 +73,7 @@ export async function refreshRuntime(root: string): Promise<void> {
   if (typeof dumpMod.replyEmojiIdDrop !== 'function') throw missingExport('src/emoji-dump.ts', 'replyEmojiIdDrop');
   if (typeof dumpMod.replyStickerDump !== 'function') throw missingExport('src/emoji-dump.ts', 'replyStickerDump');
   if (typeof paginatorMod.startPaginator !== 'function') throw missingExport('src/paginator.ts', 'startPaginator');
+  if (typeof changelogMod.replyChangelog !== 'function') throw missingExport('src/changelog.ts', 'replyChangelog');
   if (typeof aiAgentMod.handleAiMessage !== 'function') throw missingExport('src/ai/agent.ts', 'handleAiMessage');
   installRuntime({
     prefix: prefixMod.prefix,
@@ -98,6 +100,7 @@ export async function refreshRuntime(root: string): Promise<void> {
     replyEmojiList: dumpMod.replyEmojiList,
     replyEmojiIdDrop: dumpMod.replyEmojiIdDrop,
     replyStickerDump: dumpMod.replyStickerDump,
+    replyChangelog: changelogMod.replyChangelog,
     startPaginator: paginatorMod.startPaginator,
     handleAiMessage: aiAgentMod.handleAiMessage,
     brand: brandMod.brand,
