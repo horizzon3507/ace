@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Message } from "@/components/lime/ai/message";
 import { ToolCall } from "@/components/lime/ai/tool-call";
-import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
   Card,
@@ -10,427 +9,237 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/lime/ui/card";
+import { Chip } from "@/components/lime/ui/chip";
 import { CopyButton } from "@/components/lime/ui/copy-button";
-import { Segmented, SegmentedItem } from "@/components/lime/ui/segmented";
-import { ACE_META } from "@/data/ace";
+import { List, ListItem } from "@/components/lime/ui/list";
+import { ACE_COMMANDS, ACE_META } from "@/data/ace";
 import { routeHref } from "@/lib/router";
 
-type ShowcaseScene = {
+type HeroReaction = {
+  readonly id: string;
+  readonly command: string;
+  readonly face: string;
+  readonly faceAlt: string;
+  readonly reply: string;
+};
+
+type ChannelScene = {
   readonly id: string;
   readonly channel: string;
+  readonly topic: string;
   readonly face: string;
-  readonly userPrompt: string;
-  readonly step?: { readonly label: string; readonly detail: string };
-  readonly aceReply: string;
-  readonly copyCommand: string;
+  readonly userText: string;
+  readonly toolStep?: { readonly label: string; readonly detail: string };
+  readonly botText: string;
+  readonly copyValue: string;
 };
 
-type AceMood = {
+type MoodItem = {
   readonly id: string;
-  readonly label: string;
+  readonly name: string;
   readonly src: string;
-  readonly line: string;
+  readonly voice: string;
 };
 
-const SHOWCASE_SCENES: readonly ShowcaseScene[] = [
+const HERO_REACTIONS: readonly HeroReaction[] = [
+  {
+    id: "ping",
+    command: "a.ping",
+    face: "./assets/expressions/ace-02-feliz.png",
+    faceAlt: "Ace sorrindo",
+    reply: "pong! acordado e pronto no seu servidor.",
+  },
   {
     id: "ia",
-    channel: "#geral",
+    command: "@Ace gráfico",
     face: "./assets/expressions/ace-09-empolgado.png",
-    userPrompt: "@Ace como está o clima em Curitiba e faz um resumo rápido?",
-    step: {
-      label: "Consultou previsão atual com weather",
-      detail: "Open-Meteo",
-    },
-    aceReply:
-      "em Curitiba agora faz 19 graus com céu parcialmente nublado e máxima de 23 para a tarde. chance baixa de chuva, dá pra sair tranquilo.",
-    copyCommand: "@Ace como está o clima em Curitiba agora?",
+    faceAlt: "Ace empolgado",
+    reply: "pode mandar os números que eu desenho o PNG direto no chat.",
   },
   {
-    id: "mod",
-    channel: "#moderação",
+    id: "prefix",
+    command: "a.setprefix !",
     face: "./assets/expressions/ace-03-piscada.png",
-    userPrompt: "a.lock #geral pausa rápida",
-    aceReply:
-      "trancado. o canal #geral não recebe novas mensagens até você mandar um a.unlock.",
-    copyCommand: "a.lock #geral",
+    faceAlt: "Ace piscando",
+    reply: "feito. agora respondo por ! neste servidor.",
   },
   {
-    id: "midia",
-    channel: "#emojis",
+    id: "zip",
+    command: "a.emojidump",
     face: "./assets/expressions/ace-13-encantado.png",
-    userPrompt: "a.emojidump",
-    aceReply:
-      "pronto! empacotei todos os 42 emojis do servidor em emojis.zip e anexei aqui no canal.",
-    copyCommand: "a.emojidump",
+    faceAlt: "Ace encantado",
+    reply: "empacotei todos os emojis do servidor em um zip.",
+  },
+  {
+    id: "clima",
+    command: "@Ace clima",
+    face: "./assets/expressions/ace-12-pensativo.png",
+    faceAlt: "Ace pensativo",
+    reply: "consulto previsão na hora via Open-Meteo e já trago o resumo.",
   },
 ];
 
-const ACE_MOODS: readonly AceMood[] = [
+const CHANNEL_SCENES: readonly ChannelScene[] = [
+  {
+    id: "ia-canary",
+    channel: "#ia-canary",
+    topic: "mencione @Ace ou responda uma mensagem dele",
+    face: "./assets/expressions/ace-09-empolgado.png",
+    userText: "@Ace compara a latência do Clef, Gemma e GLM em um gráfico",
+    toolStep: {
+      label: "Gerou gráfico de barras em PNG com render_canvas",
+      detail: "840x480 px",
+    },
+    botText:
+      "pronto, anexei o PNG aqui. o clef classifica o pedido primeiro, o gemma pega turnos curtos e o glm executa as ferramentas em paralelo.",
+    copyValue: "@Ace faz um gráfico de barras com esses dados",
+  },
+  {
+    id: "geral",
+    channel: "#geral",
+    topic: "pesquisa web com fontes, clima, bolsa e placares",
+    face: "./assets/expressions/ace-12-pensativo.png",
+    userText: "@Ace quanto está o dólar hoje e como está o tempo em SP?",
+    toolStep: {
+      label: "Consultou market_quote e weather em paralelo",
+      detail: "AwesomeAPI + Open-Meteo",
+    },
+    botText:
+      "trouxe os dois no mesmo turno com a fonte no rodapé: cotação atualizada do dólar comercial e previsão completa para São Paulo.",
+    copyValue: "@Ace quanto está o dólar hoje?",
+  },
+  {
+    id: "moderacao",
+    channel: "#moderação",
+    topic: "comandos curtos com checagem de hierarquia",
+    face: "./assets/expressions/ace-03-piscada.png",
+    userText: "a.timeout @fulano 10m flood no chat",
+    botText:
+      "silenciado por 10m. motivo salvo no registro e permissões verificadas antes de agir.",
+    copyValue: "a.timeout @usuario 10m flood",
+  },
+  {
+    id: "midias",
+    channel: "#mídias",
+    topic: "avatares, banners e pacotes zip de emojis e stickers",
+    face: "./assets/expressions/ace-13-encantado.png",
+    userText: "a.stickerdump",
+    botText:
+      "feito. todos os stickers do servidor foram empacotados em um único arquivo zip.",
+    copyValue: "a.stickerdump",
+  },
+];
+
+const ACE_MOODS: readonly MoodItem[] = [
   {
     id: "feliz",
-    label: "Feliz",
+    name: "Feliz",
     src: "./assets/expressions/ace-02-feliz.png",
-    line: "heey! me bota no servidor e manda um a.ajuda.",
+    voice: "heey! manda um a.ajuda pra ver tudo que eu faço.",
   },
   {
     id: "piscada",
-    label: "Piscada",
+    name: "Piscada",
     src: "./assets/expressions/ace-03-piscada.png",
-    line: "prefixo a. não combina? troca na hora com a.setprefix.",
+    voice: "trancado. canal seguro até você mandar a.unlock.",
   },
   {
     id: "empolgado",
-    label: "Empolgado",
+    name: "Empolgado",
     src: "./assets/expressions/ace-09-empolgado.png",
-    line: "menciona @Ace que eu pesquiso e desenho gráficos em PNG.",
+    voice: "gráfico, diagrama ou função matemática em PNG? só pedir.",
   },
   {
     id: "encantado",
-    label: "Encantado",
+    name: "Encantado",
     src: "./assets/expressions/ace-13-encantado.png",
-    line: "a.emojidump e a.stickerdump baixam tudo do servidor em zip.",
+    voice: "avatar e banner sempre na resolução máxima do servidor.",
   },
   {
     id: "pensativo",
-    label: "Pensativo",
+    name: "Pensativo",
     src: "./assets/expressions/ace-12-pensativo.png",
-    line: "clima, dólar, futebol ou limpeza no chat. só chamar.",
+    voice: "deixa eu conferir a fonte antes de te responder.",
+  },
+  {
+    id: "surpreso",
+    name: "Surpreso",
+    src: "./assets/expressions/ace-05-surpreso.png",
+    voice: "a.clear apaga até 99 mensagens de uma vez só.",
+  },
+  {
+    id: "sonolento",
+    name: "Sonolento",
+    src: "./assets/expressions/ace-04-sonolento.png",
+    voice: "a.uptime mostra há quanto tempo eu estou acordado.",
   },
 ];
 
 export function HomePage() {
-  const [sceneId, setSceneId] = useState("ia");
-  const [moodIndex, setMoodIndex] = useState(0);
+  const [reactionId, setReactionId] = useState("ping");
+  const [channelId, setChannelId] = useState("ia-canary");
+  const [moodId, setMoodId] = useState("feliz");
 
+  const reaction =
+    HERO_REACTIONS.find((item) => item.id === reactionId) ?? HERO_REACTIONS[0]!;
   const scene =
-    SHOWCASE_SCENES.find((item) => item.id === sceneId) ?? SHOWCASE_SCENES[0]!;
-  const mood = ACE_MOODS[moodIndex]!;
+    CHANNEL_SCENES.find((item) => item.id === channelId) ?? CHANNEL_SCENES[0]!;
+  const mood = ACE_MOODS.find((item) => item.id === moodId) ?? ACE_MOODS[0]!;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-12 sm:gap-28 sm:px-6 sm:py-20">
-      <section className="mx-auto flex w-full max-w-4xl flex-col items-center gap-8 text-center">
-        <div className="flex items-center justify-center gap-4">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-24 px-4 py-10 sm:gap-32 sm:px-6 sm:py-16">
+      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+        <div className="flex flex-col items-center gap-6 rounded-sheet bg-accent-wash p-8 text-center sm:p-12 lg:col-span-6">
           <img
-            src="./assets/expressions/ace-03-piscada.png"
-            alt=""
-            width={48}
-            height={48}
-            className="hidden size-12 shrink-0 sm:block"
+            src={reaction.face}
+            alt={reaction.faceAlt}
+            width={144}
+            height={144}
+            className="size-32 shrink-0 sm:size-36"
           />
-          <img
-            src="./assets/expressions/ace-02-feliz.png"
-            alt="Ace sorrindo"
-            width={96}
-            height={96}
-            className="size-24 shrink-0"
-          />
-          <img
-            src="./assets/expressions/ace-09-empolgado.png"
-            alt=""
-            width={48}
-            height={48}
-            className="hidden size-12 shrink-0 sm:block"
-          />
+
+          <div className="w-full max-w-md rounded-panel bg-page px-5 py-4 text-start shadow-card">
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <span className="font-mono text-xs font-medium text-fg-3">
+                {reaction.command}
+              </span>
+              <span className="text-xs font-medium text-fg-3">Ace</span>
+            </div>
+            <p className="text-base leading-normal text-fg">{reaction.reply}</p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Testar reações rápidas do Ace"
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {HERO_REACTIONS.map((item) => (
+              <Chip
+                key={item.id}
+                pressed={item.id === reaction.id}
+                onPressedChange={() => setReactionId(item.id)}
+              >
+                {item.command}
+              </Chip>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-col items-center gap-4">
-          <h1 className="max-w-3xl text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-            Um bot alegre e rápido que coloca sua comunidade no Fluxer em
-            primeiro lugar.
+        <div className="flex flex-col items-start gap-6 lg:col-span-6">
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+            Oi, eu sou o Ace. Um bot leve e expressivo para o seu servidor no
+            Fluxer.
           </h1>
-          <p className="max-w-xl text-base leading-normal text-fg-2">
-            Moderação sem complicação, utilidades para o dia a dia e um agente
-            de IA que conversa, pesquisa e cria gráficos direto no chat.
+
+          <p className="max-w-prose text-base leading-normal text-fg-2">
+            Cuido da moderação, entrego cargos automáticos, empacoto emojis e
+            converso com sua comunidade quando você menciona{" "}
+            <span className="font-mono">@Ace</span>.
           </p>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button
-            variant="primary"
-            size="lg"
-            render={
-              <a
-                href={ACE_META.inviteUrl}
-                target="_blank"
-                rel="noreferrer"
-              />
-            }
-            nativeButton={false}
-          >
-            Adicionar ao Fluxer
-          </Button>
-          <Button
-            variant="outline"
-            size="lg"
-            render={<a href={routeHref("commands")} />}
-            nativeButton={false}
-          >
-            Explorar comandos
-          </Button>
-        </div>
-
-        <div className="mt-4 w-full max-w-2xl text-start">
-          <Card variant="raised">
-            <CardHeader className="gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <img
-                    src={scene.face}
-                    alt=""
-                    width={36}
-                    height={36}
-                    className="size-9 shrink-0"
-                  />
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-medium text-fg">
-                      {scene.channel}
-                    </span>
-                    <Badge variant="accent">Fluxer</Badge>
-                  </div>
-                </div>
-
-                <Segmented
-                  aria-label="Escolher cena do Ace no Fluxer"
-                  size="sm"
-                  value={sceneId}
-                  onValueChange={setSceneId}
-                >
-                  <SegmentedItem value="ia">Papo IA</SegmentedItem>
-                  <SegmentedItem value="mod">Moderação</SegmentedItem>
-                  <SegmentedItem value="midia">Mídias</SegmentedItem>
-                </Segmented>
-              </div>
-            </CardHeader>
-
-            <CardContent className="flex flex-col gap-4">
-              <Message from="user">
-                <span className="sr-only">Você: </span>
-                {scene.userPrompt}
-              </Message>
-
-              {scene.step && (
-                <div aria-live="polite">
-                  <ToolCall
-                    status="done"
-                    label={scene.step.label}
-                    detail={scene.step.detail}
-                  />
-                </div>
-              )}
-
-              <Message
-                name="Ace"
-                actions={
-                  <CopyButton
-                    value={scene.copyCommand}
-                    label="Copiar comando de exemplo"
-                    size="icon-sm"
-                  />
-                }
-              >
-                {scene.aceReply}
-              </Message>
-            </CardContent>
-          </Card>
-        </div>
-      </section>
-
-      <section className="rounded-sheet bg-accent-wash p-8 sm:p-14">
-        <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-12">
-          <div className="flex flex-col gap-4 md:col-span-7">
-            <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-              Um papo que acompanha o seu ritmo
-            </h2>
-            <p className="max-w-prose text-base leading-normal text-fg-2">
-              Nada de comandos difíceis para falar com a IA. Mencione{" "}
-              <span className="font-mono">@Ace</span>, responda uma mensagem
-              dele ou chame na DM para pesquisar na web, olhar clima e bolsa ou
-              gerar gráficos em PNG.
-            </p>
-            <div className="pt-2">
-              <Button
-                variant="solid"
-                render={<a href={routeHref("agent")} />}
-                nativeButton={false}
-              >
-                Conhecer o agente IA
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-col items-center justify-center gap-4 md:col-span-5">
-            <img
-              src="./assets/expressions/ace-09-empolgado.png"
-              alt="Ace empolgado"
-              width={128}
-              height={128}
-              className="size-32 shrink-0"
-            />
-            <div className="flex flex-wrap justify-center gap-2">
-              <Badge variant="outline">Clima</Badge>
-              <Badge variant="outline">Web com fontes</Badge>
-              <Badge variant="outline">Gráficos PNG</Badge>
-              <Badge variant="outline">Esportes</Badge>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-sheet bg-surface p-8 sm:p-14">
-        <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-12">
-          <div className="order-2 flex flex-col items-center justify-center gap-4 md:order-1 md:col-span-5">
-            <img
-              src="./assets/expressions/ace-03-piscada.png"
-              alt="Ace piscando"
-              width={128}
-              height={128}
-              className="size-32 shrink-0"
-            />
-            <div className="flex flex-wrap justify-center gap-2">
-              <Badge variant="outline">a.setprefix</Badge>
-              <Badge variant="outline">a.autorole</Badge>
-              <Badge variant="outline">a.timeout</Badge>
-              <Badge variant="outline">a.clear</Badge>
-            </div>
-          </div>
-
-          <div className="order-1 flex flex-col gap-4 md:order-2 md:col-span-7">
-            <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-              Sua comunidade, suas regras
-            </h2>
-            <p className="max-w-prose text-base leading-normal text-fg-2">
-              Troque o prefixo em cada servidor, entregue cargos automáticos
-              separados para pessoas e bots, e modere canais com comandos curtos
-              que respeitam a hierarquia do seu time.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button
-                variant="solid"
-                render={<a href={routeHref("commands")} />}
-                nativeButton={false}
-              >
-                Ver todos os 25 comandos
-              </Button>
-              <Button
-                variant="ghost"
-                render={<a href={routeHref("docs", "moderacao")} />}
-                nativeButton={false}
-              >
-                Guia de moderação
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-sheet bg-surface p-8 sm:p-14">
-        <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-12">
-          <div className="flex flex-col gap-4 md:col-span-7">
-            <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-              Expressivo, leve e feito sob medida
-            </h2>
-            <p className="max-w-prose text-base leading-normal text-fg-2">
-              O Ace fala curto em português, baixa avatares e banners em
-              resolução máxima e empacota todos os emojis e stickers do servidor
-              em um arquivo zip pronto para guardar.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button
-                variant="outline"
-                onClick={() =>
-                  setMoodIndex((prev) => (prev + 1) % ACE_MOODS.length)
-                }
-              >
-                Trocar expressão ({mood.label})
-              </Button>
-              <Button
-                variant="ghost"
-                render={<a href={routeHref("docs", "marca")} />}
-                nativeButton={false}
-              >
-                Manual de marca
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-col items-center justify-center gap-4 md:col-span-5">
-            <img
-              src={mood.src}
-              alt={`Ace com expressão ${mood.label.toLowerCase()}`}
-              width={128}
-              height={128}
-              className="size-32 shrink-0"
-            />
-            <p className="max-w-xs rounded-panel bg-page px-4 py-3 text-center text-sm text-fg-2">
-              {mood.line}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-sheet border border-line bg-page p-8 sm:p-14">
-        <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
-          <div className="flex flex-col gap-3">
-            <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-              Hospede por conta própria (ou não!)
-            </h2>
-            <p className="max-w-xl text-base leading-normal text-fg-2">
-              O Ace já funciona na hora quando você adiciona no seu servidor. Se
-              preferir rodar sua própria cópia com Node, Bun e suas contas da
-              Cloudflare Workers AI, o código é aberto sob licença AGPL-3.0.
-            </p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button
-              variant="outline"
-              render={<a href={routeHref("docs", "inicio")} />}
-              nativeButton={false}
-            >
-              Como rodar localmente
-            </Button>
-            <Button
-              variant="ghost"
-              render={
-                <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
-              }
-              nativeButton={false}
-            >
-              Ver no GitHub
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <Card variant="glow" className="p-8 text-center sm:p-14">
-          <CardHeader className="items-center gap-5">
-            <div className="flex items-center justify-center gap-3">
-              {ACE_MOODS.map((item) => (
-                <img
-                  key={item.id}
-                  src={item.src}
-                  alt=""
-                  width={44}
-                  height={44}
-                  className="size-10 shrink-0 sm:size-11"
-                />
-              ))}
-            </div>
-            <CardTitle className="text-xl sm:text-2xl">
-              Boas-vindas ao cantinho do Ace
-            </CardTitle>
-          </CardHeader>
-
-          <CardContent className="mx-auto max-w-md text-base">
-            Adicione no seu servidor do Fluxer agora e mande um{" "}
-            <span className="font-mono">a.ajuda</span> para começar.
-          </CardContent>
-
-          <CardFooter className="justify-center gap-3">
-            <Button
-              variant="solid"
+              variant="primary"
               size="lg"
               render={
                 <a
@@ -443,16 +252,275 @@ export function HomePage() {
             >
               Adicionar ao Fluxer
             </Button>
+
             <Button
-              variant="ghost"
+              variant="outline"
               size="lg"
-              render={<a href={routeHref("docs", "inicio")} />}
+              render={<a href={routeHref("commands")} />}
               nativeButton={false}
             >
-              Abrir documentação
+              Ver os {ACE_COMMANDS.length} comandos
             </Button>
-          </CardFooter>
-        </Card>
+          </div>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Dentro de um servidor do Fluxer
+          </h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<a href={routeHref("agent")} />}
+            nativeButton={false}
+          >
+            Detalhes do agente IA
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
+          <div className="flex flex-col gap-1 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
+            <span className="px-3 pb-2 text-xs font-medium text-fg-3">
+              Canais do servidor
+            </span>
+            {CHANNEL_SCENES.map((item) => {
+              const active = item.id === scene.id;
+              return (
+                <Button
+                  key={item.id}
+                  variant={active ? "secondary" : "ghost"}
+                  className="w-full justify-start font-mono"
+                  aria-pressed={active}
+                  onClick={() => setChannelId(item.id)}
+                >
+                  {item.channel}
+                </Button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={scene.face}
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="size-9 shrink-0"
+                />
+                <div className="flex flex-col">
+                  <span className="font-mono text-sm font-semibold text-fg">
+                    {scene.channel}
+                  </span>
+                  <span className="text-xs text-fg-2">{scene.topic}</span>
+                </div>
+              </div>
+
+              <CopyButton
+                value={scene.copyValue}
+                label={`Copiar comando de ${scene.channel}`}
+                size="icon-sm"
+              />
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <Message from="user">
+                <span className="sr-only">Você: </span>
+                {scene.userText}
+              </Message>
+
+              {scene.toolStep && (
+                <div aria-live="polite">
+                  <ToolCall
+                    status="done"
+                    label={scene.toolStep.label}
+                    detail={scene.toolStep.detail}
+                  />
+                </div>
+              )}
+
+              <Message name="Ace">{scene.botText}</Message>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
+        <div className="flex flex-col gap-5 lg:col-span-7">
+          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Sem menu travado. Só chamar no chat.
+          </h2>
+          <p className="max-w-prose text-base leading-normal text-fg-2">
+            Quando você menciona <span className="font-mono">@Ace</span>,
+            responde uma mensagem dele ou envia DM, o agente escolhe o modelo
+            certo pro tamanho da pergunta e chama ferramentas de busca web,
+            clima, bolsa, esportes, cálculo e canvas em PNG.
+          </p>
+          <p className="max-w-prose text-base leading-normal text-fg-2">
+            Se só mandar <span className="font-mono">@Ace</span> sem texto, ele
+            te lembra o prefixo do servidor e como abrir a ajuda.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Button
+              variant="solid"
+              render={<a href={routeHref("agent")} />}
+              nativeButton={false}
+            >
+              Ver como o agente funciona
+            </Button>
+            <Button
+              variant="ghost"
+              render={<a href={routeHref("docs", "agente-ia")} />}
+              nativeButton={false}
+            >
+              Ler documentação da IA
+            </Button>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5">
+          <List variant="grouped">
+            <ListItem
+              title="Moderação com hierarquia"
+              description="kick, ban, softban, unban, timeout, lock, unlock, clear e purge"
+              href={routeHref("docs", "moderacao")}
+            />
+            <ListItem
+              title="Prefixo e cargos automáticos"
+              description="a.setprefix por servidor e a.autorole para pessoas e bots"
+              href={routeHref("docs", "prefixo-autorole")}
+            />
+            <ListItem
+              title="Avatares, emojis e stickers"
+              description="Resolução máxima e pacotes zip com emojidump e stickerdump"
+              href={routeHref("commands")}
+            />
+            <ListItem
+              title="Auto-hospedagem aberta"
+              description="Rode sua própria instância com Node, Bun e Workers AI"
+              href={routeHref("docs", "inicio")}
+            />
+          </List>
+        </div>
+      </section>
+
+      <section className="flex flex-col items-center gap-6 rounded-sheet bg-surface px-6 py-12 text-center sm:px-12 sm:py-16">
+        <img
+          src={mood.src}
+          alt={`Ace ${mood.name.toLowerCase()}`}
+          width={112}
+          height={112}
+          className="size-28 shrink-0"
+        />
+
+        <div className="flex flex-col items-center gap-2">
+          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Toda a personalidade nos olhos
+          </h2>
+          <p className="max-w-md text-base leading-normal text-fg-2">
+            {mood.voice}
+          </p>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Escolher expressão do Ace"
+          className="flex flex-wrap items-center justify-center gap-2"
+        >
+          {ACE_MOODS.map((item) => (
+            <Chip
+              key={item.id}
+              pressed={item.id === mood.id}
+              onPressedChange={() => setMoodId(item.id)}
+            >
+              {item.name}
+            </Chip>
+          ))}
+        </div>
+
+        <Button
+          variant="ghost"
+          size="sm"
+          render={<a href={routeHref("docs", "marca")} />}
+          nativeButton={false}
+        >
+          Ver manual de marca
+        </Button>
+      </section>
+
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <Card variant="glow" className="h-full justify-between p-8 sm:p-10">
+            <CardHeader>
+              <CardTitle className="text-xl sm:text-2xl">
+                Coloque o Ace no seu servidor
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="max-w-md text-base">
+              Adicione no Fluxer em um clique e mande{" "}
+              <span className="font-mono">a.ajuda</span> no canal.
+            </CardContent>
+            <CardFooter className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="solid"
+                size="lg"
+                render={
+                  <a
+                    href={ACE_META.inviteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+                nativeButton={false}
+              >
+                Adicionar ao Fluxer
+              </Button>
+              <Button
+                variant="ghost"
+                size="lg"
+                render={<a href={routeHref("commands")} />}
+                nativeButton={false}
+              >
+                Lista de comandos
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-5">
+          <Card variant="outline" className="h-full justify-between p-8 sm:p-10">
+            <CardHeader>
+              <CardTitle className="text-xl">
+                Hospede por conta própria (ou não!)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm leading-normal text-fg-2">
+              Prefere rodar o Ace na sua máquina com suas contas Cloudflare
+              Workers AI? Todo o código está aberto em {ACE_META.licenseName}.
+            </CardContent>
+            <CardFooter className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                render={<a href={routeHref("docs", "inicio")} />}
+                nativeButton={false}
+              >
+                Guia de instalação
+              </Button>
+              <Button
+                variant="ghost"
+                render={
+                  <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
+                }
+                nativeButton={false}
+              >
+                Abrir GitHub
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
       </section>
     </main>
   );
