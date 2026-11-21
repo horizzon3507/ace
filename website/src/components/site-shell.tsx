@@ -47,6 +47,7 @@ const HEADER_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string 
   { id: "commands", label: "Comandos" },
   { id: "agent", label: "Agente" },
   { id: "docs", label: "Docs" },
+  { id: "changelog", label: "Novidades" },
 ];
 
 const FOOTER_COLUMNS: readonly FooterColumn[] = [
@@ -151,7 +152,8 @@ export function SiteShell({
           <div className="flex items-center gap-6">
             <a
               href={routeHref("home")}
-              className="flex items-center gap-2.5 rounded-control text-fg"
+              aria-label="Ace, página inicial"
+              className="flex items-center rounded-control text-fg"
             >
               <img
                 src="./assets/expressions/ace-01-normal.png"
@@ -160,9 +162,6 @@ export function SiteShell({
                 height={32}
                 className="size-8 shrink-0"
               />
-              <span className="text-base font-semibold tracking-tight text-fg">
-                {ACE_META.name}
-              </span>
             </a>
 
             <nav
@@ -245,7 +244,6 @@ export function SiteShell({
                   href={routeHref(item.id)}
                 />
               ))}
-              <ListItem title="Novidades" href={routeHref("changelog")} />
             </List>
           </SheetBody>
         </SheetContent>
@@ -262,7 +260,7 @@ export function SiteShell({
                 className="flex items-center gap-3 rounded-control text-fg"
               >
                 <img
-                  src="./assets/expressions/ace-02-feliz.png"
+                  src="./assets/expressions/ace-01-normal.png"
                   alt=""
                   width={36}
                   height={36}

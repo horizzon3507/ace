@@ -9,7 +9,6 @@ import {
 } from "@/components/lime/ui/card";
 import { List, ListItem } from "@/components/lime/ui/list";
 import { Segmented, SegmentedItem } from "@/components/lime/ui/segmented";
-import { ACE_META } from "@/data/ace";
 import { routeHref } from "@/lib/router";
 
 type AgentCapability = {
@@ -62,49 +61,24 @@ export function AgentPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 sm:py-14">
-      <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-3">
-          <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-            Converse com o Ace
-          </h1>
-          <p className="max-w-prose text-base text-fg-2">
-            Chame <span className="font-mono">@Ace</span> em qualquer canal,
-            responda uma mensagem dele ou mande uma DM. Ele conversa no ritmo do
-            seu servidor e ajuda com pesquisas, clima, placares e gráficos.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            render={<a href={routeHref("docs", "agente-ia")} />}
-            nativeButton={false}
-          >
-            Ver guia completo
-          </Button>
-          <Button
-            variant="primary"
-            render={
-              <a
-                href={ACE_META.inviteUrl}
-                target="_blank"
-                rel="noreferrer"
-              />
-            }
-            nativeButton={false}
-          >
-            Adicionar ao Fluxer
-          </Button>
-        </div>
+      <section className="flex flex-col gap-3">
+        <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+          Converse com o Ace
+        </h1>
+        <p className="max-w-prose text-base text-fg-2">
+          Chame <span className="font-mono">@Ace</span> em qualquer canal,
+          responda uma mensagem dele ou mande uma DM. Ele conversa no ritmo do
+          seu servidor e ajuda com pesquisas, clima, placares e gráficos.
+        </p>
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
-          <div className="flex flex-col gap-3">
-            <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg">
-              Veja exemplos no chat
-            </h2>
+      <section className="flex flex-col gap-5">
+        <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg">
+          Veja exemplos no chat
+        </h2>
 
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+          <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
             <Segmented
               aria-label="Selecionar exemplo de conversa com o Ace"
               value={demoId}
@@ -116,33 +90,33 @@ export function AgentPage() {
               <SegmentedItem value="market">Cotações</SegmentedItem>
               <SegmentedItem value="deep">Pesquisa</SegmentedItem>
             </Segmented>
+
+            <Card className="flex-1">
+              <CardHeader>
+                <CardTitle>Como chamar no servidor</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <List className="-mx-4">
+                  <ListItem
+                    title="Mencione @Ace"
+                    description="Faça sua pergunta direto em qualquer canal do servidor."
+                  />
+                  <ListItem
+                    title="Responda uma mensagem dele"
+                    description="Continue a conversa de onde parou sem precisar repetir o contexto."
+                  />
+                  <ListItem
+                    title="Envie uma DM"
+                    description="Converse no privado quando quiser testar ideias com calma."
+                  />
+                </List>
+              </CardContent>
+            </Card>
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Como chamar no servidor</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <List className="-mx-4">
-                <ListItem
-                  title="Mencione @Ace"
-                  description="Faça sua pergunta direto em qualquer canal do servidor."
-                />
-                <ListItem
-                  title="Responda uma mensagem dele"
-                  description="Continue a conversa de onde parou sem precisar repetir o contexto."
-                />
-                <ListItem
-                  title="Envie uma DM"
-                  description="Converse no privado quando quiser testar ideias com calma."
-                />
-              </List>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="min-w-0 lg:col-span-7">
-          <AgentPreview key={demoId} initialId={demoId} />
+          <div className="flex min-w-0 lg:col-span-7">
+            <AgentPreview key={demoId} initialId={demoId} className="w-full" />
+          </div>
         </div>
       </section>
 

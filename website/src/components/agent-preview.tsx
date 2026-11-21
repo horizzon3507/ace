@@ -12,6 +12,7 @@ import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/docs";
 
 type AgentPreviewProps = {
   readonly initialId?: string;
+  readonly className?: string;
 };
 
 function findScenarioBySuggestion(
@@ -34,13 +35,16 @@ function findScenarioBySuggestion(
   return fallback;
 }
 
-export function AgentPreview({ initialId = "canvas" }: AgentPreviewProps) {
+export function AgentPreview({
+  initialId = "canvas",
+  className,
+}: AgentPreviewProps) {
   const initial =
     AI_DEMO_SCENARIOS.find((s) => s.id === initialId) ?? AI_DEMO_SCENARIOS[0]!;
   const [scenario, setScenario] = useState<AiDemoScenario>(initial);
 
   return (
-    <Card variant="outline">
+    <Card variant="outline" className={className}>
       <CardHeader>
         <div className="flex items-center gap-3">
           <img

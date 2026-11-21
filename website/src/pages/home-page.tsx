@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from "react";
 import { Message } from "@/components/lime/ai/message";
 import { ToolCall } from "@/components/lime/ai/tool-call";
+import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/lime/ui/card";
 import { List, ListItem } from "@/components/lime/ui/list";
 import { ACE_META } from "@/data/ace";
+import { CHANGELOG_RELEASES } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 
 type ChannelScene = {
@@ -130,6 +133,7 @@ export function HomePage() {
 
   const scene =
     CHANNEL_SCENES.find((item) => item.id === channelId) ?? CHANNEL_SCENES[0]!;
+  const latestRelease = CHANGELOG_RELEASES[0]!;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-28 sm:px-6 sm:py-16">
@@ -364,6 +368,43 @@ export function HomePage() {
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Última atualização
+          </h2>
+          <a
+            href={routeHref("changelog")}
+            className="inline-flex min-h-6 items-center rounded-sm text-sm font-medium text-fg-2 underline-offset-4 hover:text-fg hover:underline"
+          >
+            Ver histórico completo
+          </a>
+        </div>
+
+        <Card variant="outline" className="p-6 sm:p-8">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>
+                <span className="font-mono">{latestRelease.version}</span>
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge variant="accent">{latestRelease.channel}</Badge>
+                <span className="text-sm text-fg-2">{latestRelease.date}</span>
+              </div>
+            </div>
+            <CardDescription>{latestRelease.summary}</CardDescription>
+          </CardHeader>
+
+          <CardContent>
+            <ul className="flex list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
+              {latestRelease.highlights.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       </section>
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
