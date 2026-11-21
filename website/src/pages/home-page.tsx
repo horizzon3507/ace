@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "@/components/lime/ui/card";
 import { ACE_META } from "@/data/ace";
-import { LANDING_FAQ } from "@/data/docs";
+import { HOME_FAQ } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 
 type AceMood = {
@@ -58,8 +58,6 @@ const ACE_MOODS: readonly AceMood[] = [
   },
 ];
 
-const HOME_FAQ = LANDING_FAQ.slice(0, 3);
-
 export function HomePage() {
   const [moodIndex, setMoodIndex] = useState(0);
   const mood = ACE_MOODS[moodIndex]!;
@@ -91,7 +89,7 @@ export function HomePage() {
         </div>
 
         <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-          Oi, eu sou o Ace. Seu bot favorito no Fluxer.
+          Oi, eu sou o Ace, seu bot no Fluxer.
         </h1>
 
         <p className="max-w-prose text-base leading-normal text-fg-2">
@@ -227,7 +225,7 @@ export function HomePage() {
       <section className="mx-auto flex w-full max-w-2xl flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg">
-            Veja o Ace em ação
+            Conversa no Fluxer
           </h2>
           <Button
             variant="ghost"
@@ -269,14 +267,7 @@ export function HomePage() {
 
       <section className="mx-auto w-full max-w-3xl">
         <Card variant="glow">
-          <CardHeader className="gap-3">
-            <img
-              src="./assets/expressions/ace-02-feliz.png"
-              alt=""
-              width={56}
-              height={56}
-              className="size-14 shrink-0"
-            />
+          <CardHeader>
             <CardTitle>Bora colocar o Ace no seu servidor?</CardTitle>
           </CardHeader>
           <CardFooter className="flex flex-wrap items-center gap-3">

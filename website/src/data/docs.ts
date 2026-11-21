@@ -41,6 +41,8 @@ export type FaqItem = {
 
 export type AiDemoScenario = {
   readonly id: string;
+  readonly title: string;
+  readonly expression: string;
   readonly prompt: string;
   readonly model: string;
   readonly tier: string;
@@ -400,7 +402,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   },
 ];
 
-export const LANDING_FAQ: readonly FaqItem[] = [
+export const HOME_FAQ: readonly FaqItem[] = [
   {
     value: "prefixo",
     question: "Posso trocar o prefixo padrão a. no meu servidor?",
@@ -419,23 +421,13 @@ export const LANDING_FAQ: readonly FaqItem[] = [
     answer:
       "Basta separar múltiplos IDs em CF_ACCOUNT_ID e os respectivos tokens em CF_API_TOKEN por vírgula na mesma ordem. Se uma conta bater limite 429 ou demorar para responder, o Ace rotaciona para a próxima conta automaticamente.",
   },
-  {
-    value: "canvas",
-    question: "Que tipo de imagem o agente gera com render_canvas?",
-    answer:
-      "O agente usa yuzuha/canvas (@napi-rs/canvas) para gerar gráficos (barra, linha, área, pizza, donut, radar, dispersão), diagramas de fluxo, gráficos de funções matemáticas e composições livres em PNG direto no chat.",
-  },
-  {
-    value: "licenca",
-    question: "O código do Ace é aberto?",
-    answer:
-      "Sim. Todo o código-fonte do bot e deste website está disponível no GitHub sob a licença AGPL-3.0.",
-  },
 ];
 
 export const AI_DEMO_SCENARIOS: readonly AiDemoScenario[] = [
   {
     id: "canvas",
+    title: "Gráficos em PNG",
+    expression: "./assets/expressions/ace-09-empolgado.png",
     prompt: "@Ace faz um gráfico comparando a latência do Clef, Gemma e GLM",
     model: "@cf/zai-org/glm-4.7-flash",
     tier: "Ferramentas",
@@ -459,6 +451,8 @@ export const AI_DEMO_SCENARIOS: readonly AiDemoScenario[] = [
   },
   {
     id: "weather",
+    title: "Clima em tempo real",
+    expression: "./assets/expressions/ace-12-pensativo.png",
     prompt: "@Ace como está o clima em Curitiba agora?",
     model: "@cf/zai-org/glm-4.7-flash",
     tier: "Ferramentas",
@@ -478,6 +472,8 @@ export const AI_DEMO_SCENARIOS: readonly AiDemoScenario[] = [
   },
   {
     id: "market",
+    title: "Cotações em paralelo",
+    expression: "./assets/expressions/ace-03-piscada.png",
     prompt: "@Ace quanto está o dólar e o Ibovespa hoje?",
     model: "@cf/zai-org/glm-4.7-flash",
     tier: "Ferramentas",
@@ -501,6 +497,8 @@ export const AI_DEMO_SCENARIOS: readonly AiDemoScenario[] = [
   },
   {
     id: "deep",
+    title: "Failover multi-conta",
+    expression: "./assets/expressions/ace-02-feliz.png",
     prompt: "@Ace explica a arquitetura de failover do pool multi-conta",
     model: "@cf/openai/gpt-oss-120b",
     tier: "Profundo 120B",

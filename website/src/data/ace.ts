@@ -421,16 +421,3 @@ export const AI_TOOLS: readonly AiToolEntry[] = [
     summary: "Monta embeds estruturados prontos para envio no canal.",
   },
 ];
-
-export const BOT_INSTALL_COMMANDS: readonly string[] = [
-  "git clone https://github.com/horizzon3507/ace.git",
-  "cd ace && npm install",
-  "cp .env.example .env",
-  "npm run dev",
-];
-
-export const WEBSITE_DEV_COMMANDS: readonly string[] = [
-  "cd website",
-  "bun install",
-  "bun run dev",
-];
