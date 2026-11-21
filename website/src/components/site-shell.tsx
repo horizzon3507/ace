@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Icon, Menu } from "@/components/lime/icon";
+import { Asleep, Icon, Light, Menu } from "@/components/lime/icon";
 import { Button } from "@/components/lime/ui/button";
 import { List, ListItem } from "@/components/lime/ui/list";
 import {
@@ -19,6 +19,17 @@ type SiteShellProps = {
   readonly children: ReactNode;
 };
 
+type FooterLink = {
+  readonly href: string;
+  readonly label: string;
+  readonly external?: boolean;
+};
+
+type FooterColumn = {
+  readonly title: string;
+  readonly links: readonly FooterLink[];
+};
+
 const HEADER_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
   { id: "home", label: "Início" },
   { id: "commands", label: "Comandos" },
@@ -26,13 +37,37 @@ const HEADER_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string 
   { id: "docs", label: "Docs" },
 ];
 
-const FOOTER_LINKS: readonly { readonly href: string; readonly label: string; readonly external?: boolean }[] = [
-  { href: routeHref("commands"), label: "Comandos" },
-  { href: routeHref("agent"), label: "Agente IA" },
-  { href: routeHref("docs", "inicio"), label: "Documentação" },
-  { href: routeHref("changelog"), label: "Changelog" },
-  { href: ACE_META.repoUrl, label: "GitHub", external: true },
-  { href: ACE_META.licenseUrl, label: ACE_META.licenseName, external: true },
+const FOOTER_COLUMNS: readonly FooterColumn[] = [
+  {
+    title: "Explorar",
+    links: [
+      { href: routeHref("home"), label: "Início" },
+      { href: routeHref("commands"), label: "Comandos" },
+      { href: routeHref("agent"), label: "Agente IA" },
+      { href: routeHref("changelog"), label: "Novidades" },
+    ],
+  },
+  {
+    title: "Guias",
+    links: [
+      { href: routeHref("docs", "inicio"), label: "Primeiros passos" },
+      { href: routeHref("docs", "moderacao"), label: "Moderação" },
+      { href: routeHref("docs", "prefixo-autorole"), label: "Prefixo e cargos" },
+      { href: routeHref("docs", "agente-ia"), label: "Documentação da IA" },
+    ],
+  },
+  {
+    title: "Projeto",
+    links: [
+      { href: ACE_META.inviteUrl, label: "Adicionar ao Fluxer", external: true },
+      { href: ACE_META.repoUrl, label: "Código no GitHub", external: true },
+      {
+        href: ACE_META.licenseUrl,
+        label: `Licença ${ACE_META.licenseName}`,
+        external: true,
+      },
+    ],
+  },
 ];
 
 export function SiteShell({
@@ -109,8 +144,14 @@ export function SiteShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={onToggleTheme}>
-              {dark ? "Claro" : "Escuro"}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
+              title={dark ? "Tema claro" : "Tema escuro"}
+              onClick={onToggleTheme}
+            >
+              <Icon icon={dark ? Light : Asleep} size={16} />
             </Button>
 
             <Button
@@ -156,7 +197,7 @@ export function SiteShell({
                   href={routeHref(item.id)}
                 />
               ))}
-              <ListItem title="Changelog" href={routeHref("changelog")} />
+              <ListItem title="Novidades" href={routeHref("changelog")} />
             </List>
           </SheetBody>
         </SheetContent>
@@ -164,42 +205,79 @@ export function SiteShell({
 
       <div className="flex-1">{children}</div>
 
-      <footer className="mt-20 w-full border-t border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="./assets/expressions/ace-02-feliz.png"
-              alt=""
-              width={32}
-              height={32}
-              className="size-8 shrink-0"
-            />
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold text-fg">
-                {ACE_META.name} para Fluxer
-              </span>
-              <span className="text-xs text-fg-2">
-                {ACE_META.version}, {ACE_META.framework}
-              </span>
+      <footer className="mt-24 w-full border-t border-line bg-surface">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-8">
+            <div className="flex flex-col items-start gap-4 md:col-span-5">
+              <a
+                href={routeHref("home")}
+                className="flex items-center gap-3 rounded-control text-fg"
+              >
+                <img
+                  src="./assets/expressions/ace-02-feliz.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="size-9 shrink-0"
+                />
+                <span className="text-base font-semibold tracking-tight text-fg">
+                  {ACE_META.name}
+                </span>
+              </a>
+
+              <p className="max-w-sm text-sm leading-normal text-fg-2">
+                Bot leve e expressivo para conversar, criar imagens e manter o
+                seu servidor no Fluxer organizado.
+              </p>
+
+              <Button
+                variant="outline"
+                size="sm"
+                render={
+                  <a
+                    href={ACE_META.inviteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+                nativeButton={false}
+              >
+                Adicionar ao Fluxer
+              </Button>
             </div>
+
+            <nav
+              aria-label="Links do rodapé"
+              className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7"
+            >
+              {FOOTER_COLUMNS.map((column) => (
+                <div key={column.title} className="flex flex-col gap-3">
+                  <span className="text-xs font-semibold text-fg">
+                    {column.title}
+                  </span>
+                  <ul className="flex flex-col gap-2">
+                    {column.links.map((link) => (
+                      <li key={link.label}>
+                        <a
+                          href={link.href}
+                          target={link.external ? "_blank" : undefined}
+                          rel={link.external ? "noreferrer" : undefined}
+                          className="inline-flex min-h-6 items-center rounded-sm text-sm text-fg-2 hover:text-fg"
+                        >
+                          {link.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
           </div>
 
-          <nav
-            aria-label="Links do rodapé"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2"
-          >
-            {FOOTER_LINKS.map((link) => (
-              <a
-                key={link.label}
-                href={link.href}
-                target={link.external ? "_blank" : undefined}
-                rel={link.external ? "noreferrer" : undefined}
-                className="rounded-sm text-sm text-fg-2 hover:text-fg"
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
+          <div className="flex flex-col gap-2 border-t border-line pt-6 text-xs text-fg-3 sm:flex-row sm:items-center sm:justify-between">
+            <span>Ace, feito para comunidades no Fluxer.</span>
+            <span>Versão 1.0 Canary, código aberto ({ACE_META.licenseName})</span>
+          </div>
         </div>
       </footer>
     </div>

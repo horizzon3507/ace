@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem("color-scheme");
+        var m = document.querySelector('meta[name="color-scheme"]');
+        if (m) m.content = s === "dark" || s === "light" ? s : "light dark";
+        var isDark = s === "dark" || (!s && matchMedia("(prefers-color-scheme: dark)").matches);
+        if (isDark) document.documentElement.setAttribute("data-theme", "dark");
+      } catch {}
+    </script>
     <title>Ace, bot multifuncional para o Fluxer</title>
     <meta
       name="description"

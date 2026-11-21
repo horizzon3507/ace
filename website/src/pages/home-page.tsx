@@ -17,7 +17,7 @@ import { routeHref } from "@/lib/router";
 
 type HeroReaction = {
   readonly id: string;
-  readonly command: string;
+  readonly label: string;
   readonly face: string;
   readonly faceAlt: string;
   readonly reply: string;
@@ -34,213 +34,141 @@ type ChannelScene = {
   readonly copyValue: string;
 };
 
-type MoodItem = {
+type HighlightItem = {
   readonly id: string;
-  readonly name: string;
-  readonly src: string;
-  readonly voice: string;
+  readonly title: string;
+  readonly description: string;
+  readonly face: string;
 };
 
 const HERO_REACTIONS: readonly HeroReaction[] = [
   {
-    id: "ping",
-    command: "a.ping",
+    id: "chat",
+    label: "Dar um oi",
     face: "./assets/expressions/ace-02-feliz.png",
     faceAlt: "Ace sorrindo",
-    reply: "pong! acordado e pronto no seu servidor.",
+    reply: "e aí! só me chamar no chat que eu ajudo sua comunidade na hora.",
   },
   {
-    id: "ia",
-    command: "@Ace gráfico",
+    id: "grafico",
+    label: "Criar gráfico",
     face: "./assets/expressions/ace-09-empolgado.png",
     faceAlt: "Ace empolgado",
-    reply: "pode mandar os números que eu desenho o PNG direto no chat.",
-  },
-  {
-    id: "prefix",
-    command: "a.setprefix !",
-    face: "./assets/expressions/ace-03-piscada.png",
-    faceAlt: "Ace piscando",
-    reply: "feito. agora respondo por ! neste servidor.",
-  },
-  {
-    id: "zip",
-    command: "a.emojidump",
-    face: "./assets/expressions/ace-13-encantado.png",
-    faceAlt: "Ace encantado",
-    reply: "empacotei todos os emojis do servidor em um zip.",
+    reply: "manda os dados que eu desenho o gráfico e envio a imagem no canal.",
   },
   {
     id: "clima",
-    command: "@Ace clima",
+    label: "Ver o clima",
     face: "./assets/expressions/ace-12-pensativo.png",
     faceAlt: "Ace pensativo",
-    reply: "consulto previsão na hora via Open-Meteo e já trago o resumo.",
+    reply: "confiro a previsão do tempo e já trago o resumo certinho pra você.",
   },
 ];
 
 const CHANNEL_SCENES: readonly ChannelScene[] = [
   {
-    id: "ia-canary",
-    channel: "#ia-canary",
-    topic: "mencione @Ace ou responda uma mensagem dele",
+    id: "papo-ia",
+    channel: "#papo-ia",
+    topic: "converse, tire dúvidas ou peça imagens direto no chat",
     face: "./assets/expressions/ace-09-empolgado.png",
-    userText: "@Ace compara a latência do Clef, Gemma e GLM em um gráfico",
+    userText: "@Ace faz um gráfico comparando os jogos mais votados da semana",
     toolStep: {
-      label: "Gerou gráfico de barras em PNG com render_canvas",
-      detail: "840x480 px",
+      label: "Desenhou o gráfico em imagem",
+      detail: "Pronto no chat",
     },
     botText:
-      "pronto, anexei o PNG aqui. o clef classifica o pedido primeiro, o gemma pega turnos curtos e o glm executa as ferramentas em paralelo.",
+      "pronto, mandei a imagem aqui! se quiser trocar as cores ou adicionar outro jogo, é só avisar.",
     copyValue: "@Ace faz um gráfico de barras com esses dados",
   },
   {
     id: "geral",
     channel: "#geral",
-    topic: "pesquisa web com fontes, clima, bolsa e placares",
+    topic: "clima, cotações, placares e pesquisas com fontes",
     face: "./assets/expressions/ace-12-pensativo.png",
-    userText: "@Ace quanto está o dólar hoje e como está o tempo em SP?",
+    userText: "@Ace quanto tá o dólar hoje e vai chover em São Paulo?",
     toolStep: {
-      label: "Consultou market_quote e weather em paralelo",
-      detail: "AwesomeAPI + Open-Meteo",
+      label: "Buscou cotação e previsão do tempo",
+      detail: "Com fontes",
     },
     botText:
-      "trouxe os dois no mesmo turno com a fonte no rodapé: cotação atualizada do dólar comercial e previsão completa para São Paulo.",
-    copyValue: "@Ace quanto está o dólar hoje?",
+      "trouxe os dois pra você: dólar atualizado agora e previsão de chuva leve no fim da tarde em SP, com os links de referência logo abaixo.",
+    copyValue: "@Ace como está o tempo hoje em São Paulo?",
   },
   {
     id: "moderacao",
     channel: "#moderação",
-    topic: "comandos curtos com checagem de hierarquia",
+    topic: "mantenha o servidor tranquilo em segundos",
     face: "./assets/expressions/ace-03-piscada.png",
     userText: "a.timeout @fulano 10m flood no chat",
     botText:
-      "silenciado por 10m. motivo salvo no registro e permissões verificadas antes de agir.",
+      "pronto, deixei o chat quietinho por 10 minutos e deixei o motivo salvo.",
     copyValue: "a.timeout @usuario 10m flood",
   },
   {
     id: "midias",
     channel: "#mídias",
-    topic: "avatares, banners e pacotes zip de emojis e stickers",
+    topic: "baixe avatares, emojis e figurinhas do servidor",
     face: "./assets/expressions/ace-13-encantado.png",
-    userText: "a.stickerdump",
+    userText: "a.emojidump",
     botText:
-      "feito. todos os stickers do servidor foram empacotados em um único arquivo zip.",
-    copyValue: "a.stickerdump",
+      "tá na mão! juntei todos os emojis do servidor num arquivo só pra você baixar.",
+    copyValue: "a.emojidump",
   },
 ];
 
-const ACE_MOODS: readonly MoodItem[] = [
+const COMMUNITY_HIGHLIGHTS: readonly HighlightItem[] = [
   {
-    id: "feliz",
-    name: "Feliz",
-    src: "./assets/expressions/ace-02-feliz.png",
-    voice: "heey! manda um a.ajuda pra ver tudo que eu faço.",
+    id: "fast",
+    title: "Respostas rápidas no chat",
+    description:
+      "Sem menus longos ou comandos difíceis de decorar: chame no canal e receba ajuda na hora.",
+    face: "./assets/expressions/ace-02-feliz.png",
   },
   {
-    id: "piscada",
-    name: "Piscada",
-    src: "./assets/expressions/ace-03-piscada.png",
-    voice: "trancado. canal seguro até você mandar a.unlock.",
+    id: "useful",
+    title: "Gráficos e dados ao vivo",
+    description:
+      "Peça comparações em imagem, previsão do tempo, cotações do dia ou resultados de jogos.",
+    face: "./assets/expressions/ace-09-empolgado.png",
   },
   {
-    id: "empolgado",
-    name: "Empolgado",
-    src: "./assets/expressions/ace-09-empolgado.png",
-    voice: "gráfico, diagrama ou função matemática em PNG? só pedir.",
-  },
-  {
-    id: "encantado",
-    name: "Encantado",
-    src: "./assets/expressions/ace-13-encantado.png",
-    voice: "avatar e banner sempre na resolução máxima do servidor.",
-  },
-  {
-    id: "pensativo",
-    name: "Pensativo",
-    src: "./assets/expressions/ace-12-pensativo.png",
-    voice: "deixa eu conferir a fonte antes de te responder.",
-  },
-  {
-    id: "surpreso",
-    name: "Surpreso",
-    src: "./assets/expressions/ace-05-surpreso.png",
-    voice: "a.clear apaga até 99 mensagens de uma vez só.",
-  },
-  {
-    id: "sonolento",
-    name: "Sonolento",
-    src: "./assets/expressions/ace-04-sonolento.png",
-    voice: "a.uptime mostra há quanto tempo eu estou acordado.",
+    id: "tidy",
+    title: "Servidor organizado sem esforço",
+    description:
+      "Cargos automáticos para quem chega, moderação direta e backup fácil de emojis e figurinhas.",
+    face: "./assets/expressions/ace-03-piscada.png",
   },
 ];
 
 export function HomePage() {
-  const [reactionId, setReactionId] = useState("ping");
-  const [channelId, setChannelId] = useState("ia-canary");
-  const [moodId, setMoodId] = useState("feliz");
+  const [reactionId, setReactionId] = useState("chat");
+  const [channelId, setChannelId] = useState("papo-ia");
 
   const reaction =
     HERO_REACTIONS.find((item) => item.id === reactionId) ?? HERO_REACTIONS[0]!;
   const scene =
     CHANNEL_SCENES.find((item) => item.id === channelId) ?? CHANNEL_SCENES[0]!;
-  const mood = ACE_MOODS.find((item) => item.id === moodId) ?? ACE_MOODS[0]!;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-24 px-4 py-10 sm:gap-32 sm:px-6 sm:py-16">
-      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
-        <div className="flex flex-col items-center gap-6 rounded-sheet bg-accent-wash p-8 text-center sm:p-12 lg:col-span-6">
-          <img
-            src={reaction.face}
-            alt={reaction.faceAlt}
-            width={144}
-            height={144}
-            className="size-32 shrink-0 sm:size-36"
-          />
-
-          <div className="w-full max-w-md rounded-panel bg-page px-5 py-4 text-start shadow-card">
-            <div className="flex items-center justify-between gap-2 pb-1">
-              <span className="font-mono text-xs font-medium text-fg-3">
-                {reaction.command}
-              </span>
-              <span className="text-xs font-medium text-fg-3">Ace</span>
-            </div>
-            <p className="text-base leading-normal text-fg">{reaction.reply}</p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Testar reações rápidas do Ace"
-            className="flex flex-wrap items-center justify-center gap-2"
-          >
-            {HERO_REACTIONS.map((item) => (
-              <Chip
-                key={item.id}
-                pressed={item.id === reaction.id}
-                onPressedChange={() => setReactionId(item.id)}
-              >
-                {item.command}
-              </Chip>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col items-start gap-6 lg:col-span-6">
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-28 sm:px-6 sm:py-16">
+      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="flex min-w-0 flex-col items-start gap-6 lg:col-span-6">
+          <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
             Oi, eu sou o Ace. Um bot leve e expressivo para o seu servidor no
             Fluxer.
           </h1>
 
           <p className="max-w-prose text-base leading-normal text-fg-2">
-            Cuido da moderação, entrego cargos automáticos, empacoto emojis e
-            converso com sua comunidade quando você menciona{" "}
+            Cuido da moderação, entrego cargos automáticos, organizo emojis e
+            converso com sua comunidade sempre que alguém chama{" "}
             <span className="font-mono">@Ace</span>.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex w-full flex-col items-stretch gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <Button
               variant="primary"
               size="lg"
+              className="w-full sm:w-auto"
               render={
                 <a
                   href={ACE_META.inviteUrl}
@@ -256,6 +184,7 @@ export function HomePage() {
             <Button
               variant="outline"
               size="lg"
+              className="w-full sm:w-auto"
               render={<a href={routeHref("commands")} />}
               nativeButton={false}
             >
@@ -263,11 +192,41 @@ export function HomePage() {
             </Button>
           </div>
         </div>
+
+        <div className="flex min-w-0 flex-col items-center gap-6 rounded-sheet bg-accent-wash px-6 py-8 text-center sm:px-10 sm:py-12 lg:col-span-6">
+          <img
+            src={reaction.face}
+            alt={reaction.faceAlt}
+            width={152}
+            height={152}
+            className="size-32 shrink-0 sm:size-38"
+          />
+
+          <p className="max-w-sm text-base leading-normal font-medium text-fg">
+            “{reaction.reply}”
+          </p>
+
+          <div
+            role="group"
+            aria-label="Testar respostas rápidas do Ace"
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {HERO_REACTIONS.map((item) => (
+              <Chip
+                key={item.id}
+                pressed={item.id === reaction.id}
+                onPressedChange={() => setReactionId(item.id)}
+              >
+                {item.label}
+              </Chip>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Dentro de um servidor do Fluxer
           </h2>
           <Button
@@ -276,34 +235,36 @@ export function HomePage() {
             render={<a href={routeHref("agent")} />}
             nativeButton={false}
           >
-            Detalhes do agente IA
+            Conhecer a IA do Ace
           </Button>
         </div>
 
         <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
-          <div className="flex flex-col gap-1 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
-            <span className="px-3 pb-2 text-xs font-medium text-fg-3">
+          <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
+            <span className="px-2 text-xs font-medium text-fg-3">
               Canais do servidor
             </span>
-            {CHANNEL_SCENES.map((item) => {
-              const active = item.id === scene.id;
-              return (
-                <Button
-                  key={item.id}
-                  variant={active ? "secondary" : "ghost"}
-                  className="w-full justify-start font-mono"
-                  aria-pressed={active}
-                  onClick={() => setChannelId(item.id)}
-                >
-                  {item.channel}
-                </Button>
-              );
-            })}
+            <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
+              {CHANNEL_SCENES.map((item) => {
+                const active = item.id === scene.id;
+                return (
+                  <Button
+                    key={item.id}
+                    variant={active ? "secondary" : "ghost"}
+                    className="w-full justify-start font-mono"
+                    aria-pressed={active}
+                    onClick={() => setChannelId(item.id)}
+                  >
+                    {item.channel}
+                  </Button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
+          <div className="flex min-w-0 flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <img
                   src={scene.face}
                   alt=""
@@ -311,7 +272,7 @@ export function HomePage() {
                   height={36}
                   className="size-9 shrink-0"
                 />
-                <div className="flex flex-col">
+                <div className="flex min-w-0 flex-col">
                   <span className="font-mono text-sm font-semibold text-fg">
                     {scene.channel}
                   </span>
@@ -321,7 +282,7 @@ export function HomePage() {
 
               <CopyButton
                 value={scene.copyValue}
-                label={`Copiar comando de ${scene.channel}`}
+                label={`Copiar exemplo de ${scene.channel}`}
                 size="icon-sm"
               />
             </div>
@@ -349,15 +310,15 @@ export function HomePage() {
       </section>
 
       <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
-        <div className="flex flex-col gap-5 lg:col-span-7">
-          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Sem menu travado. Só chamar no chat.
           </h2>
           <p className="max-w-prose text-base leading-normal text-fg-2">
             Quando você menciona <span className="font-mono">@Ace</span>,
-            responde uma mensagem dele ou envia DM, o agente escolhe o modelo
-            certo pro tamanho da pergunta e chama ferramentas de busca web,
-            clima, bolsa, esportes, cálculo e canvas em PNG.
+            responde uma mensagem dele ou manda uma DM, ele conversa no ritmo do
+            seu servidor: pesquisa na internet com fontes, checa o clima,
+            acompanha placares e cria gráficos em imagem.
           </p>
           <p className="max-w-prose text-base leading-normal text-fg-2">
             Se só mandar <span className="font-mono">@Ace</span> sem texto, ele
@@ -369,104 +330,94 @@ export function HomePage() {
               render={<a href={routeHref("agent")} />}
               nativeButton={false}
             >
-              Ver como o agente funciona
+              Conhecer a IA do Ace
             </Button>
             <Button
               variant="ghost"
               render={<a href={routeHref("docs", "agente-ia")} />}
               nativeButton={false}
             >
-              Ler documentação da IA
+              Ver guia da IA
             </Button>
           </div>
         </div>
 
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <List variant="grouped">
             <ListItem
-              title="Moderação com hierarquia"
-              description="kick, ban, softban, unban, timeout, lock, unlock, clear e purge"
+              title="Moderação simples"
+              description="Expulse, silencie, tranque canais e limpe o chat em segundos"
               href={routeHref("docs", "moderacao")}
             />
             <ListItem
-              title="Prefixo e cargos automáticos"
-              description="a.setprefix por servidor e a.autorole para pessoas e bots"
+              title="Do jeito do seu servidor"
+              description="Escolha o prefixo que preferir e dê cargos automáticos para quem chegar"
               href={routeHref("docs", "prefixo-autorole")}
             />
             <ListItem
-              title="Avatares, emojis e stickers"
-              description="Resolução máxima e pacotes zip com emojidump e stickerdump"
+              title="Avatares, emojis e figurinhas"
+              description="Veja imagens em alta qualidade e baixe todos os emojis de uma vez"
               href={routeHref("commands")}
             />
             <ListItem
-              title="Auto-hospedagem aberta"
-              description="Rode sua própria instância com Node, Bun e Workers AI"
+              title="Código aberto e gratuito"
+              description="Quer ter o seu próprio Ace? O projeto é aberto e fácil de rodar por conta própria"
               href={routeHref("docs", "inicio")}
             />
           </List>
         </div>
       </section>
 
-      <section className="flex flex-col items-center gap-6 rounded-sheet bg-surface px-6 py-12 text-center sm:px-12 sm:py-16">
-        <img
-          src={mood.src}
-          alt={`Ace ${mood.name.toLowerCase()}`}
-          width={112}
-          height={112}
-          className="size-28 shrink-0"
-        />
-
-        <div className="flex flex-col items-center gap-2">
-          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-            Toda a personalidade nos olhos
+      <section className="flex flex-col gap-8 rounded-sheet bg-surface p-6 sm:p-10">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Feito para o dia a dia da sua comunidade
           </h2>
-          <p className="max-w-md text-base leading-normal text-fg-2">
-            {mood.voice}
+          <p className="max-w-prose text-base leading-normal text-fg-2">
+            Tudo que um servidor precisa em um único bot, sem poluir os canais.
           </p>
         </div>
 
-        <div
-          role="group"
-          aria-label="Escolher expressão do Ace"
-          className="flex flex-wrap items-center justify-center gap-2"
-        >
-          {ACE_MOODS.map((item) => (
-            <Chip
-              key={item.id}
-              pressed={item.id === mood.id}
-              onPressedChange={() => setMoodId(item.id)}
-            >
-              {item.name}
-            </Chip>
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+          {COMMUNITY_HIGHLIGHTS.map((item) => (
+            <div key={item.id} className="flex min-w-0 flex-col items-start gap-3">
+              <img
+                src={item.face}
+                alt=""
+                width={48}
+                height={48}
+                className="size-12 shrink-0"
+              />
+              <h3 className="text-base leading-snug font-semibold text-fg">
+                {item.title}
+              </h3>
+              <p className="text-sm leading-normal text-fg-2">
+                {item.description}
+              </p>
+            </div>
           ))}
         </div>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          render={<a href={routeHref("docs", "marca")} />}
-          nativeButton={false}
-        >
-          Ver manual de marca
-        </Button>
       </section>
 
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <Card variant="glow" className="h-full justify-between p-8 sm:p-10">
-            <CardHeader>
-              <CardTitle className="text-xl sm:text-2xl">
-                Coloque o Ace no seu servidor
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="max-w-md text-base">
-              Adicione no Fluxer em um clique e mande{" "}
-              <span className="font-mono">a.ajuda</span> no canal.
-            </CardContent>
-            <CardFooter className="flex flex-wrap items-center gap-3">
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-7">
+          <Card variant="glow" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
+            <div className="flex flex-col gap-3">
+              <CardHeader>
+                <CardTitle className="text-balance text-xl sm:text-2xl">
+                  Coloque o Ace no seu servidor
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="max-w-prose text-base leading-normal">
+                Adicione no Fluxer em um clique e mande{" "}
+                <span className="font-mono">a.ajuda</span> no canal para começar.
+              </CardContent>
+            </div>
+            <CardFooter className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 variant="solid"
                 size="lg"
+                className="w-full sm:w-auto"
                 render={
                   <a
                     href={ACE_META.inviteUrl}
@@ -481,6 +432,7 @@ export function HomePage() {
               <Button
                 variant="ghost"
                 size="lg"
+                className="w-full sm:w-auto"
                 render={<a href={routeHref("commands")} />}
                 nativeButton={false}
               >
@@ -490,27 +442,32 @@ export function HomePage() {
           </Card>
         </div>
 
-        <div className="lg:col-span-5">
-          <Card variant="outline" className="h-full justify-between p-8 sm:p-10">
-            <CardHeader>
-              <CardTitle className="text-xl">
-                Hospede por conta própria (ou não!)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm leading-normal text-fg-2">
-              Prefere rodar o Ace na sua máquina com suas contas Cloudflare
-              Workers AI? Todo o código está aberto em {ACE_META.licenseName}.
-            </CardContent>
-            <CardFooter className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 lg:col-span-5">
+          <Card variant="outline" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
+            <div className="flex flex-col gap-3">
+              <CardHeader>
+                <CardTitle className="text-balance text-xl">
+                  Quer rodar o seu próprio Ace?
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm leading-normal text-fg-2">
+                O projeto é totalmente aberto e gratuito. Se quiser personalizar
+                tudo do seu jeito, siga o passo a passo e coloque o bot no ar por
+                conta própria.
+              </CardContent>
+            </div>
+            <CardFooter className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 variant="outline"
+                className="w-full sm:w-auto"
                 render={<a href={routeHref("docs", "inicio")} />}
                 nativeButton={false}
               >
-                Guia de instalação
+                Ver passo a passo
               </Button>
               <Button
                 variant="ghost"
+                className="w-full sm:w-auto"
                 render={
                   <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
                 }
