@@ -75,6 +75,18 @@ Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando 
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
 - **Sem credenciais:** se `CF_ACCOUNT_ID`/`CF_API_TOKEN` não estiverem definidos, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
 
+## Website
+
+O site institucional e catálogo de comandos fica em [`website/`](website/), construído com Bun, React, TypeScript, Tailwind CSS v4 e o design system **Quartz** (`design.how`).
+
+```sh
+cd website
+bun install
+bun run dev        # servidor local do site
+bun run build      # typecheck + build de produção
+bun run lint       # npx eslint -c quartz.eslint.config.mjs .
+```
+
 ## Dados
 
 O token fica só no `.env`; `data/` e `.env` nunca entram no Git. Variáveis (como o prefixo de cada servidor) vão para o diretório de dados do Yuzuha sob o nome `ace`.
