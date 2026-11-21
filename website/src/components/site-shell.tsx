@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Icon, Menu } from "@/components/lime/icon";
+import { Close, Icon, Menu } from "@/components/lime/icon";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import { List, ListItem } from "@/components/lime/ui/list";
@@ -41,6 +41,7 @@ export function SiteShell({
 }: SiteShellProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bannerOpen, setBannerOpen] = useState(true);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -55,6 +56,32 @@ export function SiteShell({
 
   return (
     <div className="flex min-h-dvh flex-col bg-page text-fg">
+      {bannerOpen && (
+        <div className="w-full border-b border-line bg-accent-wash">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+              <span>
+                Ace 1.0 Canary chegou com agente de IA e gráficos em canvas.
+              </span>
+              <a
+                href={routeHref("changelog")}
+                className="rounded-sm font-medium text-fg underline underline-offset-4"
+              >
+                Ver novidades
+              </a>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Ocultar aviso"
+              onClick={() => setBannerOpen(false)}
+            >
+              <Icon icon={Close} size={16} />
+            </Button>
+          </div>
+        </div>
+      )}
+
       <header
         className={
           scrolled

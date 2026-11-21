@@ -33,12 +33,6 @@ export type ChangelogRelease = {
   readonly highlights: readonly string[];
 };
 
-export type FaqItem = {
-  readonly value: string;
-  readonly question: string;
-  readonly answer: string;
-};
-
 export type AiDemoScenario = {
   readonly id: string;
   readonly title: string;
@@ -399,27 +393,6 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
       "Prefixo configurável com a.setprefix e utilidades a.ping, a.uptime, a.avatar e banners.",
       "Moderação inicial com a.kick, a.ban, a.lock e a.unlock sob licença AGPL-3.0.",
     ],
-  },
-];
-
-export const HOME_FAQ: readonly FaqItem[] = [
-  {
-    value: "prefixo",
-    question: "Posso trocar o prefixo padrão a. no meu servidor?",
-    answer:
-      "Sim. Qualquer pessoa com a permissão Gerenciar servidor pode rodar a.setprefix <novo> para personalizar o prefixo, ou a.setprefix reset para voltar ao padrão a..",
-  },
-  {
-    value: "agente-sem-chave",
-    question: "Preciso de conta na Cloudflare para usar os comandos normais?",
-    answer:
-      "Não. Os 25 comandos de moderação, informações e utilidades funcionam apenas com FLUXER_BOT_TOKEN. Sem CF_ACCOUNT_ID e CF_API_TOKEN, o agente de IA fica desativado sem afetar o restante do bot.",
-  },
-  {
-    value: "multi-conta",
-    question: "Como funciona o pool multi-conta da Workers AI?",
-    answer:
-      "Basta separar múltiplos IDs em CF_ACCOUNT_ID e os respectivos tokens em CF_API_TOKEN por vírgula na mesma ordem. Se uma conta bater limite 429 ou demorar para responder, o Ace rotaciona para a próxima conta automaticamente.",
   },
 ];
 
