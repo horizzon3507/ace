@@ -77,14 +77,14 @@ Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando 
 
 ## Website
 
-O site institucional e catálogo de comandos fica em [`website/`](website/), construído com Bun, React, TypeScript, Tailwind CSS v4 e o design system **Quartz** (`design.how`).
+O website multi-página (landing, catálogo de comandos, página do agente de IA, documentação completa e changelog) fica em [`website/`](website/), construído com Bun, React, TypeScript, Tailwind CSS v4 e o design system **Lime** (`design.how`) retunado para o **Ace Blue** (`#648DE5`).
 
 ```sh
 cd website
 bun install
 bun run dev        # servidor local do site
 bun run build      # typecheck + build de produção
-bun run lint       # npx eslint -c quartz.eslint.config.mjs .
+bun run lint       # npx eslint -c lime.eslint.config.mjs .
 ```
 
 ## Dados
