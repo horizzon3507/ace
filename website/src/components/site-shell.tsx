@@ -21,11 +21,15 @@ type SiteShellProps = {
   readonly children: ReactNode;
 };
 
-const NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
+const HEADER_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
   { id: "home", label: "Início" },
   { id: "commands", label: "Comandos" },
   { id: "agent", label: "Agente IA" },
   { id: "docs", label: "Docs" },
+];
+
+const ALL_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
+  ...HEADER_NAV_ITEMS,
   { id: "changelog", label: "Changelog" },
 ];
 
@@ -74,16 +78,13 @@ export function SiteShell({
               <span className="text-base font-semibold tracking-tight text-fg">
                 {ACE_META.name}
               </span>
-              <Badge variant="outline" className="hidden sm:inline-flex">
-                {ACE_META.version}
-              </Badge>
             </a>
 
             <nav
               aria-label="Navegação principal"
               className="hidden items-center gap-1 md:flex"
             >
-              {NAV_ITEMS.map((item) => {
+              {HEADER_NAV_ITEMS.map((item) => {
                 const active = route.page === item.id;
                 return (
                   <Button
@@ -146,7 +147,7 @@ export function SiteShell({
           </SheetHeader>
           <SheetBody>
             <List className="-mx-4">
-              {NAV_ITEMS.map((item) => (
+              {ALL_NAV_ITEMS.map((item) => (
                 <ListItem
                   key={item.id}
                   title={item.label}
@@ -187,7 +188,7 @@ export function SiteShell({
             <div className="flex flex-col gap-2 md:col-span-2">
               <span className="text-sm font-semibold text-fg">Páginas</span>
               <div className="flex flex-col gap-1">
-                {NAV_ITEMS.map((item) => (
+                {ALL_NAV_ITEMS.map((item) => (
                   <a
                     key={item.id}
                     href={routeHref(item.id)}

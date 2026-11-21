@@ -15,6 +15,14 @@ import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/docs";
 
 type AgentPreviewProps = {
   readonly initialId?: string;
+  readonly compact?: boolean;
+};
+
+const SCENARIO_EXPRESSION: Readonly<Record<string, string>> = {
+  canvas: "./assets/expressions/ace-09-empolgado.png",
+  weather: "./assets/expressions/ace-12-pensativo.png",
+  market: "./assets/expressions/ace-03-piscada.png",
+  deep: "./assets/expressions/ace-02-feliz.png",
 };
 
 function findScenarioBySuggestion(
@@ -37,21 +45,37 @@ function findScenarioBySuggestion(
   return fallback;
 }
 
-export function AgentPreview({ initialId = "canvas" }: AgentPreviewProps) {
+export function AgentPreview({
+  initialId = "canvas",
+  compact = false,
+}: AgentPreviewProps) {
   const initial =
     AI_DEMO_SCENARIOS.find((s) => s.id === initialId) ?? AI_DEMO_SCENARIOS[0]!;
   const [scenario, setScenario] = useState<AiDemoScenario>(initial);
+  const faceSrc =
+    SCENARIO_EXPRESSION[scenario.id] ?? "./assets/expressions/ace-02-feliz.png";
 
   return (
     <Card variant="outline">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Exemplo no Fluxer</CardTitle>
-          <Badge variant="accent">{scenario.tier}</Badge>
+          <div className="flex items-center gap-3">
+            <img
+              src={faceSrc}
+              alt=""
+              width={32}
+              height={32}
+              className="size-8 shrink-0"
+            />
+            <CardTitle>{compact ? "Bate-papo com o Ace" : "Exemplo no Fluxer"}</CardTitle>
+          </div>
+          {!compact && <Badge variant="accent">{scenario.tier}</Badge>}
         </div>
-        <CardDescription>
-          <span className="font-mono">{scenario.model}</span>
-        </CardDescription>
+        {!compact && (
+          <CardDescription>
+            <span className="font-mono">{scenario.model}</span>
+          </CardDescription>
+        )}
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
