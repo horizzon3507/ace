@@ -34,7 +34,7 @@ const HERO_BACK_FACES: readonly { readonly src: string; readonly alt: string }[]
   { src: "./assets/expressions/ace-02-feliz.png", alt: "Ace feliz" },
   { src: "./assets/expressions/ace-03-piscada.png", alt: "Ace piscando" },
   { src: "./assets/expressions/ace-09-empolgado.png", alt: "Ace empolgado" },
-  { src: "./assets/expressions/ace-13-encantado.png", alt: "Ace encantado" },
+  { src: "./assets/expressions/ace-04-sonolento.png", alt: "Ace sonolento" },
 ];
 
 const CHANNEL_SCENES: readonly ChannelScene[] = [
@@ -175,16 +175,16 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="grid min-h-52 place-items-center py-6 sm:min-h-64 lg:col-span-6">
-          <div className="col-start-1 row-start-1 flex w-full max-w-md -translate-y-6 items-center justify-between gap-2 sm:max-w-lg sm:-translate-y-7 sm:gap-4">
+        <div className="flex flex-wrap items-center justify-center gap-6 py-4 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
+          <div className="flex items-center -space-x-3 sm:-space-x-4">
             {HERO_BACK_FACES.map((face) => (
               <img
                 key={face.src}
                 src={face.src}
                 alt={face.alt}
-                width={84}
-                height={84}
-                className="size-16 shrink-0 sm:size-20"
+                width={80}
+                height={80}
+                className="size-16 shrink-0 rounded-full ring-4 ring-page sm:size-20"
               />
             ))}
           </div>
@@ -192,9 +192,9 @@ export function HomePage() {
           <img
             src="./assets/expressions/ace-principal-animado.png"
             alt="Ace animado"
-            width={160}
-            height={160}
-            className="pointer-events-none relative z-10 col-start-1 row-start-1 size-32 translate-y-6 shrink-0 sm:size-40 sm:translate-y-7"
+            width={112}
+            height={112}
+            className="size-24 shrink-0 sm:size-28"
           />
         </div>
       </section>
