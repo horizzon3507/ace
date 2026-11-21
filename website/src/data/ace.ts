@@ -1,6 +1,5 @@
-import type { Kind } from "@/lib/quartz/kind";
-
 export type CommandCategory = "Moderação" | "Informações" | "Utilidades";
+export type ModelTierTone = "accent" | "neutral" | "outline" | "success";
 
 export type AceCommand = {
   readonly id: string;
@@ -18,14 +17,15 @@ export type AiModelProfile = {
   readonly id: string;
   readonly profile: string;
   readonly model: string;
-  readonly kind: Kind;
+  readonly tone: ModelTierTone;
+  readonly tierLabel: string;
   readonly role: string;
 };
 
 export type AiToolEntry = {
   readonly id: string;
   readonly name: string;
-  readonly kind: Kind;
+  readonly tone: ModelTierTone;
   readonly source: string;
   readonly summary: string;
 };
@@ -333,28 +333,32 @@ export const AI_MODELS: readonly AiModelProfile[] = [
     id: "classifier",
     profile: "Classificador",
     model: "@cf/cloudflare/clef-flash",
-    kind: "run",
+    tone: "outline",
+    tierLabel: "Roteador",
     role: "Classifica complexidade e intenção de ferramenta antes do turno.",
   },
   {
     id: "ultra_fast",
     profile: "Ultra rápido",
     model: "@cf/google/gemma-4-26b-a4b-it",
-    kind: "model",
+    tone: "neutral",
+    tierLabel: "26B A4B",
     role: "Saudações, respostas curtas, compactação de memória e failover.",
   },
   {
     id: "agent",
     profile: "Rápido e agente",
     model: "@cf/zai-org/glm-4.7-flash",
-    kind: "agent",
+    tone: "accent",
+    tierLabel: "Ferramentas",
     role: "Conversas médias e chamadas paralelas de ferramentas.",
   },
   {
     id: "deep",
     profile: "Profundo",
     model: "@cf/openai/gpt-oss-120b",
-    kind: "deploy",
+    tone: "success",
+    tierLabel: "120B",
     role: "Análise técnica detalhada, arquitetura e resolução de código.",
   },
 ];
@@ -363,56 +367,56 @@ export const AI_TOOLS: readonly AiToolEntry[] = [
   {
     id: "render_canvas",
     name: "render_canvas",
-    kind: "agent",
+    tone: "accent",
     source: "Yuzuha Canvas",
     summary: "Gera gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
   },
   {
     id: "web_search",
     name: "web_search",
-    kind: "run",
+    tone: "neutral",
     source: "Tavily, DuckDuckGo e Wikipedia",
     summary: "Pesquisa na web com citações de fontes e failover entre provedores.",
   },
   {
     id: "fetch_page",
     name: "fetch_page",
-    kind: "run",
+    tone: "outline",
     source: "HTTP com bloqueio anti-SSRF",
     summary: "Lê páginas públicas para extrair trechos e verificar links.",
   },
   {
     id: "weather",
     name: "weather",
-    kind: "model",
+    tone: "neutral",
     source: "Open-Meteo",
     summary: "Consulta clima atual e previsão por cidade sem precisar de chave.",
   },
   {
     id: "market_quote",
     name: "market_quote",
-    kind: "key",
+    tone: "neutral",
     source: "Yahoo Finance, AwesomeAPI e Brapi",
     summary: "Cotações de ações, índices, câmbio e criptomoedas em tempo real.",
   },
   {
     id: "sports",
     name: "sports",
-    kind: "run",
+    tone: "neutral",
     source: "ESPN",
     summary: "Placares ao vivo, agenda de partidas e classificações.",
   },
   {
     id: "calculate",
     name: "calculate",
-    kind: "deploy",
+    tone: "success",
     source: "Avaliador local seguro",
     summary: "Cálculos matemáticos e conversões de unidade sem chamada externa.",
   },
   {
     id: "create_embed",
     name: "create_embed",
-    kind: "deploy",
+    tone: "outline",
     source: "Tokens de marca do Ace",
     summary: "Monta embeds estruturados prontos para envio no canal.",
   },
