@@ -369,11 +369,14 @@ function toFluxerAttachment(file: AiAttachment): SDK.AttachmentBuilder {
   });
 }
 
-function maxTokensForProfile(profile: string, cap: number): number {
+function maxTokensForProfile(profile: string, cap: number, model = ''): number {
   if (profile === 'ultra_fast') return Math.min(cap, 160);
   if (profile === 'fast') return Math.min(cap, 420);
   if (profile === 'agent') return Math.min(cap, 520);
-  if (profile === 'deep') return Math.min(cap, 650);
+  if (profile === 'deep') {
+    // Modelos OpenAI GPT-OSS contam reasoning interno dentro de max_tokens.
+    return model.startsWith('@cf/openai/gpt-oss-') ? Math.max(cap, 1_500) : Math.min(cap, 650);
+  }
   return cap;
 }
 
@@ -602,8 +605,10 @@ export async function handleAiMessage(
     const hasWebTools =
       decision.tools.includes('web_search') || decision.tools.includes('fetch_page');
 
+    const primaryModel = config.models[decision.profile];
     const systemPrompt = buildSystemPrompt({
       now: new Date(nowMs),
+      model: primaryModel,
       hasTools,
       hasWebTools,
       memorySummary: conversation.summary,
@@ -631,7 +636,11 @@ export async function handleAiMessage(
     let totalGenMs = 0;
     let hasStreamed = false;
 
-    const stepMaxTokens = maxTokensForProfile(decision.profile, config.maxCompletionTokens);
+    const stepMaxTokens = maxTokensForProfile(
+      decision.profile,
+      config.maxCompletionTokens,
+      primaryModel,
+    );
     const canvasEnabled = activeToolNames.includes('render_canvas');
     let allowToolsNextStep = hasTools;
     let calledCreateEmbed = false;

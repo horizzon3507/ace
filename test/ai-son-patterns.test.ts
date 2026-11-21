@@ -28,18 +28,18 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-test('DEFAULT_MODELS usa arquitetura multi-modelo por perfil + classificador clef-flash e envia parallel_tool_calls', () => {
+test('DEFAULT_MODELS usa arquitetura multi-modelo sem Llama (Gemma 4, GLM 4.7 Flash, GPT-OSS 120B) + clef-flash', () => {
   assert.equal(DEFAULT_MODELS.ultra_fast, '@cf/google/gemma-4-26b-a4b-it');
   assert.equal(DEFAULT_MODELS.fast, '@cf/zai-org/glm-4.7-flash');
-  assert.equal(DEFAULT_MODELS.agent, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
-  assert.equal(DEFAULT_MODELS.deep, '@cf/qwen/qwen3.8-27b');
+  assert.equal(DEFAULT_MODELS.agent, '@cf/zai-org/glm-4.7-flash');
+  assert.equal(DEFAULT_MODELS.deep, '@cf/openai/gpt-oss-120b');
   assert.equal(DEFAULT_MODELS.fallback, '@cf/google/gemma-4-26b-a4b-it');
 
   const cfg = loadAiConfig({ CF_ACCOUNT_ID: 'acc', CF_API_TOKEN: 'tok' });
   assert.equal(cfg.classifierEnabled, true);
   assert.equal(cfg.classifierModel, '@cf/cloudflare/clef-flash');
 
-  const payload = buildChatPayload({
+  const agentPayload = buildChatPayload({
     model: DEFAULT_MODELS.agent,
     messages: [{ role: 'user', content: 'oi' }],
     tools: [
@@ -50,8 +50,26 @@ test('DEFAULT_MODELS usa arquitetura multi-modelo por perfil + classificador cle
     ],
     disableThinking: true,
   });
-  assert.equal(payload.parallel_tool_calls, true);
-  assert.deepEqual(payload.chat_template_kwargs, { enable_thinking: false });
+  assert.equal(agentPayload.parallel_tool_calls, true);
+  assert.deepEqual(agentPayload.chat_template_kwargs, { enable_thinking: false });
+
+  const deepPayload = buildChatPayload({
+    model: DEFAULT_MODELS.deep,
+    messages: [{ role: 'user', content: 'analise arquitetura' }],
+    disableThinking: true,
+    reasoningEffort: 'low',
+    maxTokens: 1100,
+  });
+  assert.equal(deepPayload.reasoning_effort, 'low');
+  assert.equal(deepPayload.chat_template_kwargs, undefined);
+  assert.equal(deepPayload.max_tokens, 1100);
+
+  const deepPrompt = buildSystemPrompt({
+    model: DEFAULT_MODELS.deep,
+    hasTools: false,
+    hasWebTools: false,
+  });
+  assert.match(deepPrompt, /calibração de voz \(deep\)/);
 });
 
 test('parseMemos extrai user e guild, limpa texto e bloqueia escopos inválidos ou segredos', () => {

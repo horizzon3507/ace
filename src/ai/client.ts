@@ -157,6 +157,10 @@ function isReflectionBeamModel(model: string): boolean {
   return model.startsWith('reflection-ai/beam-');
 }
 
+function isOpenAiReasoningModel(model: string): boolean {
+  return model.startsWith('@cf/openai/gpt-oss-');
+}
+
 function isWorkersAiModel(model: string): boolean {
   return model.startsWith('@cf/');
 }
@@ -276,6 +280,7 @@ export function parseCompletionEnvelope(
 
 export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompletionPayload {
   const isBeam = isReflectionBeamModel(options.model);
+  const isOpenAiReasoning = isOpenAiReasoningModel(options.model);
   const isWorkersAi = isWorkersAiModel(options.model);
   const hasTools = Boolean(options.tools && options.tools.length > 0);
   const useStream = options.stream !== false;
@@ -307,12 +312,17 @@ export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompleti
             ? { reasoning_effort: options.reasoningEffort }
             : {}),
         }
-      : {
-          ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
-          ...(isWorkersAi && options.disableThinking === true
-            ? { chat_template_kwargs: { enable_thinking: false } }
-            : {}),
-        }),
+      : isOpenAiReasoning
+        ? {
+            ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
+            reasoning_effort: options.reasoningEffort ?? 'low',
+          }
+        : {
+            ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
+            ...(isWorkersAi && options.disableThinking === true
+              ? { chat_template_kwargs: { enable_thinking: false } }
+              : {}),
+          }),
   };
 }
 

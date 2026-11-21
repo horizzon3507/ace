@@ -22,8 +22,8 @@ const dummyCtx: ToolExecutionContext = {
     models: {
       ultra_fast: '@cf/google/gemma-4-26b-a4b-it',
       fast: '@cf/zai-org/glm-4.7-flash',
-      agent: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-      deep: '@cf/qwen/qwen3.8-27b',
+      agent: '@cf/zai-org/glm-4.7-flash',
+      deep: '@cf/openai/gpt-oss-120b',
       fallback: '@cf/google/gemma-4-26b-a4b-it',
     },
     classifierEnabled: false,

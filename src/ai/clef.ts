@@ -119,9 +119,9 @@ export async function classifyWithClef(
               'Classifique a complexidade e o tamanho ideal de resposta para a mensagem do usuário.',
             criteria: {
               ultra_fast:
-                'saudação, papo curto, zoeira rápida ou pergunta direta respondível em 1-2 frases',
-              fast: 'explicação média, dúvida técnica comum, opinião, conversa normal sem pesquisa profunda',
-              deep: 'análise longa, arquitetura complexa, comparação detalhada, código extenso ou pesquisa aprofundada',
+                'saudação, reação, papo casual curtíssimo, zoeira rápida ou fato simples de 1 frase',
+              fast: 'opinião, recomendação, comparação curta, dúvida técnica comum, explicação média ou conversa normal',
+              deep: 'análise profunda, arquitetura complexa, comparação detalhada com tradeoffs, código extenso ou pesquisa aprofundada',
             },
           },
           canvas: {
