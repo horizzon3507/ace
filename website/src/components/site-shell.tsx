@@ -46,6 +46,10 @@ export function SiteShell({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [route.hash]);
+
   return (
     <div className="flex min-h-dvh flex-col bg-page text-fg">
       <header
@@ -151,7 +155,6 @@ export function SiteShell({
                   key={item.id}
                   title={item.label}
                   href={routeHref(item.id)}
-                  onClick={() => setMenuOpen(false)}
                 />
               ))}
             </List>

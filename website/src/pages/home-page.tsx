@@ -71,22 +71,24 @@ export function HomePage() {
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 sm:py-16">
       <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-4">
             <img
               src="./assets/ace.svg"
               alt="Esfera azul do Ace"
-              width={44}
-              height={44}
-              className="size-11 shrink-0"
+              width={48}
+              height={48}
+              className="mt-1 size-12 shrink-0"
             />
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+              O bot multifuncional do Fluxer, direto nos comandos e rápido no
+              agente de IA.
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
             <Status status="done" label="Online no Fluxer" />
             <Badge variant="accent">Canary 1.0</Badge>
           </div>
-
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-            O bot multifuncional do Fluxer, direto nos comandos e rápido no
-            agente de IA.
-          </h1>
 
           <p className="max-w-prose text-base leading-normal text-fg-2">
             Moderação com validação real de hierarquia, utilidades de mídia e
