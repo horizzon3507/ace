@@ -8,7 +8,6 @@ import {
   Sheet,
   SheetBody,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/lime/ui/sheet";
@@ -45,7 +44,7 @@ export function DocsPage({ slug }: DocsPageProps) {
     0,
     DOCS_PAGES.findIndex((doc) => doc.slug === slug),
   );
-  const current = DOCS_PAGES[currentIndex] ?? DOCS_PAGES[0]!;
+  const current = DOCS_PAGES[currentIndex]!;
   const previous = currentIndex > 0 ? DOCS_PAGES[currentIndex - 1] : undefined;
   const next =
     currentIndex < DOCS_PAGES.length - 1
@@ -69,9 +68,6 @@ export function DocsPage({ slug }: DocsPageProps) {
         <SheetContent>
           <SheetHeader>
             <SheetTitle>Documentação</SheetTitle>
-            <SheetDescription>
-              Escolha um guia para abrir.
-            </SheetDescription>
           </SheetHeader>
           <SheetBody>
             <List className="-mx-4">
@@ -123,12 +119,9 @@ export function DocsPage({ slug }: DocsPageProps) {
 
         <article className="flex min-w-0 flex-col gap-10 lg:col-span-9">
           <header className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-                {current.title}
-              </h1>
-              <Badge variant="accent">{current.group}</Badge>
-            </div>
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+              {current.title}
+            </h1>
             <p className="max-w-prose text-base leading-normal text-fg-2">
               {current.summary}
             </p>

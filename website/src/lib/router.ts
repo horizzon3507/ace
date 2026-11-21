@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export type RouteId = "home" | "commands" | "agent" | "docs" | "changelog";
 
@@ -54,7 +54,7 @@ export function routeHref(page: RouteId, docSlug?: string): string {
 
 export function useRoute() {
   const [route, setRoute] = useState<ParsedRoute>(() =>
-    parseRoute(typeof window !== "undefined" ? window.location.hash : "#/"),
+    parseRoute(window.location.hash),
   );
 
   useEffect(() => {
@@ -66,14 +66,5 @@ export function useRoute() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const navigate = useCallback((href: string) => {
-    const next = href.startsWith("#") ? href : `#${href}`;
-    if (window.location.hash === next) {
-      window.scrollTo({ top: 0, behavior: "auto" });
-      return;
-    }
-    window.location.hash = next;
-  }, []);
-
-  return { route, navigate };
+  return { route };
 }

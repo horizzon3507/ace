@@ -8,7 +8,6 @@ import {
   Sheet,
   SheetBody,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/lime/ui/sheet";
@@ -144,9 +143,6 @@ export function SiteShell({
         <SheetContent>
           <SheetHeader>
             <SheetTitle>Navegação</SheetTitle>
-            <SheetDescription>
-              Acesse as páginas e a documentação do Ace.
-            </SheetDescription>
           </SheetHeader>
           <SheetBody>
             <List className="-mx-4">
@@ -269,8 +265,12 @@ export function SiteShell({
           <Separator decorative />
 
           <div className="flex flex-col gap-2 text-sm text-fg-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>Ace para Fluxer, construído sobre {ACE_META.framework}.</span>
-            <span>Código aberto sob licença {ACE_META.licenseName}.</span>
+            <span>
+              {ACE_META.name} {ACE_META.version}
+            </span>
+            <span>
+              {ACE_META.framework}, {ACE_META.licenseName}
+            </span>
           </div>
         </div>
       </footer>

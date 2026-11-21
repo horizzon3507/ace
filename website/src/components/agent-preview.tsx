@@ -46,11 +46,11 @@ export function AgentPreview({ initialId = "canvas" }: AgentPreviewProps) {
     <Card variant="outline">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Simulação do agente no Fluxer</CardTitle>
+          <CardTitle>Exemplo no Fluxer</CardTitle>
           <Badge variant="accent">{scenario.tier}</Badge>
         </div>
         <CardDescription>
-          Modelo ativo: <span className="font-mono">{scenario.model}</span>
+          <span className="font-mono">{scenario.model}</span>
         </CardDescription>
       </CardHeader>
 

@@ -11,7 +11,6 @@ import { Button } from "@/components/lime/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -19,7 +18,6 @@ import {
 import { CopyButton } from "@/components/lime/ui/copy-button";
 import { List, ListItem } from "@/components/lime/ui/list";
 import { Separator } from "@/components/lime/ui/separator";
-import { Status } from "@/components/lime/ui/status";
 import {
   Table,
   TableBody,
@@ -46,14 +44,14 @@ import {
 import { LANDING_FAQ } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 
-const FEATURED_COMMAND_IDS = [
+const FEATURED_COMMAND_IDS = new Set([
   "ajuda",
   "setprefix",
   "autorole",
   "timeout",
   "emojidump",
   "guildinfo",
-] as const;
+]);
 
 const ENV_SNIPPET = [
   "FLUXER_BOT_TOKEN=seu-token-do-fluxer",
@@ -63,9 +61,9 @@ const ENV_SNIPPET = [
 ].join("\n");
 
 export function HomePage() {
-  const featuredCommands = FEATURED_COMMAND_IDS.map((id) =>
-    ACE_COMMANDS.find((cmd) => cmd.id === id),
-  ).filter((cmd): cmd is NonNullable<typeof cmd> => cmd !== undefined);
+  const featuredCommands = ACE_COMMANDS.filter((cmd) =>
+    FEATURED_COMMAND_IDS.has(cmd.id),
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 sm:py-16">
@@ -80,21 +78,15 @@ export function HomePage() {
               className="mt-1 size-12 shrink-0"
             />
             <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-              O bot multifuncional do Fluxer, direto nos comandos e rápido no
-              agente de IA.
+              Comandos de moderação, utilidades e agente de IA para o Fluxer.
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Status status="done" label="Online no Fluxer" />
-            <Badge variant="accent">Canary 1.0</Badge>
-          </div>
-
           <p className="max-w-prose text-base leading-normal text-fg-2">
-            Moderação com validação real de hierarquia, utilidades de mídia e
-            servidor, prefixo configurável por comunidade e um agente
-            multi-modelo na Cloudflare Workers AI capaz de pesquisar, calcular e
-            gerar gráficos em PNG.
+            Moderação com checagem de hierarquia, utilidades de mídia e
+            servidor, prefixo por comunidade e um agente multi-modelo na
+            Cloudflare Workers AI que pesquisa com fontes, calcula e gera
+            gráficos em PNG.
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -133,11 +125,11 @@ export function HomePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 text-sm text-fg-2">
-            <span>{ACE_COMMANDS.length} comandos nativos</span>
+            <span>{ACE_COMMANDS.length} comandos</span>
             <div className="hidden h-4 items-center sm:flex">
               <Separator orientation="vertical" decorative />
             </div>
-            <span>{AI_TOOLS.length} ferramentas no agente IA</span>
+            <span>{AI_TOOLS.length} ferramentas IA</span>
             <div className="hidden h-4 items-center sm:flex">
               <Separator orientation="vertical" decorative />
             </div>
@@ -145,7 +137,7 @@ export function HomePage() {
             <div className="hidden h-4 items-center sm:flex">
               <Separator orientation="vertical" decorative />
             </div>
-            <span>Licença {ACE_META.licenseName}</span>
+            <span>{ACE_META.licenseName}</span>
           </div>
         </div>
 
@@ -155,28 +147,19 @@ export function HomePage() {
       </section>
 
       <section className="flex flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-            Tudo que o servidor precisa em uma única aplicação
-          </h2>
-          <p className="max-w-prose text-base text-fg-2">
-            Cada módulo foi escrito sobre {ACE_META.framework} com cache em
-            memória, respostas curtas em português e testes automatizados.
-          </p>
-        </div>
+        <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+          O que o Ace faz
+        </h2>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Moderação precisa</CardTitle>
-              <CardDescription>
-                Nove comandos com checagem de permissão e hierarquia de cargos.
-              </CardDescription>
+              <CardTitle>Moderação</CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2 text-sm text-fg-2">
+            <CardContent className="text-sm text-fg-2">
               <p>
-                Aplique kick, ban, softban, unban, timeout de até 28 dias, lock,
-                unlock, clear e purge aceitando menção, ID ou busca por nome.
+                Kick, ban, softban, unban, timeout até 28 dias, lock, unlock,
+                clear e purge com checagem de permissão e hierarquia de cargos.
               </p>
             </CardContent>
             <CardFooter>
@@ -194,15 +177,12 @@ export function HomePage() {
           <Card>
             <CardHeader>
               <CardTitle>Utilidades e mídias</CardTitle>
-              <CardDescription>
-                Consulta rápida de perfis, servidor, emojis e pacotes zip.
-              </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2 text-sm text-fg-2">
+            <CardContent className="text-sm text-fg-2">
               <p>
-                Busque avatares e banners em resolução máxima, liste emojis
-                paginados por reação ou exporte emojis e stickers em um único
-                arquivo zip.
+                Avatares e banners em resolução máxima, userinfo, guildinfo,
+                lista paginada de emojis e exportação em zip com emojidump e
+                stickerdump.
               </p>
             </CardContent>
             <CardFooter>
@@ -219,16 +199,13 @@ export function HomePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Agente IA Canary</CardTitle>
-              <CardDescription>
-                Roteamento em tempo real e geração de imagens em canvas.
-              </CardDescription>
+              <CardTitle>Agente de IA</CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2 text-sm text-fg-2">
+            <CardContent className="text-sm text-fg-2">
               <p>
-                Mencione <span className="font-mono">@Ace</span> para pesquisar
-                na web com fontes, consultar clima, bolsa, esportes e renderizar
-                gráficos e diagramas em PNG.
+                Mencione <span className="font-mono">@Ace</span>, responda uma
+                mensagem ou envie DM para pesquisar com fontes, consultar clima,
+                bolsa, esportes e gerar PNGs com render_canvas.
               </p>
             </CardContent>
             <CardFooter>
@@ -249,7 +226,7 @@ export function HomePage() {
         <div className="flex flex-col gap-4 lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg">
-              Comandos em destaque
+              Comandos principais
             </h2>
             <Button
               variant="ghost"
@@ -309,7 +286,7 @@ export function HomePage() {
               />
               <p className="text-sm text-fg-2">
                 Requer {ACE_META.runtime}. O modo dev recarrega comandos e
-                módulos quentes automaticamente ao salvar.
+                módulos quentes ao salvar.
               </p>
             </TabsContent>
 
@@ -320,8 +297,8 @@ export function HomePage() {
                 code={ENV_SNIPPET}
               />
               <p className="text-sm text-fg-2">
-                Separe múltiplas contas da Cloudflare por vírgula para habilitar
-                rotação automática e failover sem reiniciar o bot.
+                Separe múltiplas contas da Cloudflare por vírgula para rotacionar
+                automaticamente em caso de limite.
               </p>
             </TabsContent>
 
@@ -332,8 +309,8 @@ export function HomePage() {
                 code={WEBSITE_DEV_COMMANDS.join("\n")}
               />
               <p className="text-sm text-fg-2">
-                O website roda com Bun, React, TypeScript, Tailwind CSS v4 e
-                componentes Lime na paleta Ace Blue.
+                Requer Bun. O site fica isolado em{" "}
+                <span className="font-mono">website/</span>.
               </p>
             </TabsContent>
           </Tabs>
@@ -342,16 +319,9 @@ export function HomePage() {
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-col gap-2">
-            <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-              Roteamento multi-modelo na Workers AI
-            </h2>
-            <p className="max-w-prose text-base text-fg-2">
-              Em vez de mandar toda mensagem para um único modelo lento, o Ace
-              classifica o pedido em tempo real com Clef Flash e escolhe o
-              modelo certo para o turno.
-            </p>
-          </div>
+          <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Roteamento multi-modelo
+          </h2>
 
           <Button
             variant="outline"
@@ -365,7 +335,7 @@ export function HomePage() {
 
         <Table>
           <TableCaption>
-            Perfis padrão de roteamento multi-modelo na Cloudflare Workers AI
+            Perfis padrão na Cloudflare Workers AI
           </TableCaption>
           <TableHeader>
             <TableRow>
@@ -412,11 +382,7 @@ export function HomePage() {
       <section>
         <Card variant="glow">
           <CardHeader>
-            <CardTitle>Pronto para levar o Ace para o seu servidor?</CardTitle>
-            <CardDescription>
-              Adicione no Fluxer em um clique ou consulte a documentação para
-              rodar sua própria instância com multi-conta Workers AI.
-            </CardDescription>
+            <CardTitle>Adicione o Ace no Fluxer</CardTitle>
           </CardHeader>
           <CardFooter className="flex flex-wrap items-center gap-3">
             <Button

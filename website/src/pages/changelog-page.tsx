@@ -36,8 +36,7 @@ export function ChangelogPage() {
             Changelog
           </h1>
           <p className="max-w-prose text-base text-fg-2">
-            Histórico real de versões do Ace seguindo Semantic Versioning e
-            canais de release alpha, canary e stable.
+            Versões do Ace por canal: alpha, canary e stable.
           </p>
         </div>
 

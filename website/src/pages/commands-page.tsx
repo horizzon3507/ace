@@ -205,8 +205,8 @@ export function CommandsPage() {
             </EmptyIcon>
             <EmptyTitle>Nenhum comando encontrado</EmptyTitle>
             <EmptyDescription>
-              Nenhum item corresponde aos filtros atuais. Limpe a busca para
-              exibir todos os 25 comandos.
+              Limpe os filtros para mostrar todos os {ACE_COMMANDS.length}{" "}
+              comandos.
             </EmptyDescription>
             <EmptyActions>
               <Button variant="ghost" onClick={clearFilters}>
@@ -289,9 +289,9 @@ export function CommandsPage() {
                 "Detalhes do comando"
               )}
             </SheetTitle>
-            <SheetDescription>
-              {selected?.description ?? "Selecione um comando para ver detalhes."}
-            </SheetDescription>
+            {selected && (
+              <SheetDescription>{selected.description}</SheetDescription>
+            )}
           </SheetHeader>
           <SheetBody className="flex flex-col gap-5">
             {selected && (
