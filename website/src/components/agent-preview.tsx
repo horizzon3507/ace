@@ -1,0 +1,99 @@
+import { useState } from "react";
+import { FollowUps } from "@/components/lime/ai/follow-ups";
+import { Message } from "@/components/lime/ai/message";
+import { ToolCall } from "@/components/lime/ai/tool-call";
+import { Badge } from "@/components/lime/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/lime/ui/card";
+import { CopyButton } from "@/components/lime/ui/copy-button";
+import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/docs";
+
+type AgentPreviewProps = {
+  readonly initialId?: string;
+};
+
+function findScenarioBySuggestion(
+  text: string,
+  fallback: AiDemoScenario,
+): AiDemoScenario {
+  const lower = text.toLowerCase();
+  if (lower.includes("clima") || lower.includes("curitiba")) {
+    return AI_DEMO_SCENARIOS.find((s) => s.id === "weather") ?? fallback;
+  }
+  if (lower.includes("dólar") || lower.includes("ibovespa")) {
+    return AI_DEMO_SCENARIOS.find((s) => s.id === "market") ?? fallback;
+  }
+  if (lower.includes("failover") || lower.includes("pool")) {
+    return AI_DEMO_SCENARIOS.find((s) => s.id === "deep") ?? fallback;
+  }
+  if (lower.includes("gráfico") || lower.includes("clef")) {
+    return AI_DEMO_SCENARIOS.find((s) => s.id === "canvas") ?? fallback;
+  }
+  return fallback;
+}
+
+export function AgentPreview({ initialId = "canvas" }: AgentPreviewProps) {
+  const initial =
+    AI_DEMO_SCENARIOS.find((s) => s.id === initialId) ?? AI_DEMO_SCENARIOS[0]!;
+  const [scenario, setScenario] = useState<AiDemoScenario>(initial);
+
+  return (
+    <Card variant="outline">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Simulação do agente no Fluxer</CardTitle>
+          <Badge variant="accent">{scenario.tier}</Badge>
+        </div>
+        <CardDescription>
+          Modelo ativo: <span className="font-mono">{scenario.model}</span>
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent className="flex flex-col gap-4">
+        <Message from="user">
+          <span className="sr-only">Você: </span>
+          {scenario.prompt}
+        </Message>
+
+        <div className="flex flex-col gap-2" aria-live="polite">
+          {scenario.tools.map((step) => (
+            <ToolCall
+              key={`${scenario.id}-${step.label}`}
+              status="done"
+              label={step.label}
+              detail={step.detail}
+            />
+          ))}
+        </div>
+
+        <Message
+          name="Ace"
+          actions={
+            <CopyButton
+              value={scenario.prompt}
+              label="Copiar prompt de exemplo"
+              size="icon-sm"
+            />
+          }
+        >
+          {scenario.reply}
+        </Message>
+
+        <FollowUps
+          suggestions={scenario.followUps.slice(0, 3)}
+          labels={{ group: "Sugestões de exemplo para testar o agente" }}
+          onSelect={(suggestion) =>
+            setScenario((current) =>
+              findScenarioBySuggestion(suggestion, current),
+            )
+          }
+        />
+      </CardContent>
+    </Card>
+  );
+}
