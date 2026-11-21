@@ -10,7 +10,7 @@ export type AceCommand = {
   readonly description: string;
   readonly scope: "Servidor" | "Servidor e DM";
   readonly permission: string | null;
-  readonly aliasesCount: number;
+  readonly aliases: readonly string[];
 };
 
 export type AiModelProfile = {
@@ -32,7 +32,8 @@ export type AiToolEntry = {
 
 export const ACE_META = {
   name: "Ace",
-  version: "1.0.0-canary.0",
+  version: __ACE_VERSION__,
+  mainCommit: __ACE_MAIN_COMMIT__,
   defaultPrefix: "a.",
   inviteUrl:
     "https://web.fluxer.app/oauth2/authorize?client_id=1565400101596172288&scope=bot&permissions=18014398509829120",
@@ -60,7 +61,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Expulsa um membro do servidor.",
     scope: "Servidor",
     permission: "Expulsar membros",
-    aliasesCount: 8,
+    aliases: ["expulsar", "k", "exp", "kickar", "kk", "boot", "remover", "eject"],
   },
   {
     id: "ban",
@@ -71,7 +72,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Bane um membro do servidor.",
     scope: "Servidor",
     permission: "Banir membros",
-    aliasesCount: 8,
+    aliases: ["banir", "b", "banhammer", "martelo", "bn", "permaban", "hammer", "banimento"],
   },
   {
     id: "softban",
@@ -82,7 +83,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Expulsa um membro e limpa as mensagens recentes dele.",
     scope: "Servidor",
     permission: "Banir membros",
-    aliasesCount: 8,
+    aliases: ["sb", "soft", "softbanir", "banlimpo", "limpaban", "kicklimpo", "fakeban", "banirlimpar"],
   },
   {
     id: "unban",
@@ -93,7 +94,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Remove o banimento de um usuário.",
     scope: "Servidor",
     permission: "Banir membros",
-    aliasesCount: 6,
+    aliases: ["desbanir", "desban", "unb", "unbanir", "perdoar", "desbanimento"],
   },
   {
     id: "timeout",
@@ -104,7 +105,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Silencia um membro temporariamente, até 28 dias.",
     scope: "Servidor",
     permission: "Moderar membros",
-    aliasesCount: 7,
+    aliases: ["silenciar", "mute", "to", "mutar", "castigo", "time-out", "silencio"],
   },
   {
     id: "lock",
@@ -115,7 +116,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Tranca o canal para novas mensagens.",
     scope: "Servidor",
     permission: "Gerenciar cargos",
-    aliasesCount: 8,
+    aliases: ["trancar", "fechar", "cadeado", "lockar", "lck", "trava", "travar", "closechannel"],
   },
   {
     id: "unlock",
@@ -126,7 +127,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Destranca o canal novamente.",
     scope: "Servidor",
     permission: "Gerenciar cargos",
-    aliasesCount: 7,
+    aliases: ["destrancar", "abrir", "liberar", "unlockar", "ulck", "destravar", "openchannel"],
   },
   {
     id: "clear",
@@ -137,7 +138,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Apaga as últimas mensagens do canal.",
     scope: "Servidor",
     permission: "Gerenciar mensagens",
-    aliasesCount: 6,
+    aliases: ["limpar", "clean", "apagar", "cls", "limpo", "clearmsg"],
   },
   {
     id: "purge",
@@ -148,7 +149,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Apaga mensagens recentes de um membro no canal.",
     scope: "Servidor",
     permission: "Gerenciar mensagens",
-    aliasesCount: 4,
+    aliases: ["purgar", "nuke", "cleanuser", "limparuser"],
   },
   {
     id: "ajuda",
@@ -159,7 +160,11 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Lista os comandos do Ace com navegação por página.",
     scope: "Servidor e DM",
     permission: null,
-    aliasesCount: 19,
+    aliases: [
+      "help", "commands", "cmds", "ajd", "h", "menu", "ajudar", "commandslist",
+      "cmdlist", "listcommands", "comandos", "ajdlist", "assist", "socorro",
+      "aj", "helper", "commandhelp", "comandoslista",
+    ],
   },
   {
     id: "ping",
@@ -170,7 +175,11 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Mostra a latência atual do Ace.",
     scope: "Servidor e DM",
     permission: null,
-    aliasesCount: 20,
+    aliases: [
+      "latency", "ms", "pong", "latencia", "latência", "pingpong", "pings",
+      "lat", "response", "resposta", "speed", "velocidade", "delay", "p",
+      "lag", "conexao", "conexão", "latencytest", "roundtrip",
+    ],
   },
   {
     id: "uptime",
@@ -181,7 +190,10 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Mostra há quanto tempo o Ace está online.",
     scope: "Servidor e DM",
     permission: null,
-    aliasesCount: 11,
+    aliases: [
+      "up", "awake", "tempo", "acordado", "online", "upt", "alive", "vivo",
+      "tempodevida", "waketime", "ligado",
+    ],
   },
   {
     id: "changelog",
@@ -192,7 +204,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Mostra as notas de versão do Ace paginadas por reação.",
     scope: "Servidor e DM",
     permission: null,
-    aliasesCount: 7,
+    aliases: ["cl", "notas", "versoes", "releases", "novidades", "updates", "patchnotes"],
   },
   {
     id: "userinfo",
@@ -203,7 +215,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Mostra informações detalhadas de um usuário.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 7,
+    aliases: ["whois", "user", "memberinfo", "uinfo", "infouser", "usermembro", "membroinfo"],
   },
   {
     id: "guildinfo",
@@ -214,7 +226,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Mostra informações e contagens do servidor atual.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 6,
+    aliases: ["serverinfo", "server", "guild", "infoserver", "infoguild", "si"],
   },
   {
     id: "setprefix",
@@ -225,7 +237,10 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Troca o prefixo do Ace neste servidor.",
     scope: "Servidor",
     permission: "Gerenciar servidor",
-    aliasesCount: 9,
+    aliases: [
+      "prefixo", "setarprefixo", "mudarprefixo", "prefix", "mudaprefixo",
+      "trocarprefixo", "novoprefixo", "sp", "prefixset",
+    ],
   },
   {
     id: "autorole",
@@ -236,7 +251,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Define cargos automáticos para quem entra por tipo de conta.",
     scope: "Servidor",
     permission: "Gerenciar cargos",
-    aliasesCount: 3,
+    aliases: ["joinrole", "autocargo", "autojoinrole"],
   },
   {
     id: "avatar",
@@ -247,7 +262,12 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Exibe o avatar de um usuário em alta resolução.",
     scope: "Servidor e DM",
     permission: null,
-    aliasesCount: 25,
+    aliases: [
+      "av", "pfp", "profilepic", "useravatar", "userpfp", "foto", "fotoperfil",
+      "avtr", "dp", "displaypic", "userpic", "memberavatar", "mav", "ui", "ua",
+      "upfp", "usericon", "userav", "pic", "avt", "picture", "perfil", "avpic",
+      "pfpic",
+    ],
   },
   {
     id: "userbanner",
@@ -258,7 +278,11 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Exibe o banner de perfil de um usuário.",
     scope: "Servidor e DM",
     permission: null,
-    aliasesCount: 18,
+    aliases: [
+      "ub", "userbnr", "ubnr", "banner", "profilebanner", "pbanner", "usercover",
+      "cover", "ubg", "bann", "userbanners", "usbanner", "ubanner", "banneruser",
+      "ubn", "userbg", "profilebg",
+    ],
   },
   {
     id: "guildicon",
@@ -269,7 +293,13 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Exibe o ícone do servidor atual.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 30,
+    aliases: [
+      "guildavatar", "serveravatar", "servericon", "gav", "guildpfp", "serverpfp",
+      "serverimg", "guildimg", "sap", "gicon", "sicon", "serverpic", "guildpic",
+      "serveravatarpic", "guildavatarpic", "serverimage", "guildimage", "svav",
+      "gvav", "serverpfpic", "guildpfpic", "gi", "ga", "gpfp", "svicon", "gico",
+      "serverico", "svic", "iconedoservidor",
+    ],
   },
   {
     id: "guildbanner",
@@ -280,7 +310,11 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Exibe o banner do servidor atual.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 18,
+    aliases: [
+      "serverbanner", "sbanner", "gbanner", "guildbnr", "sbnr", "serverbg",
+      "guildbg", "servercover", "guildcover", "serverbannerpic", "gbg", "sbg",
+      "svbanner", "gbr", "serverbnr", "bannerdoservidor", "gb",
+    ],
   },
   {
     id: "emojilist",
@@ -291,7 +325,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Lista os emojis do servidor, 15 por página.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 4,
+    aliases: ["emojis", "listaremojis", "elist", "emojislist"],
   },
   {
     id: "emojidump",
@@ -302,7 +336,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Empacota todos os emojis do servidor em um arquivo zip.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 5,
+    aliases: ["dumpemojis", "exportaremojis", "emojisdump", "emojizip", "zipemojis"],
   },
   {
     id: "stickerdump",
@@ -313,7 +347,10 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Empacota todos os stickers do servidor em um arquivo zip.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 7,
+    aliases: [
+      "dumpstickers", "exportarstickers", "stickersdump", "stickerzip",
+      "zipstickers", "figurinhadump", "figurinhasdump",
+    ],
   },
   {
     id: "iddrop",
@@ -324,7 +361,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     description: "Lista todos os emojis do servidor em linha, separados por vírgula.",
     scope: "Servidor",
     permission: null,
-    aliasesCount: 3,
+    aliases: ["emojidrop", "dropids", "drop"],
   },
 ];
 

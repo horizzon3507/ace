@@ -63,7 +63,7 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { href: ACE_META.repoUrl, label: "Código no GitHub", external: true },
       {
         href: ACE_META.licenseUrl,
-        label: `Licença ${ACE_META.licenseName}`,
+        label: "Licença",
         external: true,
       },
     ],
@@ -275,8 +275,10 @@ export function SiteShell({
           </div>
 
           <div className="flex flex-col gap-2 border-t border-line pt-6 text-xs text-fg-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>Ace, feito para comunidades no Fluxer.</span>
-            <span>Versão 1.0 Canary, código aberto ({ACE_META.licenseName})</span>
+            <span>© horyworks 2026</span>
+            <span className="font-mono">
+              v{ACE_META.version} · {ACE_META.mainCommit}
+            </span>
           </div>
         </div>
       </footer>
