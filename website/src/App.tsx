@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SiteShell } from "@/components/site-shell";
+import { SiteShell, type ThemeMode } from "@/components/site-shell";
 import { useRoute } from "@/lib/router";
 import { AgentPage } from "@/pages/agent-page";
 import { ChangelogPage } from "@/pages/changelog-page";
@@ -7,16 +7,14 @@ import { CommandsPage } from "@/pages/commands-page";
 import { DocsPage } from "@/pages/docs-page";
 import { HomePage } from "@/pages/home-page";
 
-type StoredScheme = "light" | "dark" | null;
-
 const STORAGE_KEY = "color-scheme";
 
-function readStoredScheme(): StoredScheme {
+function readThemeMode(): ThemeMode {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
-    return value === "light" || value === "dark" ? value : null;
+    return value === "light" || value === "dark" ? value : "system";
   } catch {
-    return null;
+    return "system";
   }
 }
 
@@ -26,12 +24,10 @@ function getSystemDark(): boolean {
 
 export function App() {
   const { route } = useRoute();
-  const [storedScheme, setStoredScheme] = useState<StoredScheme>(() =>
-    readStoredScheme(),
-  );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
 
-  const dark = storedScheme ? storedScheme === "dark" : systemDark;
+  const dark = themeMode === "system" ? systemDark : themeMode === "dark";
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -40,7 +36,7 @@ export function App() {
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY) {
-        setStoredScheme(readStoredScheme());
+        setThemeMode(readThemeMode());
       }
     };
     media.addEventListener("change", onMediaChange);
@@ -62,20 +58,29 @@ export function App() {
       'meta[name="color-scheme"]',
     );
     if (meta) {
-      meta.content = storedScheme ?? "light dark";
+      meta.content = themeMode === "system" ? "light dark" : themeMode;
     }
-  }, [dark, storedScheme]);
+  }, [dark, themeMode]);
 
-  const handleToggleTheme = () => {
-    const nextDark = !dark;
-    const nextScheme: StoredScheme =
-      nextDark === getSystemDark() ? null : nextDark ? "dark" : "light";
-    setStoredScheme(nextScheme);
+  const handleCycleTheme = () => {
+    const osDark = getSystemDark();
+    const nextMode: ThemeMode =
+      themeMode === "system"
+        ? osDark
+          ? "light"
+          : "dark"
+        : (themeMode === "dark" && !osDark) || (themeMode === "light" && osDark)
+          ? osDark
+            ? "dark"
+            : "light"
+          : "system";
+
+    setThemeMode(nextMode);
     try {
-      if (nextScheme) {
-        window.localStorage.setItem(STORAGE_KEY, nextScheme);
-      } else {
+      if (nextMode === "system") {
         window.localStorage.removeItem(STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(STORAGE_KEY, nextMode);
       }
     } catch {
       // Theme still applies in memory when storage is unavailable.
@@ -85,8 +90,8 @@ export function App() {
   return (
     <SiteShell
       route={route}
-      dark={dark}
-      onToggleTheme={handleToggleTheme}
+      themeMode={themeMode}
+      onCycleTheme={handleCycleTheme}
     >
       {route.page === "home" && <HomePage />}
       {route.page === "commands" && <CommandsPage />}

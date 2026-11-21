@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Message } from "@/components/lime/ai/message";
 import { ToolCall } from "@/components/lime/ai/tool-call";
 import { Button } from "@/components/lime/ui/button";
@@ -9,19 +9,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/lime/ui/card";
-import { Chip } from "@/components/lime/ui/chip";
-import { CopyButton } from "@/components/lime/ui/copy-button";
 import { List, ListItem } from "@/components/lime/ui/list";
-import { ACE_COMMANDS, ACE_META } from "@/data/ace";
+import { ACE_META } from "@/data/ace";
 import { routeHref } from "@/lib/router";
-
-type HeroReaction = {
-  readonly id: string;
-  readonly label: string;
-  readonly face: string;
-  readonly faceAlt: string;
-  readonly reply: string;
-};
 
 type ChannelScene = {
   readonly id: string;
@@ -30,8 +20,7 @@ type ChannelScene = {
   readonly face: string;
   readonly userText: string;
   readonly toolStep?: { readonly label: string; readonly detail: string };
-  readonly botText: string;
-  readonly copyValue: string;
+  readonly botContent: ReactNode;
 };
 
 type HighlightItem = {
@@ -41,28 +30,11 @@ type HighlightItem = {
   readonly face: string;
 };
 
-const HERO_REACTIONS: readonly HeroReaction[] = [
-  {
-    id: "chat",
-    label: "Dar um oi",
-    face: "./assets/expressions/ace-02-feliz.png",
-    faceAlt: "Ace sorrindo",
-    reply: "e aí! só me chamar no chat que eu ajudo sua comunidade na hora.",
-  },
-  {
-    id: "grafico",
-    label: "Criar gráfico",
-    face: "./assets/expressions/ace-09-empolgado.png",
-    faceAlt: "Ace empolgado",
-    reply: "manda os dados que eu desenho o gráfico e envio a imagem no canal.",
-  },
-  {
-    id: "clima",
-    label: "Ver o clima",
-    face: "./assets/expressions/ace-12-pensativo.png",
-    faceAlt: "Ace pensativo",
-    reply: "confiro a previsão do tempo e já trago o resumo certinho pra você.",
-  },
+const HERO_BACK_FACES: readonly { readonly src: string; readonly alt: string }[] = [
+  { src: "./assets/expressions/ace-02-feliz.png", alt: "Ace feliz" },
+  { src: "./assets/expressions/ace-03-piscada.png", alt: "Ace piscando" },
+  { src: "./assets/expressions/ace-09-empolgado.png", alt: "Ace empolgado" },
+  { src: "./assets/expressions/ace-13-encantado.png", alt: "Ace encantado" },
 ];
 
 const CHANNEL_SCENES: readonly ChannelScene[] = [
@@ -70,29 +42,27 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     id: "papo-ia",
     channel: "#papo-ia",
     topic: "converse, tire dúvidas ou peça imagens direto no chat",
-    face: "./assets/expressions/ace-09-empolgado.png",
+    face: "./assets/expressions/ace-01-normal.png",
     userText: "@Ace faz um gráfico comparando os jogos mais votados da semana",
     toolStep: {
       label: "Desenhou o gráfico em imagem",
       detail: "Pronto no chat",
     },
-    botText:
+    botContent:
       "pronto, mandei a imagem aqui! se quiser trocar as cores ou adicionar outro jogo, é só avisar.",
-    copyValue: "@Ace faz um gráfico de barras com esses dados",
   },
   {
     id: "geral",
     channel: "#geral",
     topic: "clima, cotações, placares e pesquisas com fontes",
-    face: "./assets/expressions/ace-12-pensativo.png",
+    face: "./assets/expressions/ace-02-feliz.png",
     userText: "@Ace quanto tá o dólar hoje e vai chover em São Paulo?",
     toolStep: {
       label: "Buscou cotação e previsão do tempo",
       detail: "Com fontes",
     },
-    botText:
+    botContent:
       "trouxe os dois pra você: dólar atualizado agora e previsão de chuva leve no fim da tarde em SP, com os links de referência logo abaixo.",
-    copyValue: "@Ace como está o tempo hoje em São Paulo?",
   },
   {
     id: "moderacao",
@@ -100,9 +70,18 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     topic: "mantenha o servidor tranquilo em segundos",
     face: "./assets/expressions/ace-03-piscada.png",
     userText: "a.timeout @fulano 10m flood no chat",
-    botText:
-      "pronto, deixei o chat quietinho por 10 minutos e deixei o motivo salvo.",
-    copyValue: "a.timeout @usuario 10m flood",
+    botContent: (
+      <div className="flex flex-col gap-1">
+        <span>
+          <strong className="font-semibold">fulano</strong> foi{" "}
+          <strong className="font-semibold">silenciado</strong> por{" "}
+          <strong className="font-semibold">10m</strong>.
+        </span>
+        <span className="text-xs text-fg-3">
+          ╰ Motivo: flood no chat | ID: 1284901234567890
+        </span>
+      </div>
+    ),
   },
   {
     id: "midias",
@@ -110,9 +89,15 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     topic: "baixe avatares, emojis e figurinhas do servidor",
     face: "./assets/expressions/ace-13-encantado.png",
     userText: "a.emojidump",
-    botText:
-      "tá na mão! juntei todos os emojis do servidor num arquivo só pra você baixar.",
-    copyValue: "a.emojidump",
+    botContent: (
+      <span>
+        Empacotei <strong className="font-semibold">42</strong> emojis em{" "}
+        <code className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-sm">
+          emojis-servidor.zip
+        </code>
+        !
+      </span>
+    ),
   },
 ];
 
@@ -141,11 +126,8 @@ const COMMUNITY_HIGHLIGHTS: readonly HighlightItem[] = [
 ];
 
 export function HomePage() {
-  const [reactionId, setReactionId] = useState("chat");
   const [channelId, setChannelId] = useState("papo-ia");
 
-  const reaction =
-    HERO_REACTIONS.find((item) => item.id === reactionId) ?? HERO_REACTIONS[0]!;
   const scene =
     CHANNEL_SCENES.find((item) => item.id === channelId) ?? CHANNEL_SCENES[0]!;
 
@@ -188,39 +170,32 @@ export function HomePage() {
               render={<a href={routeHref("commands")} />}
               nativeButton={false}
             >
-              Ver os {ACE_COMMANDS.length} comandos
+              Ver comandos
             </Button>
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col items-center gap-6 rounded-sheet bg-accent-wash px-6 py-8 text-center sm:px-10 sm:py-12 lg:col-span-6">
-          <img
-            src={reaction.face}
-            alt={reaction.faceAlt}
-            width={152}
-            height={152}
-            className="size-32 shrink-0 sm:size-38"
-          />
-
-          <p className="max-w-sm text-base leading-normal font-medium text-fg">
-            “{reaction.reply}”
-          </p>
-
-          <div
-            role="group"
-            aria-label="Testar respostas rápidas do Ace"
-            className="flex flex-wrap items-center justify-center gap-2"
-          >
-            {HERO_REACTIONS.map((item) => (
-              <Chip
-                key={item.id}
-                pressed={item.id === reaction.id}
-                onPressedChange={() => setReactionId(item.id)}
-              >
-                {item.label}
-              </Chip>
+        <div className="grid min-h-52 place-items-center py-6 sm:min-h-64 lg:col-span-6">
+          <div className="col-start-1 row-start-1 flex w-full max-w-md -translate-y-6 items-center justify-between gap-2 sm:max-w-lg sm:-translate-y-7 sm:gap-4">
+            {HERO_BACK_FACES.map((face) => (
+              <img
+                key={face.src}
+                src={face.src}
+                alt={face.alt}
+                width={84}
+                height={84}
+                className="size-16 shrink-0 sm:size-20"
+              />
             ))}
           </div>
+
+          <img
+            src="./assets/expressions/ace-principal-animado.png"
+            alt="Ace animado"
+            width={160}
+            height={160}
+            className="pointer-events-none relative z-10 col-start-1 row-start-1 size-32 translate-y-6 shrink-0 sm:size-40 sm:translate-y-7"
+          />
         </div>
       </section>
 
@@ -235,7 +210,7 @@ export function HomePage() {
             render={<a href={routeHref("agent")} />}
             nativeButton={false}
           >
-            Conhecer a IA do Ace
+            Conhecer o agente
           </Button>
         </div>
 
@@ -263,28 +238,20 @@ export function HomePage() {
           </div>
 
           <div className="flex min-w-0 flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <img
-                  src={scene.face}
-                  alt=""
-                  width={36}
-                  height={36}
-                  className="size-9 shrink-0"
-                />
-                <div className="flex min-w-0 flex-col">
-                  <span className="font-mono text-sm font-semibold text-fg">
-                    {scene.channel}
-                  </span>
-                  <span className="text-xs text-fg-2">{scene.topic}</span>
-                </div>
-              </div>
-
-              <CopyButton
-                value={scene.copyValue}
-                label={`Copiar exemplo de ${scene.channel}`}
-                size="icon-sm"
+            <div className="flex items-center gap-3 border-b border-line pb-4">
+              <img
+                src={scene.face}
+                alt=""
+                width={36}
+                height={36}
+                className="size-9 shrink-0"
               />
+              <div className="flex min-w-0 flex-col">
+                <span className="font-mono text-sm font-semibold text-fg">
+                  {scene.channel}
+                </span>
+                <span className="text-xs text-fg-2">{scene.topic}</span>
+              </div>
             </div>
 
             <div className="flex flex-col gap-4">
@@ -303,7 +270,7 @@ export function HomePage() {
                 </div>
               )}
 
-              <Message name="Ace">{scene.botText}</Message>
+              <Message name="Ace">{scene.botContent}</Message>
             </div>
           </div>
         </div>
@@ -330,7 +297,7 @@ export function HomePage() {
               render={<a href={routeHref("agent")} />}
               nativeButton={false}
             >
-              Conhecer a IA do Ace
+              Conhecer o agente
             </Button>
             <Button
               variant="ghost"
@@ -409,11 +376,11 @@ export function HomePage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="max-w-prose text-base leading-normal">
-                Adicione no Fluxer em um clique e mande{" "}
-                <span className="font-mono">a.ajuda</span> no canal para começar.
+                Leve o Ace para a sua comunidade e comece a usar na hora para
+                conversar no chat, gerar imagens e organizar o servidor.
               </CardContent>
             </div>
-            <CardFooter className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <CardFooter className="flex flex-col items-stretch gap-4 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 variant="solid"
                 size="lg"
@@ -429,15 +396,12 @@ export function HomePage() {
               >
                 Adicionar ao Fluxer
               </Button>
-              <Button
-                variant="ghost"
-                size="lg"
-                className="w-full sm:w-auto"
-                render={<a href={routeHref("commands")} />}
-                nativeButton={false}
+              <a
+                href={routeHref("commands")}
+                className="inline-flex min-h-6 items-center justify-center rounded-sm text-sm font-medium underline underline-offset-4 hover:opacity-80"
               >
                 Lista de comandos
-              </Button>
+              </a>
             </CardFooter>
           </Card>
         </div>
@@ -456,7 +420,7 @@ export function HomePage() {
                 conta própria.
               </CardContent>
             </div>
-            <CardFooter className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <CardFooter className="flex flex-col items-stretch gap-4 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 variant="outline"
                 className="w-full sm:w-auto"
@@ -465,16 +429,14 @@ export function HomePage() {
               >
                 Ver passo a passo
               </Button>
-              <Button
-                variant="ghost"
-                className="w-full sm:w-auto"
-                render={
-                  <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
-                }
-                nativeButton={false}
+              <a
+                href={ACE_META.repoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-6 items-center justify-center rounded-sm text-sm font-medium text-fg-2 underline underline-offset-4 hover:text-fg"
               >
                 Abrir GitHub
-              </Button>
+              </a>
             </CardFooter>
           </Card>
         </div>

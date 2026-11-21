@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Asleep, Icon, Light, Menu } from "@/components/lime/icon";
+import {
+  Asleep,
+  Icon,
+  Light,
+  Menu,
+  Mobile,
+  Screen,
+  Tablet,
+} from "@/components/lime/icon";
 import { Button } from "@/components/lime/ui/button";
 import { List, ListItem } from "@/components/lime/ui/list";
 import {
@@ -12,10 +20,14 @@ import {
 import { ACE_META } from "@/data/ace";
 import { routeHref, type ParsedRoute, type RouteId } from "@/lib/router";
 
+export type ThemeMode = "system" | "light" | "dark";
+
+type DeviceKind = "mobile" | "tablet" | "desktop";
+
 type SiteShellProps = {
   readonly route: ParsedRoute;
-  readonly dark: boolean;
-  readonly onToggleTheme: () => void;
+  readonly themeMode: ThemeMode;
+  readonly onCycleTheme: () => void;
   readonly children: ReactNode;
 };
 
@@ -33,7 +45,7 @@ type FooterColumn = {
 const HEADER_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
   { id: "home", label: "Início" },
   { id: "commands", label: "Comandos" },
-  { id: "agent", label: "Agente IA" },
+  { id: "agent", label: "Agente" },
   { id: "docs", label: "Docs" },
 ];
 
@@ -43,7 +55,7 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { href: routeHref("home"), label: "Início" },
       { href: routeHref("commands"), label: "Comandos" },
-      { href: routeHref("agent"), label: "Agente IA" },
+      { href: routeHref("agent"), label: "Agente" },
       { href: routeHref("changelog"), label: "Novidades" },
     ],
   },
@@ -70,14 +82,39 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
   },
 ];
 
+function detectDeviceKind(): DeviceKind {
+  const width = window.innerWidth;
+  const ua = navigator.userAgent;
+  if (
+    /iPad|Tablet|PlayBook|Silk/i.test(ua) ||
+    (/Android/i.test(ua) && !/Mobile/i.test(ua))
+  ) {
+    return "tablet";
+  }
+  if (/Mobi|iPhone|iPod|Android/i.test(ua) || width < 640) {
+    return "mobile";
+  }
+  if (width < 1024 && window.matchMedia("(pointer: coarse)").matches) {
+    return "tablet";
+  }
+  return "desktop";
+}
+
+function themeLabel(mode: ThemeMode): string {
+  if (mode === "light") return "Tema claro (clique para alternar)";
+  if (mode === "dark") return "Tema escuro (clique para alternar)";
+  return "Tema do sistema (clique para alternar)";
+}
+
 export function SiteShell({
   route,
-  dark,
-  onToggleTheme,
+  themeMode,
+  onCycleTheme,
   children,
 }: SiteShellProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [device, setDevice] = useState<DeviceKind>(() => detectDeviceKind());
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -87,8 +124,19 @@ export function SiteShell({
   }, []);
 
   useEffect(() => {
+    const onResize = () => setDevice(detectDeviceKind());
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
     setMenuOpen(false);
   }, [route.hash]);
+
+  const systemIcon =
+    device === "mobile" ? Mobile : device === "tablet" ? Tablet : Screen;
+  const themeIcon =
+    themeMode === "light" ? Light : themeMode === "dark" ? Asleep : systemIcon;
 
   return (
     <div className="flex min-h-dvh flex-col bg-page text-fg">
@@ -106,10 +154,10 @@ export function SiteShell({
               className="flex items-center gap-2.5 rounded-control text-fg"
             >
               <img
-                src="./assets/ace.svg"
+                src="./assets/expressions/ace-01-normal.png"
                 alt=""
-                width={30}
-                height={30}
+                width={32}
+                height={32}
                 className="size-8 shrink-0"
               />
               <span className="text-base font-semibold tracking-tight text-fg">
@@ -147,11 +195,11 @@ export function SiteShell({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
-              title={dark ? "Tema claro" : "Tema escuro"}
-              onClick={onToggleTheme}
+              aria-label={themeLabel(themeMode)}
+              title={themeLabel(themeMode)}
+              onClick={onCycleTheme}
             >
-              <Icon icon={dark ? Light : Asleep} size={16} />
+              <Icon icon={themeIcon} size={16} />
             </Button>
 
             <Button
