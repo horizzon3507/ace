@@ -1,5 +1,6 @@
 import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore } from './src/ai/state.js';
+import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { bindGuildPrefixes, guildPrefix } from './src/guild-prefix.js';
 import { grantJoinRole, handleAiMessage, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
@@ -32,6 +33,7 @@ export default defineConfig({
   setup(bot) {
     bindGuildPrefixes(bot.store);
     bindGuildAutoroles(bot.store);
+    bindGuildAi(bot.store);
     bindAiStore(bot.store);
     let cachedCommands: readonly Command[] = [];
     let cachedNames: readonly string[] = Object.freeze([]);

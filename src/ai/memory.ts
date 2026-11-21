@@ -3,6 +3,7 @@ import type { AiPool } from './pool.js';
 import { sanitizeAssistantText } from './prompt.js';
 import {
   appendChannelTurn,
+  clearChannelTurns,
   getAiStore,
   getChannelTurns,
   trimChannelTurns,
@@ -294,6 +295,43 @@ export async function readUserMemos(userId: string): Promise<string[]> {
 
 export async function readGuildMemos(guildId: string | null | undefined): Promise<string[]> {
   return readMemoList('guild', guildId);
+}
+
+async function deleteVariableKey(key: string): Promise<void> {
+  const store = getAiStore();
+  if (!store) return;
+  try {
+    if (store.updateVariables) {
+      await store.updateVariables((variables) => {
+        variables.delete(key);
+      });
+    } else {
+      await store.update((state) => {
+        delete state.variables[key];
+        if (state.variableExpirations) {
+          delete state.variableExpirations[key];
+        }
+      });
+    }
+  } catch {
+    // Limpeza de memória é best-effort.
+  }
+}
+
+export async function clearChannelMemory(channelId: string): Promise<void> {
+  if (!channelId) return;
+  clearChannelTurns(channelId);
+  await deleteVariableKey(memoryKey(channelId));
+}
+
+export async function clearUserMemos(userId: string): Promise<void> {
+  if (!userId) return;
+  await deleteVariableKey(memosKey('user', userId));
+}
+
+export async function clearGuildMemos(guildId: string | null | undefined): Promise<void> {
+  if (!guildId) return;
+  await deleteVariableKey(memosKey('guild', guildId));
 }
 
 export async function saveParsedMemos(

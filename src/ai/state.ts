@@ -309,6 +309,11 @@ export function isAgentMessage(messageId: string): boolean {
   return true;
 }
 
+export function clearChannelTurns(channelId: string): void {
+  if (!channelId) return;
+  channelTurns.delete(channelId);
+}
+
 export function resetAiState(): void {
   store = undefined;
   sharedPool = undefined;

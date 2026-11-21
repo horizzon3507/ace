@@ -1,8 +1,10 @@
+import type { GuildAiStyle } from '../guild-ai.js';
 import type { SourceLink } from './types.js';
 
 export type SystemPromptOptions = {
   readonly now?: Date;
   readonly model?: string;
+  readonly guildStyle?: GuildAiStyle;
   readonly hasTools: boolean;
   readonly hasWebTools: boolean;
   readonly memorySummary?: string | null;
@@ -190,6 +192,12 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
   const voiceNote = modelVoiceCalibration(options.model);
   if (voiceNote) {
     sections.push(voiceNote);
+  }
+
+  if (options.guildStyle === 'curto') {
+    sections.push('preferência deste servidor: responda ainda mais curto e direto (1 a 2 frases quando possível, sem perder precisão).');
+  } else if (options.guildStyle === 'tecnico') {
+    sections.push('preferência deste servidor: priorize profundidade técnica, exemplos práticos e termos precisos mantendo seu tom informal em minúscula.');
   }
 
   if (options.hasTools) {
