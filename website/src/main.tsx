@@ -1,10 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./index.css";
+import "@/components/quartz/styles.css";
+import { QuartzPortalProvider } from "@/lib/quartz/portal";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <QuartzPortalProvider>
+      <App />
+    </QuartzPortalProvider>
   </StrictMode>,
 );
