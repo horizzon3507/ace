@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
 import { CodeSnippet } from "@/components/code-snippet";
-import { Icon, Search } from "@/components/lime/icon";
+import { Filter, Icon, Search } from "@/components/lime/icon";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import { Chip } from "@/components/lime/ui/chip";
-import { CopyButton } from "@/components/lime/ui/copy-button";
 import {
   Empty,
   EmptyActions,
@@ -12,7 +11,6 @@ import {
   EmptyIcon,
   EmptyTitle,
 } from "@/components/lime/ui/empty";
-import { Field, FieldLabel } from "@/components/lime/ui/field";
 import { Input } from "@/components/lime/ui/input";
 import { List, ListItem } from "@/components/lime/ui/list";
 import {
@@ -55,6 +53,7 @@ export function CommandsPage() {
   const [query, setQuery] = useState("");
   const [categories, setCategories] = useState<CommandCategory[]>([]);
   const [scopes, setScopes] = useState<AceCommand["scope"][]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<AceCommand | null>(null);
 
   const filtered = useMemo(() => {
@@ -77,8 +76,8 @@ export function CommandsPage() {
     });
   }, [query, categories, scopes]);
 
-  const anyFilter =
-    query.trim().length > 0 || categories.length > 0 || scopes.length > 0;
+  const activeFiltersCount = categories.length + scopes.length;
+  const anyFilter = query.trim().length > 0 || activeFiltersCount > 0;
 
   const toggleCategory = (cat: CommandCategory, pressed: boolean) => {
     setCategories((prev) =>
@@ -102,14 +101,13 @@ export function CommandsPage() {
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+          <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
             Comandos do Ace
           </h1>
           <p className="max-w-prose text-base text-fg-2">
-            Referência completa dos {ACE_COMMANDS.length} comandos reais. O
-            prefixo padrão é <span className="font-mono">a.</span> e pode ser
-            trocado em cada servidor com{" "}
-            <span className="font-mono">a.setprefix</span>.
+            Todos os {ACE_COMMANDS.length} comandos disponíveis. O prefixo
+            padrão é <span className="font-mono">a.</span> e pode ser trocado em
+            cada servidor com <span className="font-mono">a.setprefix</span>.
           </p>
         </div>
 
@@ -137,62 +135,43 @@ export function CommandsPage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-5 rounded-panel bg-surface p-5">
-        <div className="max-w-md">
-          <Field name="command-search">
-            <FieldLabel>Buscar comando</FieldLabel>
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full max-w-lg items-center gap-2">
+          <div className="min-w-0 flex-1">
             <Input
               type="search"
+              aria-label="Buscar comando"
               value={query}
               onValueChange={setQuery}
-              placeholder="Ex.: ban, avatar, autorole, permissão"
+              placeholder="Buscar comando..."
             />
-          </Field>
+          </div>
+
+          <Button
+            variant={activeFiltersCount > 0 ? "secondary" : "outline"}
+            size="icon"
+            aria-label={
+              activeFiltersCount > 0
+                ? `Abrir filtros (${activeFiltersCount} ativos)`
+                : "Abrir filtros"
+            }
+            title="Filtrar comandos"
+            onClick={() => setFiltersOpen(true)}
+          >
+            <Icon icon={Filter} size={16} />
+          </Button>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-          <div
-            role="group"
-            aria-label="Filtrar por categoria"
-            className="flex flex-wrap items-center gap-2"
-          >
-            {COMMAND_CATEGORIES.map((category) => (
-              <Chip
-                key={category}
-                pressed={categories.includes(category)}
-                onPressedChange={(pressed) => toggleCategory(category, pressed)}
-              >
-                {category}
-              </Chip>
-            ))}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Filtrar por escopo"
-            className="flex flex-wrap items-center gap-2"
-          >
-            {SCOPES.map((scope) => (
-              <Chip
-                key={scope}
-                pressed={scopes.includes(scope)}
-                onPressedChange={(pressed) => toggleScope(scope, pressed)}
-              >
-                {scope}
-              </Chip>
-            ))}
-          </div>
-
+        <div className="flex items-center gap-3">
+          <p role="status" className="text-sm text-fg-2">
+            {filtered.length} de {ACE_COMMANDS.length} comandos
+          </p>
           {anyFilter && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
-              Limpar filtros
+              Limpar
             </Button>
           )}
         </div>
-
-        <p role="status" className="text-sm text-fg-2">
-          Mostrando {filtered.length} de {ACE_COMMANDS.length} comandos.
-        </p>
       </section>
 
       <section className="flex flex-col gap-4">
@@ -217,7 +196,7 @@ export function CommandsPage() {
         ) : (
           <Table>
             <TableCaption>
-              Catálogo completo de comandos do Ace com uso, permissão e exemplo
+              Catálogo completo de comandos do Ace com uso e permissão
             </TableCaption>
             <TableHeader>
               <TableRow>
@@ -229,7 +208,7 @@ export function CommandsPage() {
                   Aliases
                 </TableHead>
                 <TableHead scope="col" className="text-end">
-                  Ações
+                  Detalhes
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -252,20 +231,13 @@ export function CommandsPage() {
                     {cmd.aliasesCount}
                   </TableCell>
                   <TableCell className="text-end">
-                    <div className="inline-flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setSelected(cmd)}
-                      >
-                        Detalhes
-                      </Button>
-                      <CopyButton
-                        value={cmd.example}
-                        label={`Copiar exemplo ${cmd.name}`}
-                        size="icon-sm"
-                      />
-                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelected(cmd)}
+                    >
+                      Detalhes
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -273,6 +245,76 @@ export function CommandsPage() {
           </Table>
         )}
       </section>
+
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Filtrar comandos</SheetTitle>
+            <SheetDescription>
+              Escolha uma categoria ou onde o comando funciona.
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody className="flex flex-col gap-6">
+            <div className="flex flex-col gap-2.5">
+              <span className="text-xs font-medium text-fg-3">Categoria</span>
+              <div
+                role="group"
+                aria-label="Filtrar por categoria"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {COMMAND_CATEGORIES.map((category) => (
+                  <Chip
+                    key={category}
+                    pressed={categories.includes(category)}
+                    onPressedChange={(pressed) =>
+                      toggleCategory(category, pressed)
+                    }
+                  >
+                    {category}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <span className="text-xs font-medium text-fg-3">
+                Onde funciona
+              </span>
+              <div
+                role="group"
+                aria-label="Filtrar por escopo"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {SCOPES.map((scope) => (
+                  <Chip
+                    key={scope}
+                    pressed={scopes.includes(scope)}
+                    onPressedChange={(pressed) => toggleScope(scope, pressed)}
+                  >
+                    {scope}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          </SheetBody>
+          <SheetFooter>
+            {activeFiltersCount > 0 && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setCategories([]);
+                  setScopes([]);
+                }}
+              >
+                Limpar filtros
+              </Button>
+            )}
+            <SheetClose render={<Button variant="solid" />}>
+              Ver {filtered.length} comandos
+            </SheetClose>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <Sheet
         open={selected !== null}

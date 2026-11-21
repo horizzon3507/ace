@@ -10,7 +10,7 @@ import {cn} from '@/lib/lime/utils';
 // To use another glyph, add its Carbon name to this list.
 export {
   Add, ArrowDown, ArrowRight, ArrowUp, Asleep, Attachment, Checkmark, CheckmarkFilled, ChevronDown, ChevronRight,
-  ChevronSort, ChevronUp, Close, Copy, ErrorFilled, Image, Information, Light, Menu, Play, Receipt, Renew, Search,
+  ChevronSort, ChevronUp, Close, Copy, ErrorFilled, Filter, Image, Information, Light, Menu, Play, Receipt, Renew, Search,
   Send, Subtract, Time, Upload, Wallet, PiggyBank, Warning, WarningFilled, ChevronLeft, ArrowLeft, Pause,
   OverflowMenuHorizontal, Folder, Star, Add as Plus, Delete, Cafe, ShoppingBag, Notification, Locked, Undo, Edit, CircleDash,
   Location

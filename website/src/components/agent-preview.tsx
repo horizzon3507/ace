@@ -2,20 +2,16 @@ import { useState } from "react";
 import { FollowUps } from "@/components/lime/ai/follow-ups";
 import { Message } from "@/components/lime/ai/message";
 import { ToolCall } from "@/components/lime/ai/tool-call";
-import { Badge } from "@/components/lime/ui/badge";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/lime/ui/card";
-import { CopyButton } from "@/components/lime/ui/copy-button";
 import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/docs";
 
 type AgentPreviewProps = {
   readonly initialId?: string;
-  readonly compact?: boolean;
 };
 
 function findScenarioBySuggestion(
@@ -26,22 +22,19 @@ function findScenarioBySuggestion(
   if (lower.includes("clima") || lower.includes("curitiba")) {
     return AI_DEMO_SCENARIOS.find((s) => s.id === "weather") ?? fallback;
   }
-  if (lower.includes("dólar") || lower.includes("ibovespa")) {
+  if (lower.includes("dólar") || lower.includes("cotação")) {
     return AI_DEMO_SCENARIOS.find((s) => s.id === "market") ?? fallback;
   }
-  if (lower.includes("failover") || lower.includes("pool")) {
+  if (lower.includes("vôlei") || lower.includes("regras")) {
     return AI_DEMO_SCENARIOS.find((s) => s.id === "deep") ?? fallback;
   }
-  if (lower.includes("gráfico") || lower.includes("clef")) {
+  if (lower.includes("gráfico") || lower.includes("jogos")) {
     return AI_DEMO_SCENARIOS.find((s) => s.id === "canvas") ?? fallback;
   }
   return fallback;
 }
 
-export function AgentPreview({
-  initialId = "canvas",
-  compact = false,
-}: AgentPreviewProps) {
+export function AgentPreview({ initialId = "canvas" }: AgentPreviewProps) {
   const initial =
     AI_DEMO_SCENARIOS.find((s) => s.id === initialId) ?? AI_DEMO_SCENARIOS[0]!;
   const [scenario, setScenario] = useState<AiDemoScenario>(initial);
@@ -49,24 +42,16 @@ export function AgentPreview({
   return (
     <Card variant="outline">
       <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <img
-              src={scenario.expression}
-              alt=""
-              width={32}
-              height={32}
-              className="size-8 shrink-0"
-            />
-            <CardTitle>{scenario.title}</CardTitle>
-          </div>
-          {!compact && <Badge variant="accent">{scenario.tier}</Badge>}
+        <div className="flex items-center gap-3">
+          <img
+            src={scenario.expression}
+            alt=""
+            width={32}
+            height={32}
+            className="size-8 shrink-0"
+          />
+          <CardTitle>{scenario.title}</CardTitle>
         </div>
-        {!compact && (
-          <CardDescription>
-            <span className="font-mono">{scenario.model}</span>
-          </CardDescription>
-        )}
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
@@ -86,22 +71,11 @@ export function AgentPreview({
           ))}
         </div>
 
-        <Message
-          name="Ace"
-          actions={
-            <CopyButton
-              value={scenario.prompt}
-              label="Copiar prompt de exemplo"
-              size="icon-sm"
-            />
-          }
-        >
-          {scenario.reply}
-        </Message>
+        <Message name="Ace">{scenario.reply}</Message>
 
         <FollowUps
           suggestions={scenario.followUps.slice(0, 3)}
-          labels={{ group: "Sugestões de exemplo para testar o agente" }}
+          labels={{ group: "Sugestões de exemplo para testar o Ace" }}
           onSelect={(suggestion) =>
             setScenario((current) =>
               findScenarioBySuggestion(suggestion, current),
