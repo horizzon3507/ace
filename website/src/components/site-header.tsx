@@ -31,7 +31,9 @@ export function SiteHeader({ dark, onToggleTheme }: SiteHeaderProps) {
             decorative
           />
           <span className="type-label text-text-1">{ACE_META.name}</span>
-          <Badge size="sm">{ACE_META.version}</Badge>
+          <Badge size="sm" className="hidden sm:inline-flex">
+            {ACE_META.version}
+          </Badge>
         </a>
 
         <div className="flex items-center gap-1 sm:gap-2">
@@ -52,10 +54,9 @@ export function SiteHeader({ dark, onToggleTheme }: SiteHeaderProps) {
           <Button
             variant="secondary"
             size="sm"
-            pressed={dark}
             onClick={onToggleTheme}
           >
-            {dark ? "Tema claro" : "Tema escuro"}
+            {dark ? "Usar tema claro" : "Usar tema escuro"}
           </Button>
         </div>
       </div>

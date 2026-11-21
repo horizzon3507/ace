@@ -75,9 +75,9 @@ export function QuickstartSection() {
             </DataList>
           </PanelBody>
           <PanelFooter>
-            <span className="type-label-sm text-text-2">
+            <p className="type-body-sm text-text-2">
               Prefixo ajustável por servidor com <Code>a.setprefix</Code>.
-            </span>
+            </p>
           </PanelFooter>
         </Panel>
       </div>

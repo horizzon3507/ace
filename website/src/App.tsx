@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import { AgentSection } from "@/components/agent-section";
+import { CommandsSection } from "@/components/commands-section";
+import { QuickstartSection } from "@/components/quickstart-section";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
 import { Badge } from "@/components/quartz/ui/badge";
 import { Button } from "@/components/quartz/ui/button";
 import {
@@ -11,9 +16,6 @@ import {
   PageHeaderStats,
   PageHeaderTitle,
 } from "@/components/quartz/ui/page-header";
-import { QuickstartSection } from "@/components/quickstart-section";
-import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
 import { ACE_COMMANDS, ACE_META, AI_MODELS, AI_TOOLS } from "@/data/ace";
 
 export function App() {
@@ -98,6 +100,10 @@ export function App() {
             />
           </PageHeaderStats>
         </PageHeader>
+
+        <CommandsSection />
+
+        <AgentSection />
 
         <QuickstartSection />
       </main>
