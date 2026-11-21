@@ -37,6 +37,17 @@ export type CompleteChatOptions = {
 };
 
 const MAX_ERROR_REASON_LEN = 240;
+const VALID_TOOL_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
+const INLINE_TOOL_CALL_TAG_RE = /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi;
+const STANDALONE_FENCE_RE = /^```(?:json|tool_call)?\s*([\s\S]*?)\s*```$/i;
+const ALLOWED_TOOL_WRAPPER_KEYS = new Set([
+  'name',
+  'arguments',
+  'parameters',
+  'id',
+  'type',
+  'function',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -124,6 +135,166 @@ function normalizeToolCalls(rawToolCalls: unknown): readonly ToolCall[] {
   }
 
   return normalized;
+}
+
+function tryParseInlineJson(raw: string): unknown {
+  let trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const fenced = STANDALONE_FENCE_RE.exec(trimmed);
+  if (fenced?.[1]) {
+    trimmed = fenced[1].trim();
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    try {
+      return JSON.parse(trimmed.replace(/,\s*([}\]])/g, '$1'));
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+function hasOnlyWrapperKeys(record: Record<string, unknown>): boolean {
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_TOOL_WRAPPER_KEYS.has(key)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function parseInlineToolCallObject(value: unknown, index: number): ToolCall | null {
+  if (!isRecord(value) || !hasOnlyWrapperKeys(value)) {
+    return null;
+  }
+
+  const fnRecord = isRecord(value.function) ? value.function : value;
+  if (fnRecord !== value && !hasOnlyWrapperKeys(fnRecord)) {
+    return null;
+  }
+
+  const rawName = fnRecord.name;
+  if (typeof rawName !== 'string') {
+    return null;
+  }
+  const name = rawName.trim();
+  if (!VALID_TOOL_NAME_RE.test(name)) {
+    return null;
+  }
+
+  const hasArguments = 'arguments' in fnRecord;
+  const hasParameters = 'parameters' in fnRecord;
+  if (!hasArguments && !hasParameters) {
+    return null;
+  }
+
+  const rawArgs = hasArguments ? fnRecord.arguments : fnRecord.parameters;
+  let argsString: string;
+  if (isRecord(rawArgs)) {
+    try {
+      argsString = JSON.stringify(rawArgs);
+    } catch {
+      return null;
+    }
+  } else if (typeof rawArgs === 'string') {
+    const trimmedArgs = rawArgs.trim();
+    if (trimmedArgs.length > 0 && !trimmedArgs.startsWith('{')) {
+      return null;
+    }
+    argsString = trimmedArgs.length > 0 ? trimmedArgs : '{}';
+  } else {
+    return null;
+  }
+
+  const rawId = value.id;
+  const id =
+    typeof rawId === 'string' && rawId.trim().length > 0 ? rawId.trim() : `call_inline_${index}`;
+
+  return {
+    id,
+    type: 'function',
+    function: {
+      name,
+      arguments: argsString,
+    },
+  };
+}
+
+function parseInlineToolCallPayload(raw: string, startIndex: number): ToolCall[] {
+  const parsed = tryParseInlineJson(raw);
+  if (parsed === undefined) {
+    return [];
+  }
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0) return [];
+    const calls: ToolCall[] = [];
+    for (let i = 0; i < parsed.length; i += 1) {
+      const tc = parseInlineToolCallObject(parsed[i], startIndex + i);
+      if (!tc) return [];
+      calls.push(tc);
+    }
+    return calls;
+  }
+  const single = parseInlineToolCallObject(parsed, startIndex);
+  return single ? [single] : [];
+}
+
+function extractInlineToolCalls(content: string): {
+  readonly content: string | null;
+  readonly toolCalls: readonly ToolCall[];
+} {
+  const trimmed = content.trim();
+  if (
+    !trimmed.includes('<tool_call') &&
+    !trimmed.startsWith('{') &&
+    !trimmed.startsWith('[') &&
+    !trimmed.startsWith('```')
+  ) {
+    return { content, toolCalls: [] };
+  }
+
+  // 1) Blocos explícitos <tool_call>{...}</tool_call>
+  if (trimmed.includes('<tool_call')) {
+    const recovered: ToolCall[] = [];
+    const strippedRanges: Array<{ readonly start: number; readonly end: number }> = [];
+    INLINE_TOOL_CALL_TAG_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = INLINE_TOOL_CALL_TAG_RE.exec(content)) !== null) {
+      const inner = match[1] ?? '';
+      const calls = parseInlineToolCallPayload(inner, recovered.length);
+      if (calls.length > 0) {
+        recovered.push(...calls);
+        strippedRanges.push({ start: match.index, end: match.index + match[0].length });
+      }
+    }
+    if (recovered.length > 0) {
+      let remaining = '';
+      let cursor = 0;
+      for (const range of strippedRanges) {
+        remaining += content.slice(cursor, range.start);
+        cursor = range.end;
+      }
+      remaining += content.slice(cursor);
+      const cleaned = remaining.trim();
+      return {
+        content: cleaned.length > 0 ? cleaned : null,
+        toolCalls: recovered,
+      };
+    }
+  }
+
+  // 2) JSON puro ou único bloco fenced JSON sem prosa ao redor
+  const fenced = STANDALONE_FENCE_RE.exec(trimmed);
+  const candidate = fenced?.[1] ? fenced[1].trim() : trimmed;
+  if (candidate.startsWith('{') || candidate.startsWith('[')) {
+    const recovered = parseInlineToolCallPayload(candidate, 0);
+    if (recovered.length > 0) {
+      return { content: null, toolCalls: recovered };
+    }
+  }
+
+  return { content, toolCalls: [] };
 }
 
 function parseUsage(rawUsage: unknown): ChatCompletionResult['usage'] {
@@ -248,8 +419,15 @@ export function parseCompletionEnvelope(
     throw new Error('Envelope de completion inválido: message ausente em choices[0].');
   }
 
-  const content = extractContent(firstChoice.message.content);
-  const toolCalls = normalizeToolCalls(firstChoice.message.tool_calls);
+  let content = extractContent(firstChoice.message.content);
+  let toolCalls = normalizeToolCalls(firstChoice.message.tool_calls);
+  if (toolCalls.length === 0 && content !== null) {
+    const recovered = extractInlineToolCalls(content);
+    if (recovered.toolCalls.length > 0) {
+      content = recovered.content;
+      toolCalls = recovered.toolCalls;
+    }
+  }
   const usage = parseUsage(container.usage ?? raw.usage);
 
   const ttftMs = timing?.ttftMs;

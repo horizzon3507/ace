@@ -38,6 +38,7 @@ import {
   markAgentMessage,
   resetAiState,
 } from '../src/ai/state.js';
+import { executeToolCalls, parseToolArguments } from '../src/ai/tools/index.js';
 import type {
   AiBotLike,
   AiConfig,
@@ -509,6 +510,49 @@ describe('client.ts', () => {
     assert.equal(onlyThink.content, null);
   });
 
+  it('parseCompletionEnvelope recupera tool calls inline (<tool_call> e JSON puro/fenced) sem falso positivo em prosa', () => {
+    // 1) Bloco <tool_call>...</tool_call> com texto ao redor
+    const fromTag = parseCompletionEnvelope(
+      completionJson({
+        content:
+          'vou conferir agora\n<tool_call>{"name": "weather", "arguments": {"location": "Curitiba"}}</tool_call>',
+      }),
+      '@cf/zai-org/glm-4.7-flash',
+      0,
+      45,
+    );
+    assert.equal(fromTag.content, 'vou conferir agora');
+    assert.equal(fromTag.toolCalls.length, 1);
+    assert.equal(fromTag.toolCalls[0]?.function.name, 'weather');
+    assert.deepEqual(JSON.parse(fromTag.toolCalls[0]!.function.arguments), { location: 'Curitiba' });
+
+    // 2) Bloco fenced JSON standalone sem prosa
+    const fromFenced = parseCompletionEnvelope(
+      completionJson({
+        content: '```json\n{"name": "market_quote", "arguments": {"query": "BTC"},}\n```',
+      }),
+      '@cf/google/gemma-4-26b-a4b-it',
+      0,
+      30,
+    );
+    assert.equal(fromFenced.content, null);
+    assert.equal(fromFenced.toolCalls.length, 1);
+    assert.equal(fromFenced.toolCalls[0]?.function.name, 'market_quote');
+    assert.deepEqual(JSON.parse(fromFenced.toolCalls[0]!.function.arguments), { query: 'BTC' });
+
+    // 3) Prosa normal com exemplo de código JSON NÃO deve disparar tool call
+    const proseExample =
+      'aqui um exemplo de payload:\n```json\n{"name": "weather", "arguments": {"location": "SP"}}\n```';
+    const fromProse = parseCompletionEnvelope(
+      completionJson({ content: proseExample }),
+      '@cf/openai/gpt-oss-120b',
+      0,
+      25,
+    );
+    assert.equal(fromProse.toolCalls.length, 0);
+    assert.equal(fromProse.content, proseExample);
+  });
+
   it('completeChat faz fallback para o modelo fallback quando o primário falha em todas as contas', async () => {
     const config = loadAiConfig({
       CF_ACCOUNT_ID: 'acc-0,acc-1',
@@ -694,7 +738,7 @@ describe('agent.ts (end-to-end)', () => {
     });
     assert.equal(handledMention, true);
     assert.equal(mention.replies.length, 1);
-    assert.equal(mention.replies[0]?.payload, 'Olá! Ace por aqui.');
+    assert.equal(mention.replies[0]?.payload, 'olá! ace por aqui.');
     assert.deepEqual(mention.replies[0]?.options, { ping: false });
     assert.equal(isAgentMessage(mention.replies[0]!.sentId), true);
     assert.ok(mention.getTypingCount() >= 1);
@@ -808,7 +852,7 @@ describe('agent.ts (end-to-end)', () => {
     const tooFast = makeMessage({ id: 'msg-fast', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(tooFast.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(calls.length, 1); // não chamou LLM
-    assert.match(String(tooFast.replies[0]?.payload), /Calma lá — aguarde 4s/);
+    assert.match(String(tooFast.replies[0]?.payload), /calma lá — aguarda 4s/);
 
     // 3) Owners têm bypass de cooldown e rate limit de guild
     const owner1 = makeMessage({ id: 'own-1', authorId: 'owner-99', guildId: 'g-1', channelId: 'c-1' });
@@ -825,7 +869,7 @@ describe('agent.ts (end-to-end)', () => {
     const uC = makeMessage({ id: 'msg-uc', authorId: 'u-c', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(uC.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(calls.length, 4); // bloqueado pelo limite da guild
-    assert.match(String(uC.replies[0]?.payload), /Muitas mensagens por aqui agora/);
+    assert.match(String(uC.replies[0]?.payload), /muitas mensagens por aqui agora/);
 
     // 5) Concorrência de até 3 pessoas falando em paralelo (4ª recebe busy, mesmo autor recebe flood)
     const gates: Array<() => void> = [];
@@ -974,7 +1018,7 @@ describe('agent.ts (end-to-end)', () => {
     if (typeof sentPayload === 'string') {
       assert.fail('Esperava payload objeto com content e embeds');
     }
-    assert.equal(sentPayload.content, 'Pronto, resultado no embed.');
+    assert.equal(sentPayload.content, 'pronto, resultado no embed.');
     assert.equal(sentPayload.embeds?.length, 1);
     const builder = sentPayload.embeds![0]!;
     assert.ok(builder instanceof SDK.EmbedBuilder);
@@ -1069,14 +1113,14 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(handled, true);
     assert.equal(msg.replies.length, 1);
     const replyText = String(msg.replies[0]?.payload);
-    assert.match(replyText, /Em São Paulo faz 24,5 °C com céu limpo\./);
+    assert.match(replyText, /em São Paulo faz 24,5 °C com céu limpo\./);
     assert.match(replyText, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
   });
 
   it('splitReplyChunks divide resposta > 2000 chars em múltiplos replies limpos', async () => {
     const paragraphs = Array.from(
       { length: 12 },
-      (_, idx) => `Parágrafo ${idx + 1}: ${'conteúdo informativo claro '.repeat(12).trim()}`,
+      (_, idx) => `parágrafo ${idx + 1}: ${'conteúdo informativo claro '.repeat(12).trim()}`,
     );
     const longText = paragraphs.join('\n\n');
     assert.ok(longText.length > 2_500);
@@ -1140,7 +1184,7 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(calls[0]?.headers.authorization, 'Bearer tok-zero');
     assert.equal(calls[1]?.headers.authorization, 'Bearer tok-one');
     assert.equal(msg.replies.length, 1);
-    assert.equal(msg.replies[0]?.payload, 'Resposta via conta 1 após failover.');
+    assert.equal(msg.replies[0]?.payload, 'resposta via conta 1 após failover.');
   });
 
   it('fast-path de cálculo puro responde localmente em 0 chamadas ao LLM', async () => {
@@ -1285,6 +1329,226 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(payload.content, 'tá na mão');
     assert.equal(payload.files?.length, 1);
     assert.ok(payload.files![0] instanceof SDK.AttachmentBuilder);
+  });
+
+  it('parseToolArguments repara JSON duplo-encodado, texto extra, vírgula sobrando e truncamento leve; executeToolCalls resolve aliases e inclui hint em falhas', async () => {
+    // 1) Double-encoded JSON string
+    assert.deepEqual(
+      parseToolArguments(JSON.stringify(JSON.stringify({ mode: 'chart', title: 'Teste' }))),
+      { mode: 'chart', title: 'Teste' },
+    );
+
+    // 2) Texto extra envolvendo objeto + vírgula sobrando
+    assert.deepEqual(
+      parseToolArguments('Argumentos: {"location": "São Paulo", "days": 2,} pronto'),
+      { location: 'São Paulo', days: 2 },
+    );
+
+    // 3) Truncamento leve (até 3 fechamentos faltando)
+    assert.deepEqual(
+      parseToolArguments('{"mode":"chart","data":[{"label":"Jan","value":10}'),
+      { mode: 'chart', data: [{ label: 'Jan', value: 10 }] },
+    );
+
+    // 4) Truncamento severo (> 3 fechamentos faltando) continua falhando
+    assert.throws(
+      () => parseToolArguments('{"a":{"b":{"c":{"d":1'),
+      /Argumentos JSON inválidos/,
+    );
+
+    const cfg = loadAiConfig(makeEnv());
+    const toolCtx = {
+      config: cfg,
+      channelId: 'ch-tools',
+      guildId: 'g-tools',
+      userId: 'u-tools',
+    };
+
+    // 5) Alias resolution: "calc" -> "calculate" apenas quando calculate está em allowedNames
+    const aliasOk = await executeToolCalls(
+      [
+        {
+          id: 'tc_alias_1',
+          type: 'function',
+          function: { name: 'calc', arguments: '{"expression": "6 * 7"}' },
+        },
+      ],
+      ['calculate'],
+      toolCtx,
+    );
+    assert.equal(aliasOk.timings[0]?.name, 'calculate');
+    assert.equal(aliasOk.timings[0]?.ok, true);
+    const aliasData = JSON.parse(aliasOk.messages[0]!.content ?? '{}') as {
+      ok: boolean;
+      data?: { value: number };
+    };
+    assert.equal(aliasData.ok, true);
+    assert.equal(aliasData.data?.value, 42);
+
+    // 6) Alias NÃO resolve se o destino canônico não estiver permitido + retorna hint útil
+    const aliasBlocked = await executeToolCalls(
+      [
+        {
+          id: 'tc_alias_blocked',
+          type: 'function',
+          function: { name: 'calc', arguments: '{"expression": "6 * 7"}' },
+        },
+      ],
+      ['weather'],
+      toolCtx,
+    );
+    assert.equal(aliasBlocked.timings[0]?.ok, false);
+    const blockedBody = JSON.parse(aliasBlocked.messages[0]!.content ?? '{}') as {
+      ok: boolean;
+      error?: string;
+      hint?: string;
+    };
+    assert.equal(blockedBody.ok, false);
+    assert.ok(typeof blockedBody.hint === 'string' && blockedBody.hint.includes('weather'));
+
+    // 7) JSON inválido retorna ok: false + hint de correção
+    const badJson = await executeToolCalls(
+      [
+        {
+          id: 'tc_bad_json',
+          type: 'function',
+          function: { name: 'calculate', arguments: 'nao-e-json' },
+        },
+      ],
+      ['calculate'],
+      toolCtx,
+    );
+    assert.equal(badJson.timings[0]?.ok, false);
+    const badBody = JSON.parse(badJson.messages[0]!.content ?? '{}') as {
+      ok: boolean;
+      error?: string;
+      hint?: string;
+    };
+    assert.equal(badBody.ok, false);
+    assert.match(badBody.hint ?? '', /JSON válido/i);
+  });
+
+  it('força tool_choice e max_tokens enxuto no step 0 para ferramenta única (weather/market_quote) e suprime JSON vazado em legenda visual', async () => {
+    const bot = makeBot();
+
+    // 1) weather único -> step 0 exige tool_choice weather e usa max_tokens enxuto (<= 320)
+    const capturedWeatherPayloads: ChatCompletionPayload[] = [];
+    const weatherRec = createFetchRecorder((call) => {
+      if (call.url.includes('geocoding-api.open-meteo.com')) {
+        return jsonResponse({
+          results: [{ name: 'Recife', latitude: -8.05, longitude: -34.88, country: 'Brasil', timezone: 'America/Recife' }],
+        });
+      }
+      if (call.url.includes('api.open-meteo.com')) {
+        return jsonResponse({
+          timezone: 'America/Recife',
+          current: { temperature_2m: 29, apparent_temperature: 31, relative_humidity_2m: 72, precipitation: 0, weather_code: 1, wind_speed_10m: 15 },
+          daily: { time: ['2026-11-19'], weather_code: [1], temperature_2m_max: [31], temperature_2m_min: [25], precipitation_probability_max: [20] },
+        });
+      }
+      const payload = call.bodyJson as ChatCompletionPayload;
+      capturedWeatherPayloads.push(payload);
+      if (capturedWeatherPayloads.length === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [{ id: 'tc_recife', type: 'function', function: { name: 'clima', arguments: '{"location":"Recife"}' } }],
+          }),
+        );
+      }
+      return jsonResponse(completionJson({ content: 'em recife tá 29°C agora.' }));
+    });
+
+    const wMsg = makeMessage({ content: `<@${BOT_ID}> como está o clima em Recife?`, authorId: 'u-force-w' });
+    assert.equal(
+      await handleAiMessage(wMsg.message, bot, { env: makeEnv(), fetchImpl: weatherRec.fetchImpl, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.deepEqual(capturedWeatherPayloads[0]?.tool_choice, {
+      type: 'function',
+      function: { name: 'weather' },
+    });
+    assert.ok((capturedWeatherPayloads[0]?.max_tokens ?? 999) <= 320);
+
+    // 2) market_quote único -> step 0 exige tool_choice market_quote
+    const capturedMarketPayloads: ChatCompletionPayload[] = [];
+    const marketRec = createFetchRecorder((call) => {
+      if (call.url.includes('economia.awesomeapi.com.br')) {
+        return jsonResponse({
+          USDBRL: {
+            code: 'USD',
+            codein: 'BRL',
+            name: 'Dólar Americano/Real Brasileiro',
+            bid: '5.75',
+            pctChange: '0.42',
+            high: '5.80',
+            low: '5.70',
+          },
+        });
+      }
+      const payload = call.bodyJson as ChatCompletionPayload;
+      capturedMarketPayloads.push(payload);
+      if (capturedMarketPayloads.length === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [{ id: 'tc_usd', type: 'function', function: { name: 'market_quote', arguments: '{"query":"USD"}' } }],
+          }),
+        );
+      }
+      return jsonResponse(completionJson({ content: 'dólar tá R$ 5,75 hoje.' }));
+    });
+    const mMsg = makeMessage({ content: `<@${BOT_ID}> qual a cotação do dólar?`, authorId: 'u-force-m' });
+    assert.equal(
+      await handleAiMessage(mMsg.message, bot, { env: makeEnv(), fetchImpl: marketRec.fetchImpl, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.deepEqual(capturedMarketPayloads[0]?.tool_choice, {
+      type: 'function',
+      function: { name: 'market_quote' },
+    });
+    assert.ok((capturedMarketPayloads[0]?.max_tokens ?? 999) <= 320);
+
+    // 3) Short-circuit visual com JSON vazado em content + alias "draw" -> suprime lixo e usa "tá na mão"
+    const capturedCanvasPayloads: ChatCompletionPayload[] = [];
+    const canvasRec = createFetchRecorder((call) => {
+      capturedCanvasPayloads.push(call.bodyJson as ChatCompletionPayload);
+      return jsonResponse(
+        completionJson({
+          content: '{"mode":"chart","title":"vazado"}',
+          toolCalls: [
+            {
+              id: 'tc_canvas_leak',
+              type: 'function',
+              function: {
+                name: 'draw',
+                arguments: JSON.stringify({
+                  mode: 'chart',
+                  chartType: 'bar',
+                  title: 'Teste',
+                  data: [
+                    { label: 'A', value: 10 },
+                    { label: 'B', value: 20 },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    });
+    const cMsg = makeMessage({ content: `<@${BOT_ID}> faz um gráfico de barras simples`, authorId: 'u-leak-c' });
+    assert.equal(
+      await handleAiMessage(cMsg.message, bot, { env: makeEnv(), fetchImpl: canvasRec.fetchImpl, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(capturedCanvasPayloads.length, 1);
+    assert.ok((capturedCanvasPayloads[0]?.max_tokens ?? 0) >= 1_300);
+    const cPayload = cMsg.replies[0]?.payload;
+    assert.equal(typeof cPayload, 'object');
+    if (typeof cPayload === 'string') assert.fail('esperava objeto com files');
+    assert.equal(cPayload.content, 'tá na mão');
+    assert.equal(cPayload.files?.length, 1);
   });
 });
 

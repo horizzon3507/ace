@@ -73,6 +73,27 @@ const EXTRACT_URL_RE = /\bhttps?:\/\/[a-z0-9.-]+[^\s<>]*/i;
 const TRAILING_URL_PUNCT_RE = /[.,);!?]+$/;
 const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
 
+const FORCE_SINGLE_STEP0_TOOLS = new Set<AiToolName>([
+  'render_canvas',
+  'create_embed',
+  'weather',
+  'market_quote',
+  'calculate',
+]);
+
+const LEAKED_TOOL_CHATTER_START_RE =
+  /^(?:\{|\[|```|<\/?tool_call\b|<function\b|(?:render_canvas|create_embed)\s*\()/i;
+const LEAKED_TOOL_CHATTER_BODY_RE =
+  /<\/?tool_call\b|"(?:tool_calls|arguments|mode|chartType|ops)"\s*:/i;
+
+function looksLikeLeakedToolChatter(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return true;
+  if (LEAKED_TOOL_CHATTER_START_RE.test(trimmed)) return true;
+  if (LEAKED_TOOL_CHATTER_BODY_RE.test(trimmed)) return true;
+  return false;
+}
+
 const FAST_CALC_PREFIX_RE =
   /^(?:quanto\s+(?:e|é|da|dá)|calcula|calcule|calcular|converta|converte|converter)\s+/i;
 const FAST_CALC_TRAILING_RE = /[?!.\s]+$/;
@@ -437,8 +458,8 @@ export async function handleAiMessage(
     const secs = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 1_000));
     const notice =
       rateLimit.scope === 'guild'
-        ? `${emoji.unhappy} Muitas mensagens por aqui agora — aguarde ${secs}s antes de falar comigo de novo.`
-        : `${emoji.unhappy} Calma lá — aguarde ${secs}s antes de falar comigo de novo.`;
+        ? `${emoji.unhappy} muitas mensagens por aqui agora — aguarda ${secs}s antes de falar comigo de novo.`
+        : `${emoji.unhappy} calma lá — aguarda ${secs}s antes de falar comigo de novo.`;
     logAiWarn(`rate limit (${rateLimit.scope}, ${secs}s)`);
     await safeReply(message, notice);
     return true;
@@ -642,6 +663,7 @@ export async function handleAiMessage(
       primaryModel,
     );
     const canvasEnabled = activeToolNames.includes('render_canvas');
+    const isOpenAiReasoning = primaryModel.startsWith('@cf/openai/gpt-oss-');
     let allowToolsNextStep = hasTools;
     let calledCreateEmbed = false;
     let calledRenderCanvas = false;
@@ -651,7 +673,11 @@ export async function handleAiMessage(
       const canUseTools = allowToolsNextStep && step < maxToolSteps;
       const stepTemperature = canUseTools && (step === 0 || forcedCanvasRetry) ? 0.3 : 0.72;
       const currentMaxTokens =
-        canUseTools && canvasEnabled ? Math.max(stepMaxTokens, 1_100) : stepMaxTokens;
+        canUseTools && canvasEnabled
+          ? Math.max(stepMaxTokens, 1_300)
+          : canUseTools && !canvasEnabled && step === 0 && !isOpenAiReasoning
+            ? Math.min(stepMaxTokens, 320)
+            : stepMaxTokens;
       const currentTimeoutMs =
         canUseTools && canvasEnabled
           ? Math.max(config.requestTimeoutMs, 25_000)
@@ -666,9 +692,9 @@ export async function handleAiMessage(
         if (
           step === 0 &&
           activeToolNames.length === 1 &&
-          (activeToolNames[0] === 'render_canvas' || activeToolNames[0] === 'create_embed')
+          FORCE_SINGLE_STEP0_TOOLS.has(activeToolNames[0]!)
         ) {
-          stepToolChoice = { type: 'function', function: { name: activeToolNames[0] } };
+          stepToolChoice = { type: 'function', function: { name: activeToolNames[0]! } };
         } else if (
           (step > 0 || forcedCanvasRetry) &&
           canvasEnabled &&
@@ -750,25 +776,28 @@ export async function handleAiMessage(
           collectedSources.push(source);
         }
 
+        const executedNames = executed.timings.map((t) => t.name);
         const allOk = executed.timings.every((t) => t.ok);
-        const onlyVisualTools = result.toolCalls.every(
-          (tc) => tc.function.name === 'create_embed' || tc.function.name === 'render_canvas',
-        );
+        const onlyVisualTools =
+          executedNames.length > 0 &&
+          executedNames.every((name) => name === 'create_embed' || name === 'render_canvas');
         if (onlyVisualTools && allOk && (collectedEmbeds.length > 0 || collectedFiles.length > 0)) {
-          finalText = result.content?.trim() || 'tá na mão';
+          const candidate = result.content?.trim() ?? '';
+          finalText =
+            candidate.length > 0 && !looksLikeLeakedToolChatter(candidate)
+              ? candidate
+              : 'tá na mão';
           break;
         }
 
-        if (result.toolCalls.some((tc) => tc.function.name === 'create_embed')) {
+        if (executedNames.includes('create_embed')) {
           calledCreateEmbed = true;
         }
-        if (result.toolCalls.some((tc) => tc.function.name === 'render_canvas')) {
+        if (executedNames.includes('render_canvas')) {
           calledRenderCanvas = true;
         }
-        const calledWebSearch = result.toolCalls.some(
-          (tc) => tc.function.name === 'web_search',
-        );
-        const calledSports = result.toolCalls.some((tc) => tc.function.name === 'sports');
+        const calledWebSearch = executedNames.includes('web_search');
+        const calledSports = executedNames.includes('sports');
         const pendingEmbed = activeToolNames.includes('create_embed') && !calledCreateEmbed;
         const pendingCanvas = activeToolNames.includes('render_canvas') && !calledRenderCanvas;
         const canFollowUpWeb =
@@ -811,7 +840,7 @@ export async function handleAiMessage(
       void saveParsedMemos(message.author.id, guildId, parsedMemos.memos).catch(() => {});
     }
 
-    let cleanedText = sanitizeAssistantText(parsedMemos.cleanText);
+    let cleanedText = sanitizeAssistantText(parsedMemos.cleanText, { lowercaseVoice: true });
 
     if (
       canvasEnabled &&
@@ -833,7 +862,7 @@ export async function handleAiMessage(
     }
 
     if (cleanedText.length === 0 && collectedEmbeds.length === 0 && collectedFiles.length === 0) {
-      cleanedText = `${emoji.unhappy} Não consegui responder agora. Tente novamente em instantes.`;
+      cleanedText = `${emoji.unhappy} não consegui responder agora — tenta de novo em instantes.`;
     }
 
     const fluxerEmbeds = collectedEmbeds.map(toFluxerEmbed);
@@ -913,7 +942,7 @@ export async function handleAiMessage(
     logAiWarn(`erro no turno (${Math.round(performance.now() - turnStartedAt)}ms): ${detail.slice(0, 180)}`);
     await safeReply(
       message,
-      `${emoji.unhappy} Não consegui responder agora. Tente novamente em instantes.`,
+      `${emoji.unhappy} não consegui responder agora — tenta de novo em instantes.`,
     );
     return true;
   } finally {

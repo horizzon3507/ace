@@ -188,15 +188,26 @@ test('combina multiplas ferramentas no subconjunto minimo', () => {
   assert.equal(weatherChart.profile, 'agent');
 });
 
-test('roteia render_canvas para gráficos, diagramas, fluxogramas, plotagem e imagens', () => {
+test('roteia render_canvas para gráficos, diagramas, fluxogramas, plotagem, logos, bandeiras e pedidos visuais', () => {
   const cases = [
     'faz um gráfico de barras comparando Node, Deno e Bun',
     'gera um diagrama de fluxo de autenticação JWT',
     'desenha um fluxograma de CI/CD',
     'plota a função sin(x) de -6 a 6',
+    'plote a parábola x ao quadrado',
     'cria uma imagem png com um dashboard de status',
     'gera um mapa mental sobre redes de computadores',
     'faz um infográfico em imagem com esses dados',
+    'cria um logo minimalista pro meu servidor',
+    'faz a bandeira do Brasil',
+    'gera uma pixel art de um gato',
+    'cria um avatar cyberpunk',
+    'faz um meme sobre deploy sexta-feira',
+    'monta um esquema de como funciona DNS',
+    'gera uma tabela visual comparando os planos',
+    'monta um card visual de perfil gamer',
+    'faz um desenho de um foguete espacial',
+    'mostra visualmente o ciclo de vida HTTP',
   ];
 
   for (const prompt of cases) {
@@ -204,6 +215,10 @@ test('roteia render_canvas para gráficos, diagramas, fluxogramas, plotagem e im
     assert.ok(decision.tools.includes('render_canvas'), prompt);
     assert.equal(decision.profile, 'agent', prompt);
   }
+
+  // card visual deve rotear exclusivamente para render_canvas (sem colidir com create_embed)
+  const cardVisual = routeRequest('monta um card visual de perfil gamer');
+  assert.deepEqual(cardVisual.tools, ['render_canvas']);
 });
 
 test('roteia saudacoes e perguntas muito curtas para ultra_fast sem tools', () => {
@@ -319,6 +334,22 @@ test('evita falsos positivos comuns em termos ambiguos', () => {
 
   const whatDayToday = routeRequest('que dia é hoje?');
   assert.deepEqual(whatDayToday.tools, []);
+
+  // Falsos positivos visuais comuns em português e código
+  const nonVisualCases = [
+    'fala logo o resultado',
+    'penso, logo existo',
+    'deixa tudo no esquema aí',
+    'qual o melhor esquema de validação em TypeScript?',
+    'o filme avatar é bom?',
+    'esse meme é muito engraçado',
+    'qual o plot twist desse filme?',
+    'qual desenho animado você recomenda?',
+    'me mostra uma árvore binária de busca',
+  ];
+  for (const prompt of nonVisualCases) {
+    assert.deepEqual(routeRequest(prompt).tools, [], prompt);
+  }
 });
 
 test('mantem latencia media sub-milissegundo por roteamento', () => {

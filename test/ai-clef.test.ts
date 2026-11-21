@@ -45,11 +45,43 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
     );
   });
 
-  it('parseClefEnvelope, shouldUseClef e mergeRouteWithClef roteiam perfil e injetam render_canvas/web_search', () => {
+  it('parseClefEnvelope, shouldUseClef e mergeRouteWithClef roteiam perfil, aplicam smart-skip e injetam render_canvas/web_search', () => {
+    // Saudações triviais -> skip
     assert.equal(shouldUseClef('oi', routeRequest('oi')), false);
     assert.equal(shouldUseClef('eai tudo bem?', routeRequest('eai tudo bem?')), false);
+
+    // Smart-skip: quando regex já detectou ferramenta ou perfil deep, pula Clef (0ms extra)
+    assert.equal(
+      shouldUseClef('como está o clima em São Paulo?', routeRequest('como está o clima em São Paulo?')),
+      false,
+    );
+    assert.equal(
+      shouldUseClef('faz um gráfico de barras', routeRequest('faz um gráfico de barras')),
+      false,
+    );
+    assert.equal(
+      shouldUseClef('qual a cotação do dólar?', routeRequest('qual a cotação do dólar?')),
+      false,
+    );
+    assert.equal(
+      shouldUseClef('cria um embed com as regras', routeRequest('cria um embed com as regras')),
+      false,
+    );
+    assert.equal(
+      shouldUseClef(
+        'qual a melhor arquitetura para um bot distribuído?',
+        routeRequest('qual a melhor arquitetura para um bot distribuído?'),
+      ),
+      false,
+    );
+
+    // Prompts sem tool (ultra_fast não-saudação ou fast) -> Clef ATIVO
     assert.equal(
       shouldUseClef('me explica docker em poucas linhas', routeRequest('me explica docker em poucas linhas')),
+      true,
+    );
+    assert.equal(
+      shouldUseClef('me mostra uma árvore binária de busca', routeRequest('me mostra uma árvore binária de busca')),
       true,
     );
 
@@ -71,8 +103,9 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
     assert.equal(parsed.tier, 'deep');
     assert.equal(parsed.canvasProb, 0.91);
 
-    // Sem regex de canvas, Clef detecta pedido visual e injeta render_canvas no perfil agent
-    const base = routeRequest('quero entender a diferença entre tcp e udp com um esquema');
+    // Sem regex de canvas, Clef detecta pedido visual implícito e injeta render_canvas no perfil agent
+    const base = routeRequest('me mostra uma árvore binária de busca');
+    assert.deepEqual(base.tools, []);
     const merged = mergeRouteWithClef(base, parsed);
     assert.ok(merged.tools.includes('render_canvas'));
     assert.equal(merged.profile, 'agent');
@@ -227,5 +260,110 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
     assert.equal(reply.content, 'tá na mão');
     assert.equal(reply.files?.length, 1);
     assert.ok(reply.files![0] instanceof SDK.AttachmentBuilder);
+  });
+
+  it('handleAiMessage pula Clef quando regex já casou tool e aciona Clef em prompt visual implícito', async () => {
+    let clefCalls = 0;
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/ai/run/@cf/cloudflare/clef-flash')) {
+        clefCalls += 1;
+        return jsonResponse({
+          result: {
+            answers: {
+              tier: { type: 'choice', choice: 'fast', confidence: 0.72 },
+              canvas: { type: 'noul', noul: 0.89 },
+              web: { type: 'noul', noul: 0.04 },
+              embed: { type: 'noul', noul: 0.01 },
+            },
+          },
+        });
+      }
+
+      return jsonResponse({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'tc_canvas_smart',
+                  type: 'function',
+                  function: {
+                    name: 'render_canvas',
+                    arguments: JSON.stringify({
+                      mode: 'diagram',
+                      title: 'BST',
+                      nodes: [
+                        { id: 'r', label: '10' },
+                        { id: 'l', label: '5' },
+                        { id: 'd', label: '15' },
+                      ],
+                      edges: [
+                        { from: 'r', to: 'l' },
+                        { from: 'r', to: 'd' },
+                      ],
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    };
+
+    // 1) Pedido explícito casado por regex -> 0 chamadas ao Clef!
+    const explicitReplies: Array<unknown> = [];
+    await handleAiMessage(
+      {
+        id: 'msg-clef-skip-1',
+        content: '<@bot-1> faz uma pixel art de um gato',
+        channelId: 'ch-skip',
+        guildId: 'g-skip',
+        author: { id: 'u-skip-1', username: 'gabriel', globalName: 'Gabriel' },
+        mentions: [{ id: 'bot-1' }],
+        reply: async (p) => {
+          explicitReplies.push(p);
+          return { id: 'sent-skip-1' };
+        },
+      },
+      { client: { user: { id: 'bot-1' } }, owners: ['u-skip-1'] },
+      {
+        commandPrefix: 'a.',
+        env: { CF_ACCOUNT_ID: 'acc-1', CF_API_TOKEN: 'tok-1', ACE_AI_CLASSIFIER_ENABLED: '1' },
+        fetchImpl,
+      },
+    );
+    assert.equal(clefCalls, 0);
+    assert.equal(explicitReplies.length, 1);
+
+    // 2) Pedido implícito sem regex ("me mostra uma árvore binária de busca") -> chama Clef e injeta render_canvas!
+    const implicitReplies: Array<unknown> = [];
+    await handleAiMessage(
+      {
+        id: 'msg-clef-implicit-1',
+        content: '<@bot-1> me mostra uma árvore binária de busca',
+        channelId: 'ch-implicit',
+        guildId: 'g-implicit',
+        author: { id: 'u-imp-1', username: 'gabriel', globalName: 'Gabriel' },
+        mentions: [{ id: 'bot-1' }],
+        reply: async (p) => {
+          implicitReplies.push(p);
+          return { id: 'sent-imp-1' };
+        },
+      },
+      { client: { user: { id: 'bot-1' } }, owners: ['u-imp-1'] },
+      {
+        commandPrefix: 'a.',
+        env: { CF_ACCOUNT_ID: 'acc-1', CF_API_TOKEN: 'tok-1', ACE_AI_CLASSIFIER_ENABLED: '1' },
+        fetchImpl,
+      },
+    );
+    assert.equal(clefCalls, 1);
+    const impReply = implicitReplies[0] as { content?: string; files?: SDK.AttachmentBuilder[] };
+    assert.equal(impReply.files?.length, 1);
+    assert.ok(impReply.files![0] instanceof SDK.AttachmentBuilder);
   });
 });

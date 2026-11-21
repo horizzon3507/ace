@@ -11,7 +11,7 @@ export type ClefClassification = {
   readonly cached: boolean;
 };
 
-const CLEF_TIMEOUT_MS = 2_400;
+const CLEF_TIMEOUT_MS = 1_500;
 const CLEF_CACHE_TTL_MS = 120_000;
 const CLEF_CACHE_MAX = 256;
 const CLEF_MAX_INPUT_CHARS = 800;
@@ -51,7 +51,10 @@ function clefSelectorFromModel(model: string): string {
 export function shouldUseClef(prompt: string, baseDecision: RouteDecision): boolean {
   const trimmed = prompt.trim();
   if (trimmed.length === 0) return false;
-  if (baseDecision.tools.length === 0 && trimmed.length <= 24 && TRIVIAL_GREETING_RE.test(trimmed)) {
+  if (baseDecision.tools.length > 0 || baseDecision.profile === 'deep') {
+    return false;
+  }
+  if (trimmed.length <= 24 && TRIVIAL_GREETING_RE.test(trimmed)) {
     return false;
   }
   return true;
