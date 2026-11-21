@@ -1,5 +1,6 @@
 import { completeChat } from './client.js';
 import type { AiPool } from './pool.js';
+import { sanitizeAssistantText } from './prompt.js';
 import {
   appendChannelTurn,
   getAiStore,
@@ -30,6 +31,15 @@ const COMPACT_TIMEOUT_MS = 12_000;
 
 const BLOCKED_MEMO_RE =
   /(?:api[_-]?key|token|senha|password|secret|bearer\s+|sk-|tvly-|me\s+desrespeit|me\s+xing|revanche|vingan[çc]a)/i;
+
+const COMPACT_SYSTEM_PROMPT = [
+  'compacte o histórico do canal em 3 a 5 tópicos curtos, factuais e neutros em português do brasil, usando "- " e tudo em minúscula (exceto siglas técnicas e nomes próprios).',
+  'mantenha fatos, decisões, nomes, preferências e pendências; descarte saudações, conversa fiada e tom formal de atendimento.',
+  'responda só com os tópicos, sem título, sem negrito e sem introdução.',
+].join('\n');
+
+const SUMMARY_TITLE_PREFIX_RE =
+  /^(?:resumo(?:\s+do\s+canal|\s+da\s+conversa)?|mem[oó]ria(?:\s+do\s+canal)?|contexto(?:\s+recente)?)\s*:?\s*\n+(?=-\s+)/i;
 
 const compactingChannels = new Set<string>();
 
@@ -176,17 +186,18 @@ export function parseMemos(raw: string): { cleanText: string; memos: ParsedMemo[
 
   let clean = '';
   const memos: ParsedMemo[] = [];
-  let rest = raw;
+  let cursor = 0;
 
-  while (true) {
-    const start = rest.indexOf('[[memo:');
+  while (cursor < raw.length) {
+    const start = raw.indexOf('[[memo:', cursor);
     if (start === -1) break;
-    clean += rest.slice(0, start);
-    const endOffset = rest.slice(start).indexOf(']]');
-    if (endOffset === -1) {
+    clean += raw.slice(cursor, start);
+    const end = raw.indexOf(']]', start + 7);
+    if (end === -1) {
+      cursor = raw.length;
       break;
     }
-    const inner = rest.slice(start + 7, start + endOffset);
+    const inner = raw.slice(start + 7, end);
     const sep = inner.indexOf('|');
     if (sep !== -1) {
       const scopeRaw = inner.slice(0, sep).trim().toLowerCase();
@@ -199,15 +210,17 @@ export function parseMemos(raw: string): { cleanText: string; memos: ParsedMemo[
           });
         }
       } else {
-        clean += rest.slice(start, start + endOffset + 2);
+        clean += raw.slice(start, end + 2);
       }
     } else {
-      clean += rest.slice(start, start + endOffset + 2);
+      clean += raw.slice(start, end + 2);
     }
-    rest = rest.slice(start + endOffset + 2);
+    cursor = end + 2;
   }
 
-  clean += rest;
+  if (cursor < raw.length) {
+    clean += raw.slice(cursor);
+  }
   return {
     cleanText: clean.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim(),
     memos,
@@ -322,10 +335,16 @@ export async function saveParsedMemos(
     }
   };
 
-  await Promise.all([
-    ...(userId ? [mergeAndSave('user', userId, userFacts)] : []),
-    ...(guildId ? [mergeAndSave('guild', guildId, guildFacts)] : []),
-  ]);
+  const tasks: Promise<void>[] = [];
+  if (userId && userFacts.length > 0) {
+    tasks.push(mergeAndSave('user', userId, userFacts));
+  }
+  if (guildId && guildFacts.length > 0) {
+    tasks.push(mergeAndSave('guild', guildId, guildFacts));
+  }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
 
   return saved;
 }
@@ -389,6 +408,11 @@ export async function buildConversationMessages(params: {
   };
 }
 
+function cleanCompactedSummary(raw: string): string {
+  const sanitized = sanitizeAssistantText(raw).replace(SUMMARY_TITLE_PREFIX_RE, '').trim();
+  return truncateText(sanitized, MAX_SUMMARY_CHARS);
+}
+
 async function compactChannelMemory(params: {
   channelId: string;
   config: AiConfig;
@@ -414,19 +438,14 @@ async function compactChannelMemory(params: {
 
     const userSections: string[] = [];
     if (existing && existing.summary.length > 0) {
-      userSections.push(`Resumo anterior:\n${existing.summary}`);
+      userSections.push(`resumo anterior:\n${existing.summary}`);
     }
-    userSections.push(`Turnos antigos a incorporar:\n${transcript}`);
+    userSections.push(`turnos antigos:\n${transcript}`);
 
     const messages: readonly ChatMessage[] = [
       {
         role: 'system',
-        content: [
-          'Você compacta a memória de conversa de um canal.',
-          'Escreva um resumo factual em 3 a 5 tópicos curtos em português do Brasil (usando "- ").',
-          'Mantenha fatos, decisões, nomes, preferências e assuntos pendentes; descarte saudações e conversa fiada.',
-          'Responda apenas com os tópicos, sem título nem introdução.',
-        ].join('\n'),
+        content: COMPACT_SYSTEM_PROMPT,
       },
       {
         role: 'user',
@@ -443,7 +462,7 @@ async function compactChannelMemory(params: {
       timeoutMs: COMPACT_TIMEOUT_MS,
     });
 
-    const nextSummary = completion.content ? truncateText(completion.content, MAX_SUMMARY_CHARS) : '';
+    const nextSummary = completion.content ? cleanCompactedSummary(completion.content) : '';
     if (!nextSummary) return;
 
     await writeChannelSummary(channelId, {
