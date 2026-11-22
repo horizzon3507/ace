@@ -116,6 +116,8 @@ export function SiteShell({
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [device, setDevice] = useState<DeviceKind>(() => detectDeviceKind());
+  const [winkRun, setWinkRun] = useState(0);
+  const [winking, setWinking] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -133,6 +135,17 @@ export function SiteShell({
   useEffect(() => {
     setMenuOpen(false);
   }, [route.hash]);
+
+  useEffect(() => {
+    if (!winking) return;
+    const timer = window.setTimeout(() => setWinking(false), 520);
+    return () => window.clearTimeout(timer);
+  }, [winking, winkRun]);
+
+  const triggerWink = () => {
+    setWinkRun((n) => n + 1);
+    setWinking(true);
+  };
 
   const systemIcon =
     device === "mobile" ? Mobile : device === "tablet" ? Tablet : Screen;
@@ -153,22 +166,20 @@ export function SiteShell({
             <a
               href={routeHref("home")}
               aria-label="Ace, página inicial"
-              className="group relative flex size-8 shrink-0 items-center justify-center rounded-control text-fg"
+              onMouseEnter={triggerWink}
+              className="flex size-8 shrink-0 items-center justify-center rounded-control text-fg"
             >
               <img
-                src="./assets/expressions/ace-01-normal.png"
+                key={winking ? `wink-${winkRun}` : "normal"}
+                src={
+                  winking
+                    ? `./assets/expressions/ace-nav-wink.png?v=${winkRun}`
+                    : "./assets/expressions/ace-01-normal.png"
+                }
                 alt=""
                 width={32}
                 height={32}
-                className="size-8 shrink-0 transition-opacity duration-(--dur-instant) group-hover:opacity-0 group-focus-visible:opacity-0"
-              />
-              <img
-                src="./assets/expressions/ace-03-piscada.png"
-                alt=""
-                width={32}
-                height={32}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 size-8 shrink-0 opacity-0 transition-opacity duration-(--dur-instant) group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="size-8 shrink-0"
               />
             </a>
 

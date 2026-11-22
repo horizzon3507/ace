@@ -842,13 +842,13 @@ export function HomePage() {
                 <span className="text-sm text-fg-2">{latestRelease.date}</span>
               </div>
             </div>
-            <CardDescription className="max-w-2xl">
+            <CardDescription className="max-w-3xl">
               {latestRelease.summary}
             </CardDescription>
           </CardHeader>
 
           <CardContent>
-            <ul className="flex max-w-2xl list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
+            <ul className="flex max-w-3xl list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
               {latestRelease.highlights.map((item) => (
                 <li key={item}>{item}</li>
               ))}
