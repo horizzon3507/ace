@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { Message } from "@/components/lime/ai/message";
 import { ToolCall } from "@/components/lime/ai/tool-call";
 import {
   Accordion,
@@ -7,6 +6,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/lime/ui/accordion";
+import { Avatar } from "@/components/lime/ui/avatar";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
@@ -22,10 +22,21 @@ import { ACE_META } from "@/data/ace";
 import { CHANGELOG_RELEASES } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 
+type MemberEntry = {
+  readonly id: string;
+  readonly name: string;
+  readonly avatar: string;
+  readonly role: "bot" | "mod" | "member";
+};
+
 type ChannelTurn = {
   readonly id: string;
-  readonly userText: string;
+  readonly author: string;
+  readonly avatar: string;
+  readonly time: string;
+  readonly userContent: ReactNode;
   readonly toolStep?: { readonly label: string; readonly detail: string };
+  readonly botTime: string;
   readonly botContent: ReactNode;
 };
 
@@ -40,14 +51,8 @@ type ChannelScene = {
 type AgentPromptCard = {
   readonly id: string;
   readonly title: string;
-  readonly prompt: string;
+  readonly prompt: ReactNode;
   readonly result: string;
-};
-
-type OnboardingStep = {
-  readonly number: string;
-  readonly title: string;
-  readonly description: string;
 };
 
 type FaqItem = {
@@ -56,11 +61,58 @@ type FaqItem = {
   readonly answer: string;
 };
 
+function Mention({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="inline-block rounded-sm bg-accent-wash px-1.5 py-0.5 font-medium text-accent-line">
+      {children}
+    </span>
+  );
+}
+
 const HERO_BACK_FACES: readonly { readonly src: string; readonly alt: string }[] = [
   { src: "./assets/expressions/ace-02-feliz.png", alt: "Ace feliz" },
   { src: "./assets/expressions/ace-03-piscada.png", alt: "Ace piscando" },
   { src: "./assets/expressions/ace-09-empolgado.png", alt: "Ace empolgado" },
   { src: "./assets/expressions/ace-04-sonolento.png", alt: "Ace sonolento" },
+];
+
+const SERVER_MEMBERS: readonly MemberEntry[] = [
+  {
+    id: "marina",
+    name: "Marina",
+    avatar: "./assets/avatars/marina.svg",
+    role: "mod",
+  },
+  {
+    id: "rafael",
+    name: "Rafael",
+    avatar: "./assets/avatars/rafael.svg",
+    role: "mod",
+  },
+  {
+    id: "lucas",
+    name: "Lucas",
+    avatar: "./assets/avatars/lucas.svg",
+    role: "member",
+  },
+  {
+    id: "bia",
+    name: "Bia",
+    avatar: "./assets/avatars/bia.svg",
+    role: "member",
+  },
+  {
+    id: "kaio",
+    name: "Kaio",
+    avatar: "./assets/avatars/kaio.svg",
+    role: "member",
+  },
+  {
+    id: "nina",
+    name: "Nina",
+    avatar: "./assets/avatars/nina.svg",
+    role: "member",
+  },
 ];
 
 const CHART_BARS: readonly {
@@ -112,12 +164,20 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     turns: [
       {
         id: "t1",
-        userText:
-          "@Ace faz um gráfico comparando os jogos mais votados da semana",
+        author: "Marina",
+        avatar: "./assets/avatars/marina.svg",
+        time: "19:42",
+        userContent: (
+          <>
+            <Mention>@Ace</Mention> faz um gráfico comparando os jogos mais
+            votados da semana
+          </>
+        ),
         toolStep: {
           label: "Desenhou o gráfico em imagem",
           detail: "Pronto no chat",
         },
+        botTime: "19:42",
         botContent: (
           <div className="flex flex-col gap-3">
             <span>
@@ -151,7 +211,15 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       },
       {
         id: "t2",
-        userText: "@Ace consegue incluir Stardew Valley no próximo?",
+        author: "Lucas",
+        avatar: "./assets/avatars/lucas.svg",
+        time: "19:43",
+        userContent: (
+          <>
+            <Mention>@Ace</Mention> consegue incluir Stardew Valley no próximo?
+          </>
+        ),
+        botTime: "19:43",
         botContent:
           "claro, só mandar os votos atualizados que eu gero a nova imagem na hora.",
       },
@@ -165,18 +233,30 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     turns: [
       {
         id: "g1",
-        userText:
-          "@Ace quanto tá o dólar hoje e vai chover em São Paulo?",
+        author: "Bia",
+        avatar: "./assets/avatars/bia.svg",
+        time: "18:15",
+        userContent: (
+          <>
+            <Mention>@Ace</Mention> quanto tá o dólar hoje e vai chover em São
+            Paulo?
+          </>
+        ),
         toolStep: {
           label: "Buscou cotação e previsão do tempo",
           detail: "Com fontes",
         },
+        botTime: "18:15",
         botContent:
           "trouxe os dois pra você: dólar atualizado agora e previsão de chuva leve no fim da tarde em SP, com os links de referência logo abaixo.",
       },
       {
         id: "g2",
-        userText: "e em Curitiba, como tá?",
+        author: "Kaio",
+        avatar: "./assets/avatars/kaio.svg",
+        time: "18:16",
+        userContent: "e em Curitiba, como tá?",
+        botTime: "18:16",
         botContent:
           "em Curitiba faz 19°C com céu parcialmente nublado, máxima de 23°C e chance baixa de chuva até a noite.",
       },
@@ -190,7 +270,15 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     turns: [
       {
         id: "m1",
-        userText: "a.timeout @fulano 10m flood no chat",
+        author: "Rafael",
+        avatar: "./assets/avatars/rafael.svg",
+        time: "20:04",
+        userContent: (
+          <>
+            a.timeout <Mention>@fulano</Mention> 10m flood no chat
+          </>
+        ),
+        botTime: "20:04",
         botContent: (
           <div className="flex flex-col gap-1">
             <span>
@@ -206,7 +294,11 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       },
       {
         id: "m2",
-        userText: "a.clear 15",
+        author: "Marina",
+        avatar: "./assets/avatars/marina.svg",
+        time: "20:05",
+        userContent: "a.clear 15",
+        botTime: "20:05",
         botContent: (
           <span>
             Eu apaguei <strong className="font-semibold">15 mensagens</strong>{" "}
@@ -224,7 +316,11 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
     turns: [
       {
         id: "d1",
-        userText: "a.emojidump",
+        author: "Nina",
+        avatar: "./assets/avatars/nina.svg",
+        time: "21:10",
+        userContent: "a.emojidump",
+        botTime: "21:10",
         botContent: (
           <span>
             Empacotei <strong className="font-semibold">42</strong> emojis em{" "}
@@ -237,7 +333,11 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       },
       {
         id: "d2",
-        userText: "a.stickerdump",
+        author: "Lucas",
+        avatar: "./assets/avatars/lucas.svg",
+        time: "21:11",
+        userContent: "a.stickerdump",
+        botTime: "21:11",
         botContent: (
           <span>
             Empacotei <strong className="font-semibold">18</strong> stickers em{" "}
@@ -256,47 +356,42 @@ const AGENT_PROMPT_CARDS: readonly AgentPromptCard[] = [
   {
     id: "charts",
     title: "Gráficos e diagramas",
-    prompt: "@Ace faz um gráfico de barras com os votos da enquete",
+    prompt: (
+      <>
+        <Mention>@Ace</Mention> faz um gráfico de barras com os votos da enquete
+      </>
+    ),
     result: "Gera a imagem pronta e envia direto no canal.",
   },
   {
     id: "weather",
     title: "Clima na hora",
-    prompt: "@Ace vai chover em Curitiba hoje à noite?",
+    prompt: (
+      <>
+        <Mention>@Ace</Mention> vai chover em Curitiba hoje à noite?
+      </>
+    ),
     result: "Traz temperatura atual, máxima e chance de chuva.",
   },
   {
     id: "live",
     title: "Cotações e placares",
-    prompt: "@Ace quanto está o dólar e qual o placar do jogo?",
+    prompt: (
+      <>
+        <Mention>@Ace</Mention> quanto está o dólar e qual o placar do jogo?
+      </>
+    ),
     result: "Consulta valores e resultados atualizados com fonte.",
   },
   {
     id: "search",
     title: "Pesquisa com fontes",
-    prompt: "@Ace resume as novidades da última atualização do jogo",
+    prompt: (
+      <>
+        <Mention>@Ace</Mention> resume as novidades da última atualização
+      </>
+    ),
     result: "Responde direto ao ponto e deixa os links de referência.",
-  },
-];
-
-const ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  {
-    number: "01",
-    title: "Adicione ao servidor",
-    description:
-      "Escolha a sua comunidade no Fluxer e confirme as permissões básicas. O Ace entra pronto para usar.",
-  },
-  {
-    number: "02",
-    title: "Ajuste do seu jeito",
-    description:
-      "Troque o prefixo quando quiser, defina cargos automáticos para quem chegar e organize os canais sem painel complicado.",
-  },
-  {
-    number: "03",
-    title: "Chame no chat",
-    description:
-      "Use os comandos curtos para moderar e baixar mídias, ou mencione @Ace para conversar, pesquisar e gerar imagens.",
   },
 ];
 
@@ -339,13 +434,15 @@ export function HomePage() {
   const scene =
     CHANNEL_SCENES.find((item) => item.id === channelId) ?? CHANNEL_SCENES[0]!;
   const latestRelease = CHANGELOG_RELEASES[0]!;
+  const mods = SERVER_MEMBERS.filter((m) => m.role === "mod");
+  const members = SERVER_MEMBERS.filter((m) => m.role === "member");
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-28 sm:px-6 sm:py-16">
       <section className="flex flex-col gap-12 sm:gap-14">
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 pt-2 text-center sm:pt-6">
-          <div className="flex flex-wrap items-center justify-center gap-5 sm:flex-nowrap sm:gap-7">
-            <div className="flex items-center -space-x-3 sm:-space-x-4">
+          <div className="flex flex-wrap items-center justify-center gap-6 sm:flex-nowrap sm:gap-8">
+            <div className="flex items-center -space-x-5 sm:-space-x-6">
               {HERO_BACK_FACES.map((face) => (
                 <img
                   key={face.src}
@@ -353,7 +450,7 @@ export function HomePage() {
                   alt={face.alt}
                   width={80}
                   height={80}
-                  className="size-14 shrink-0 rounded-full ring-4 ring-page sm:size-18"
+                  className="size-15 shrink-0 sm:size-19"
                 />
               ))}
             </div>
@@ -361,9 +458,9 @@ export function HomePage() {
             <img
               src="./assets/expressions/ace-principal-animado.png"
               alt="Ace animado"
-              width={104}
-              height={104}
-              className="size-20 shrink-0 sm:size-26"
+              width={96}
+              height={96}
+              className="size-18 shrink-0 sm:size-24"
             />
           </div>
 
@@ -375,7 +472,7 @@ export function HomePage() {
           <p className="max-w-2xl text-base leading-normal text-fg-2 sm:text-lg">
             Cuido da moderação, entrego cargos automáticos, organizo emojis e
             converso com sua comunidade sempre que alguém chama{" "}
-            <span className="font-mono">@Ace</span>.
+            <Mention>@Ace</Mention>.
           </p>
 
           <div className="flex w-full flex-col items-stretch justify-center gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
@@ -407,9 +504,9 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-sheet border border-line bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2.5">
+        <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
+          <div className="flex flex-col border-b border-line md:col-span-3 md:border-e md:border-b-0">
+            <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
               <img
                 src="./assets/expressions/ace-01-normal.png"
                 alt=""
@@ -417,21 +514,12 @@ export function HomePage() {
                 height={24}
                 className="size-6 shrink-0"
               />
-              <span className="text-sm font-semibold text-fg">
+              <span className="truncate text-sm font-semibold text-fg">
                 Comunidade Fluxer
               </span>
             </div>
 
-            <a
-              href={routeHref("agent")}
-              className="rounded-sm text-xs font-medium text-fg-2 underline-offset-4 hover:text-fg hover:underline"
-            >
-              Conhecer o agente
-            </a>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12">
-            <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-3 md:border-e md:border-b-0 md:p-5">
+            <div className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
               <span className="px-2 text-xs font-medium text-fg-3">
                 Canais de texto
               </span>
@@ -453,46 +541,86 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="flex min-w-0 flex-col justify-between gap-6 bg-page p-5 sm:p-8 md:col-span-9 lg:col-span-6">
-              <div className="flex items-center gap-3 border-b border-line pb-4">
-                <img
-                  src={scene.face}
-                  alt=""
-                  width={36}
-                  height={36}
-                  className="size-9 shrink-0"
-                />
-                <div className="flex min-w-0 flex-col">
-                  <span className="font-mono text-sm font-semibold text-fg">
-                    {scene.channel}
-                  </span>
-                  <span className="text-xs text-fg-2">{scene.topic}</span>
-                </div>
+            <div className="hidden items-center gap-2.5 border-t border-line bg-surface-2 px-4 py-3 md:flex">
+              <Avatar
+                src="./assets/avatars/marina.svg"
+                name="Marina"
+                size="xs"
+              />
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-xs font-semibold text-fg">
+                  Marina
+                </span>
+                <span className="truncate text-xs text-fg-3">Online</span>
               </div>
+            </div>
+          </div>
 
-              <div className="flex flex-1 flex-col gap-5 py-1">
-                {scene.turns.map((turn) => (
-                  <div key={turn.id} className="flex flex-col gap-3">
-                    <Message from="user">
-                      <span className="sr-only">Você: </span>
-                      {turn.userText}
-                    </Message>
+          <div className="flex min-w-0 flex-col justify-between bg-page md:col-span-9 lg:col-span-6">
+            <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
+              <span className="font-mono text-sm font-semibold text-fg">
+                {scene.channel}
+              </span>
+              <span className="truncate text-xs text-fg-3">{scene.topic}</span>
+            </div>
 
-                    {turn.toolStep && (
-                      <div aria-live="polite">
-                        <ToolCall
-                          status="done"
-                          label={turn.toolStep.label}
-                          detail={turn.toolStep.detail}
-                        />
+            <div className="flex flex-1 flex-col gap-6 p-5 sm:p-6">
+              {scene.turns.map((turn) => (
+                <div key={turn.id} className="flex flex-col gap-4">
+                  <div className="flex items-start gap-3">
+                    <Avatar src={turn.avatar} name={turn.author} size="sm" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-sm font-semibold text-fg">
+                          {turn.author}
+                        </span>
+                        <span className="text-xs text-fg-3">{turn.time}</span>
                       </div>
-                    )}
-
-                    <Message name="Ace">{turn.botContent}</Message>
+                      <div className="text-sm leading-normal text-fg">
+                        {turn.userContent}
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
 
+                  <div className="flex items-start gap-3">
+                    <img
+                      src={scene.face}
+                      alt="Ace"
+                      width={32}
+                      height={32}
+                      className="size-8 shrink-0"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-fg">
+                          Ace
+                        </span>
+                        <Badge variant="accent">Bot</Badge>
+                        <span className="text-xs text-fg-3">
+                          {turn.botTime}
+                        </span>
+                      </div>
+
+                      {turn.toolStep && (
+                        <div aria-live="polite">
+                          <ToolCall
+                            status="done"
+                            label={turn.toolStep.label}
+                            detail={turn.toolStep.detail}
+                          />
+                        </div>
+                      )}
+
+                      <div className="text-sm leading-normal text-fg">
+                        {turn.botContent}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="px-5 pb-5">
               <div
                 aria-hidden="true"
                 className="rounded-field border border-line bg-surface px-4 py-2.5 text-sm text-fg-3"
@@ -500,32 +628,62 @@ export function HomePage() {
                 Conversar em {scene.channel}...
               </div>
             </div>
+          </div>
 
-            <div className="hidden flex-col gap-3 border-s border-line bg-surface p-5 lg:col-span-3 lg:flex">
+          <div className="hidden flex-col gap-5 border-s border-line bg-surface p-4 lg:col-span-3 lg:flex">
+            <div className="flex flex-col gap-2">
               <span className="px-2 text-xs font-medium text-fg-3">
-                Online agora
+                Bots, 1
               </span>
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5">
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src={scene.face}
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="size-6 shrink-0"
-                    />
-                    <span className="text-sm font-medium text-fg">Ace</span>
-                  </div>
-                  <Badge variant="accent">Bot</Badge>
+              <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <img
+                    src={scene.face}
+                    alt=""
+                    width={28}
+                    height={28}
+                    className="size-7 shrink-0"
+                  />
+                  <span className="truncate text-sm font-medium text-fg">
+                    Ace
+                  </span>
                 </div>
-                <div className="flex items-center gap-2.5 px-2 py-1.5 text-sm text-fg-2">
-                  <span>Marina</span>
-                </div>
-                <div className="flex items-center gap-2.5 px-2 py-1.5 text-sm text-fg-2">
-                  <span>Lucas</span>
-                </div>
+                <Badge variant="accent">Bot</Badge>
               </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="px-2 text-xs font-medium text-fg-3">
+                Moderação, {mods.length}
+              </span>
+              {mods.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex items-center gap-2.5 rounded-md px-2 py-1"
+                >
+                  <Avatar src={member.avatar} name={member.name} size="xs" />
+                  <span className="truncate text-sm text-fg">
+                    {member.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="px-2 text-xs font-medium text-fg-3">
+                Membros, {members.length}
+              </span>
+              {members.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex items-center gap-2.5 rounded-md px-2 py-1"
+                >
+                  <Avatar src={member.avatar} name={member.name} size="xs" />
+                  <span className="truncate text-sm text-fg-2">
+                    {member.name}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -557,17 +715,17 @@ export function HomePage() {
       <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-            Sem menu travado. Só chamar no chat.
+            Chame no chat quando precisar
           </h2>
           <p className="max-w-prose text-base leading-normal text-fg-2">
-            Quando você menciona <span className="font-mono">@Ace</span>,
-            responde uma mensagem dele ou manda uma DM, ele conversa no ritmo do
-            seu servidor: pesquisa na internet com fontes, checa o clima,
-            acompanha placares e cria gráficos em imagem.
+            Quando você menciona <Mention>@Ace</Mention>, responde uma mensagem
+            dele ou manda uma DM, ele conversa no ritmo do seu servidor:
+            pesquisa na internet com fontes, checa o clima, acompanha placares e
+            cria gráficos em imagem.
           </p>
           <p className="max-w-prose text-base leading-normal text-fg-2">
-            Se só mandar <span className="font-mono">@Ace</span> sem texto, ele
-            te lembra o prefixo do servidor e como abrir a ajuda.
+            Se só mandar <Mention>@Ace</Mention> sem texto, ele te lembra o
+            prefixo do servidor e como abrir a ajuda.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button
@@ -591,7 +749,7 @@ export function HomePage() {
           {AGENT_PROMPT_CARDS.map((card) => (
             <Card key={card.id} variant="surface" className="gap-3 p-5">
               <CardTitle className="text-base">{card.title}</CardTitle>
-              <p className="rounded-field bg-page px-3 py-2 font-mono text-xs leading-normal text-fg">
+              <p className="rounded-field bg-page px-3 py-2 text-xs leading-normal text-fg">
                 {card.prompt}
               </p>
               <p className="text-sm leading-normal text-fg-2">{card.result}</p>
@@ -604,7 +762,7 @@ export function HomePage() {
         <div className="flex min-w-0 flex-col gap-3 rounded-sheet border border-line bg-surface p-5 sm:p-6 lg:col-span-6">
           <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
             <span className="font-mono text-xs text-fg-3">
-              a.timeout @fulano 10m flood no chat
+              a.timeout <Mention>@fulano</Mention> 10m flood no chat
             </span>
             <p className="text-sm text-fg">
               <strong className="font-semibold">fulano</strong> foi{" "}
@@ -618,7 +776,7 @@ export function HomePage() {
 
           <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
             <span className="font-mono text-xs text-fg-3">
-              a.lock #geral manutenção
+              a.lock <Mention>#geral</Mention> manutenção
             </span>
             <p className="text-sm text-fg">
               Canal #geral <strong className="font-semibold">trancado</strong>!
@@ -663,12 +821,7 @@ export function HomePage() {
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card variant="outline" className="justify-between gap-6 p-6 sm:p-8">
-          <div className="flex flex-col gap-2">
-            <CardTitle className="text-xl">Do jeito do seu servidor</CardTitle>
-            <CardDescription className="text-base">
-              Configure o básico em segundos, direto pelo chat.
-            </CardDescription>
-          </div>
+          <CardTitle className="text-xl">Do jeito do seu servidor</CardTitle>
           <List className="-mx-4">
             <ListItem
               title="Prefixo por servidor"
@@ -689,14 +842,9 @@ export function HomePage() {
         </Card>
 
         <Card variant="outline" className="justify-between gap-6 p-6 sm:p-8">
-          <div className="flex flex-col gap-2">
-            <CardTitle className="text-xl">
-              Avatares, emojis e figurinhas
-            </CardTitle>
-            <CardDescription className="text-base">
-              Veja imagens na resolução máxima e salve o acervo da comunidade.
-            </CardDescription>
-          </div>
+          <CardTitle className="text-xl">
+            Avatares, emojis e figurinhas
+          </CardTitle>
           <List className="-mx-4">
             <ListItem
               title="Avatares e banners"
@@ -717,39 +865,11 @@ export function HomePage() {
         </Card>
       </section>
 
-      <section className="flex flex-col gap-8">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-            Comece em menos de um minuto
-          </h2>
-          <p className="max-w-prose text-base text-fg-2">
-            Sem painel pesado nem configuração interminável.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {ONBOARDING_STEPS.map((step) => (
-            <Card key={step.number} variant="outline" className="gap-3 p-6">
-              <span className="font-mono text-xs font-medium text-fg-3">
-                {step.number}
-              </span>
-              <CardTitle className="text-base">{step.title}</CardTitle>
-              <p className="text-sm leading-normal text-fg-2">
-                {step.description}
-              </p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
       <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
-        <div className="flex flex-col gap-2 lg:col-span-5">
+        <div className="lg:col-span-5">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Perguntas frequentes
           </h2>
-          <p className="max-w-prose text-base text-fg-2">
-            Dúvidas rápidas sobre como usar o Ace no seu servidor do Fluxer.
-          </p>
         </div>
 
         <div className="lg:col-span-7">
