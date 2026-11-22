@@ -46,6 +46,7 @@ const HEADER_NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string 
   { id: "home", label: "Início" },
   { id: "commands", label: "Comandos" },
   { id: "agent", label: "Agente" },
+  { id: "dashboard", label: "Painel" },
   { id: "docs", label: "Docs" },
   { id: "changelog", label: "Novidades" },
 ];
@@ -57,6 +58,7 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { href: routeHref("home"), label: "Início" },
       { href: routeHref("commands"), label: "Comandos" },
       { href: routeHref("agent"), label: "Agente" },
+      { href: routeHref("dashboard"), label: "Painel" },
       { href: routeHref("changelog"), label: "Novidades" },
     ],
   },

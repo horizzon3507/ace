@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-export type RouteId = "home" | "commands" | "agent" | "docs" | "changelog";
+export type RouteId =
+  | "home"
+  | "commands"
+  | "agent"
+  | "dashboard"
+  | "docs"
+  | "changelog";
 
 export type ParsedRoute = {
   readonly page: RouteId;
@@ -27,6 +33,9 @@ export function parseRoute(rawHash: string): ParsedRoute {
   if (head === "agente") {
     return { page: "agent", docSlug: DEFAULT_DOC_SLUG, hash: "#/agente" };
   }
+  if (head === "dashboard" || head === "painel") {
+    return { page: "dashboard", docSlug: DEFAULT_DOC_SLUG, hash: "#/dashboard" };
+  }
   if (head === "changelog") {
     return { page: "changelog", docSlug: DEFAULT_DOC_SLUG, hash: "#/changelog" };
   }
@@ -45,6 +54,8 @@ export function routeHref(page: RouteId, docSlug?: string): string {
       return "#/comandos";
     case "agent":
       return "#/agente";
+    case "dashboard":
+      return "#/dashboard";
     case "changelog":
       return "#/changelog";
     case "docs":

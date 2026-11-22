@@ -4,6 +4,7 @@ import { useRoute } from "@/lib/router";
 import { AgentPage } from "@/pages/agent-page";
 import { ChangelogPage } from "@/pages/changelog-page";
 import { CommandsPage } from "@/pages/commands-page";
+import { DashboardPage } from "@/pages/dashboard-page";
 import { DocsPage } from "@/pages/docs-page";
 import { HomePage } from "@/pages/home-page";
 
@@ -96,6 +97,7 @@ export function App() {
       {route.page === "home" && <HomePage />}
       {route.page === "commands" && <CommandsPage />}
       {route.page === "agent" && <AgentPage />}
+      {route.page === "dashboard" && <DashboardPage />}
       {route.page === "docs" && <DocsPage slug={route.docSlug} />}
       {route.page === "changelog" && <ChangelogPage />}
     </SiteShell>
