@@ -30,17 +30,12 @@ import {
   TableRow,
 } from "@/components/lime/ui/table";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/lime/ui/tooltip";
-import {
   ACE_COMMANDS,
   COMMAND_CATEGORIES,
   type AceCommand,
   type CommandCategory,
 } from "@/data/ace";
+import { routeHref } from "@/lib/router";
 
 const SCOPES: readonly AceCommand["scope"][] = ["Servidor", "Servidor e DM"];
 
@@ -105,9 +100,10 @@ export function CommandsPage() {
           Comandos do Ace
         </h1>
         <p className="max-w-prose text-base text-fg-2">
-          Todos os {ACE_COMMANDS.length} comandos disponíveis. O prefixo padrão
-          é <span className="font-mono">a.</span> e pode ser trocado em cada
-          servidor com <span className="font-mono">a.setprefix</span>.
+          Clique em qualquer comando para abrir a página dedicada com exemplos e
+          aliases na documentação. O prefixo padrão é{" "}
+          <span className="font-mono">a.</span> e pode ser trocado com{" "}
+          <span className="font-mono">a.setprefix</span>.
         </p>
       </section>
 
@@ -161,68 +157,47 @@ export function CommandsPage() {
             </EmptyActions>
           </Empty>
         ) : (
-          <TooltipProvider delay={150}>
-            <div className="overflow-hidden rounded-panel border border-line bg-page">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col" className="ps-5">
-                      Uso
-                    </TableHead>
-                    <TableHead scope="col">Categoria</TableHead>
-                    <TableHead scope="col">Descrição</TableHead>
-                    <TableHead scope="col">Permissão</TableHead>
-                    <TableHead scope="col" className="pe-5 text-end">
-                      Aliases
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((cmd) => (
-                    <TableRow key={cmd.id}>
-                      <TableCell className="ps-5 font-mono font-medium whitespace-nowrap text-fg">
+          <div className="overflow-hidden rounded-panel border border-line bg-page">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col" className="ps-5">
+                    Comando
+                  </TableHead>
+                  <TableHead scope="col">Categoria</TableHead>
+                  <TableHead scope="col">Descrição</TableHead>
+                  <TableHead scope="col" className="pe-5 text-end">
+                    Permissão
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((cmd) => (
+                  <TableRow key={cmd.id}>
+                    <TableCell className="ps-5 whitespace-nowrap">
+                      <a
+                        href={routeHref("docs", `cmd-${cmd.id}`)}
+                        className="rounded-sm font-mono font-medium text-fg underline-offset-4 hover:text-accent-line hover:underline"
+                      >
                         {cmd.usage}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <Badge variant={categoryVariant(cmd.category)}>
-                          {cmd.category}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="min-w-60 text-fg-2">
-                        {cmd.description}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-fg-2">
-                        {cmd.permission ?? "Livre"}
-                      </TableCell>
-                      <TableCell className="pe-5 text-end whitespace-nowrap text-fg-2">
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`${cmd.aliases.length} aliases de ${cmd.name}`}
-                                className="font-mono underline decoration-dotted underline-offset-4"
-                              />
-                            }
-                          >
-                            {cmd.aliases.length}
-                          </TooltipTrigger>
-                          <TooltipContent
-                            side="left"
-                            align="center"
-                            className="max-w-72 font-mono text-xs leading-normal"
-                          >
-                            {cmd.aliases.join(", ")}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </TooltipProvider>
+                      </a>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Badge variant={categoryVariant(cmd.category)}>
+                        {cmd.category}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="min-w-60 text-fg-2">
+                      {cmd.description}
+                    </TableCell>
+                    <TableCell className="pe-5 text-end whitespace-nowrap text-fg-2">
+                      {cmd.permission ?? "Livre"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
 

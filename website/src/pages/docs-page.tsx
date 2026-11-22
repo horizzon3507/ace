@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CodeSnippet } from "@/components/code-snippet";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
@@ -14,12 +14,12 @@ import {
 import {
   Table,
   TableBody,
-  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/lime/ui/table";
+import { ACE_COMMANDS, type AceCommand } from "@/data/ace";
 import { DOCS_PAGES, type DocPage } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 
@@ -27,39 +27,120 @@ type DocsPageProps = {
   readonly slug: string;
 };
 
-const DOC_GROUPS: readonly DocPage["group"][] = [
+type ExtendedDocPage = Omit<DocPage, "group"> & {
+  readonly group: DocPage["group"] | "Comandos";
+  readonly command?: AceCommand;
+};
+
+const GUIDE_GROUPS: readonly DocPage["group"][] = [
   "Primeiros passos",
   "Operação",
   "Agente e marca",
 ];
 
+function buildCommandDoc(cmd: AceCommand): ExtendedDocPage {
+  return {
+    slug: `cmd-${cmd.id}`,
+    title: cmd.name,
+    group: "Comandos",
+    summary: cmd.description,
+    command: cmd,
+    sections: [
+      {
+        id: "uso",
+        heading: "Uso e exemplo",
+        paragraphs: [
+          `Execute ${cmd.usage} no chat para acionar este comando. Se o servidor usar outro prefixo configurado via a.setprefix, substitua a. pelo prefixo escolhido.`,
+        ],
+        code: {
+          title: `exemplo, ${cmd.name}`,
+          copyLabel: `Copiar exemplo de ${cmd.name}`,
+          content: cmd.example,
+        },
+      },
+      {
+        id: "detalhes",
+        heading: "Detalhes",
+        paragraphs: [],
+        table: {
+          caption: `Propriedades de ${cmd.name}`,
+          headers: ["Campo", "Valor"],
+          rows: [
+            ["Sintaxe", cmd.usage],
+            ["Categoria", cmd.category],
+            ["Onde funciona", cmd.scope],
+            ["Permissão necessária", cmd.permission ?? "Livre para todos"],
+          ],
+        },
+      },
+      {
+        id: "aliases",
+        heading: "Aliases",
+        paragraphs: [
+          `Você também pode chamar ${cmd.name} usando qualquer um dos ${cmd.aliases.length} atalhos abaixo com o prefixo do servidor.`,
+        ],
+      },
+    ],
+  };
+}
+
+const ALL_DOCS: readonly ExtendedDocPage[] = [
+  ...DOCS_PAGES,
+  ...ACE_COMMANDS.map(buildCommandDoc),
+];
+
 export function DocsPage({ slug }: DocsPageProps) {
   const [navOpen, setNavOpen] = useState(false);
+  const [activeSectionId, setActiveSectionId] = useState<string>("");
+
+  const currentIndex = useMemo(() => {
+    const idx = ALL_DOCS.findIndex((doc) => doc.slug === slug);
+    return idx >= 0 ? idx : 0;
+  }, [slug]);
+
+  const current = ALL_DOCS[currentIndex]!;
+  const previous = currentIndex > 0 ? ALL_DOCS[currentIndex - 1] : undefined;
+  const next =
+    currentIndex < ALL_DOCS.length - 1 ? ALL_DOCS[currentIndex + 1] : undefined;
 
   useEffect(() => {
     setNavOpen(false);
-  }, [slug]);
+    setActiveSectionId(current.sections[0]?.id ?? "");
+  }, [current]);
 
-  const currentIndex = Math.max(
-    0,
-    DOCS_PAGES.findIndex((doc) => doc.slug === slug),
-  );
-  const current = DOCS_PAGES[currentIndex]!;
-  const previous = currentIndex > 0 ? DOCS_PAGES[currentIndex - 1] : undefined;
-  const next =
-    currentIndex < DOCS_PAGES.length - 1
-      ? DOCS_PAGES[currentIndex + 1]
-      : undefined;
+  useEffect(() => {
+    const elements = current.sections
+      .map((s) => document.getElementById(s.id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((entry) => entry.isIntersecting);
+        if (visible?.target.id) {
+          setActiveSectionId(visible.target.id);
+        }
+      },
+      { rootMargin: "-96px 0px -65% 0px", threshold: 0 },
+    );
+
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, [current]);
+
+  const scrollToSection = (id: string) => {
+    setActiveSectionId(id);
+    document.getElementById(id)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 sm:py-14">
       <div className="flex items-center justify-between gap-3 lg:hidden">
         <Badge variant="outline">{current.group}</Badge>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setNavOpen(true)}
-        >
+        <Button variant="outline" size="sm" onClick={() => setNavOpen(true)}>
           Índice da documentação
         </Button>
       </div>
@@ -71,7 +152,7 @@ export function DocsPage({ slug }: DocsPageProps) {
           </SheetHeader>
           <SheetBody>
             <List className="-mx-4">
-              {DOCS_PAGES.map((doc) => (
+              {ALL_DOCS.map((doc) => (
                 <ListItem
                   key={doc.slug}
                   title={doc.title}
@@ -87,39 +168,73 @@ export function DocsPage({ slug }: DocsPageProps) {
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
         <aside
           aria-label="Índice da documentação"
-          className="hidden flex-col gap-6 lg:sticky lg:top-24 lg:col-span-3 lg:flex"
+          className="hidden max-h-dvh flex-col gap-6 overflow-y-auto pe-2 pb-24 lg:sticky lg:top-24 lg:col-span-3 lg:flex"
         >
-          {DOC_GROUPS.map((group) => (
-            <div key={group} className="flex flex-col gap-1.5">
-              <span className="px-3 text-sm font-semibold text-fg">
+          {GUIDE_GROUPS.map((group) => (
+            <div key={group} className="flex flex-col gap-1">
+              <span className="px-3 pb-1 text-xs font-semibold text-fg-3">
                 {group}
               </span>
-              <div className="flex flex-col gap-1">
-                {DOCS_PAGES.filter((doc) => doc.group === group).map((doc) => {
-                  const active = doc.slug === current.slug;
-                  return (
-                    <a
-                      key={doc.slug}
-                      href={routeHref("docs", doc.slug)}
-                      aria-current={active ? "page" : undefined}
-                      className={
-                        active
-                          ? "rounded-md bg-accent-wash px-3 py-2 text-sm font-medium text-fg"
-                          : "rounded-md px-3 py-2 text-sm text-fg-2 hover:bg-surface hover:text-fg"
-                      }
-                    >
-                      {doc.title}
-                    </a>
-                  );
-                })}
-              </div>
+              {DOCS_PAGES.filter((doc) => doc.group === group).map((doc) => {
+                const active = doc.slug === current.slug;
+                return (
+                  <a
+                    key={doc.slug}
+                    href={routeHref("docs", doc.slug)}
+                    aria-current={active ? "page" : undefined}
+                    className={
+                      active
+                        ? "rounded-md bg-accent-wash px-3 py-1.5 text-sm font-medium text-accent-line"
+                        : "rounded-md px-3 py-1.5 text-sm text-fg-2 hover:bg-surface hover:text-fg"
+                    }
+                  >
+                    {doc.title}
+                  </a>
+                );
+              })}
             </div>
           ))}
+
+          <div className="flex flex-col gap-1 border-t border-line pt-4">
+            <span className="px-3 pb-1 text-xs font-semibold text-fg-3">
+              Comandos
+            </span>
+            {ACE_COMMANDS.map((cmd) => {
+              const cmdSlug = `cmd-${cmd.id}`;
+              const active = cmdSlug === current.slug;
+              return (
+                <a
+                  key={cmd.id}
+                  href={routeHref("docs", cmdSlug)}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    active
+                      ? "rounded-md bg-accent-wash px-3 py-1.5 font-mono text-sm font-medium text-accent-line"
+                      : "rounded-md px-3 py-1.5 font-mono text-sm text-fg-2 hover:bg-surface hover:text-fg"
+                  }
+                >
+                  {cmd.name}
+                </a>
+              );
+            })}
+          </div>
         </aside>
 
-        <article className="flex min-w-0 flex-col gap-10 lg:col-span-9">
+        <article className="flex min-w-0 flex-col gap-10 lg:col-span-9 xl:col-span-7">
           <header className="flex flex-col gap-3">
-            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline">{current.group}</Badge>
+              {current.command && (
+                <Badge variant="neutral">{current.command.category}</Badge>
+              )}
+            </div>
+            <h1
+              className={
+                current.command
+                  ? "font-mono text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl"
+                  : "text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl"
+              }
+            >
               {current.title}
             </h1>
             <p className="max-w-prose text-base leading-normal text-fg-2">
@@ -129,12 +244,12 @@ export function DocsPage({ slug }: DocsPageProps) {
 
           <Separator decorative />
 
-          <div className="flex flex-col gap-10">
+          <div className="flex flex-col gap-12">
             {current.sections.map((section) => (
               <section
                 key={section.id}
                 id={section.id}
-                className="flex flex-col gap-4"
+                className="flex scroll-mt-24 flex-col gap-4"
               >
                 <h2 className="text-xl leading-tight font-semibold tracking-tight text-fg">
                   {section.heading}
@@ -148,6 +263,19 @@ export function DocsPage({ slug }: DocsPageProps) {
                     {paragraph}
                   </p>
                 ))}
+
+                {section.id === "aliases" && current.command && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {current.command.aliases.map((alias) => (
+                      <code
+                        key={alias}
+                        className="rounded-md border border-line bg-surface px-2.5 py-1 font-mono text-xs text-fg"
+                      >
+                        a.{alias}
+                      </code>
+                    ))}
+                  </div>
+                )}
 
                 {section.bullets && (
                   <ul className="flex max-w-prose list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
@@ -166,36 +294,37 @@ export function DocsPage({ slug }: DocsPageProps) {
                 )}
 
                 {section.table && (
-                  <Table>
-                    <TableCaption>{section.table.caption}</TableCaption>
-                    <TableHeader>
-                      <TableRow>
-                        {section.table.headers.map((header) => (
-                          <TableHead key={header} scope="col">
-                            {header}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {section.table.rows.map((row) => (
-                        <TableRow key={row.join("|")}>
-                          {row.map((cell, index) => (
-                            <TableCell
-                              key={`${index}-${cell}`}
-                              className={
-                                index === 0
-                                  ? "font-mono text-fg"
-                                  : "text-fg-2"
-                              }
-                            >
-                              {cell}
-                            </TableCell>
+                  <div className="overflow-hidden rounded-panel border border-line bg-page">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {section.table.headers.map((header) => (
+                            <TableHead key={header} scope="col">
+                              {header}
+                            </TableHead>
                           ))}
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {section.table.rows.map((row) => (
+                          <TableRow key={row.join("|")}>
+                            {row.map((cell, index) => (
+                              <TableCell
+                                key={`${index}-${cell}`}
+                                className={
+                                  index === 0
+                                    ? "font-mono font-medium text-fg"
+                                    : "text-fg-2"
+                                }
+                              >
+                                {cell}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </section>
             ))}
@@ -221,7 +350,7 @@ export function DocsPage({ slug }: DocsPageProps) {
 
             {next ? (
               <Button
-                variant="primary"
+                variant="solid"
                 render={<a href={routeHref("docs", next.slug)} />}
                 nativeButton={false}
               >
@@ -229,15 +358,40 @@ export function DocsPage({ slug }: DocsPageProps) {
               </Button>
             ) : (
               <Button
-                variant="primary"
+                variant="solid"
                 render={<a href={routeHref("commands")} />}
                 nativeButton={false}
               >
-                Explorar 25 comandos
+                Ver comandos
               </Button>
             )}
           </nav>
         </article>
+
+        <aside
+          aria-label="Nesta página"
+          className="hidden flex-col gap-3 xl:sticky xl:top-24 xl:col-span-2 xl:flex"
+        >
+          <span className="px-3 text-xs font-semibold text-fg-3">
+            Nesta página
+          </span>
+          <nav className="flex flex-col gap-1">
+            {current.sections.map((section) => {
+              const active = section.id === activeSectionId;
+              return (
+                <Button
+                  key={section.id}
+                  variant={active ? "secondary" : "ghost"}
+                  size="sm"
+                  className="w-full justify-start"
+                  onClick={() => scrollToSection(section.id)}
+                >
+                  {section.heading}
+                </Button>
+              );
+            })}
+          </nav>
+        </aside>
       </div>
     </main>
   );
