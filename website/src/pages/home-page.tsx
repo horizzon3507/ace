@@ -242,117 +242,112 @@ export function HomePage() {
   const latestRelease = CHANGELOG_RELEASES[0]!;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-24 sm:px-6 sm:py-16 lg:gap-28">
-      <section className="grid grid-cols-1 items-center gap-10 py-6 sm:py-12 lg:grid-cols-12 lg:gap-12">
-        <div className="flex min-w-0 flex-col items-start gap-6 lg:col-span-6">
-          <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-            Oi, eu sou o Ace. Um bot leve e expressivo para o seu servidor no
-            Fluxer.
-          </h1>
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-28 sm:px-6 sm:py-14">
+      <section className="flex flex-col gap-10 sm:gap-12">
+        <div className="grid grid-cols-1 items-center gap-10 pt-2 sm:pt-6 lg:grid-cols-12 lg:gap-12">
+          <div className="flex min-w-0 flex-col items-start gap-6 lg:col-span-6">
+            <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+              Oi, eu sou o Ace. Um bot leve e expressivo para o seu servidor no
+              Fluxer.
+            </h1>
 
-          <p className="max-w-prose text-base leading-normal text-fg-2">
-            Cuido da moderação, entrego cargos automáticos, organizo emojis e
-            converso com sua comunidade sempre que alguém chama{" "}
-            <span className="font-mono">@Ace</span>.
-          </p>
-
-          <div className="flex w-full flex-col items-stretch gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <Button
-              variant="primary"
-              size="lg"
-              className="w-full sm:w-auto"
-              render={
-                <a
-                  href={ACE_META.inviteUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
-              nativeButton={false}
-            >
-              Adicionar ao Fluxer
-            </Button>
-
-            <Button
-              variant="outline"
-              size="lg"
-              className="w-full sm:w-auto"
-              render={<a href={routeHref("commands")} />}
-              nativeButton={false}
-            >
-              Ver comandos
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-6 py-4 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
-          <div className="flex items-center -space-x-3 sm:-space-x-4">
-            {HERO_BACK_FACES.map((face) => (
-              <img
-                key={face.src}
-                src={face.src}
-                alt={face.alt}
-                width={88}
-                height={88}
-                className="size-16 shrink-0 rounded-full ring-4 ring-page sm:size-20 lg:size-22"
-              />
-            ))}
-          </div>
-
-          <img
-            src="./assets/expressions/ace-principal-animado.png"
-            alt="Ace animado"
-            width={128}
-            height={128}
-            className="size-24 shrink-0 sm:size-28 lg:size-32"
-          />
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-col gap-1.5">
-            <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-              Dentro de um servidor do Fluxer
-            </h2>
-            <p className="max-w-prose text-base text-fg-2">
-              Troque de canal para ver como o Ace responde no dia a dia.
+            <p className="max-w-prose text-base leading-normal text-fg-2">
+              Cuido da moderação, entrego cargos automáticos, organizo emojis e
+              converso com sua comunidade sempre que alguém chama{" "}
+              <span className="font-mono">@Ace</span>.
             </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            render={<a href={routeHref("agent")} />}
-            nativeButton={false}
-          >
-            Conhecer o agente
-          </Button>
-        </div>
 
-        <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
-          <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
-            <span className="px-2 text-xs font-medium text-fg-3">
-              Canais do servidor
-            </span>
-            <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
-              {CHANNEL_SCENES.map((item) => {
-                const active = item.id === scene.id;
-                return (
-                  <Button
-                    key={item.id}
-                    variant={active ? "secondary" : "ghost"}
-                    className="w-full justify-start font-mono"
-                    aria-pressed={active}
-                    onClick={() => setChannelId(item.id)}
-                  >
-                    {item.channel}
-                  </Button>
-                );
-              })}
+            <div className="flex w-full flex-col items-stretch gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full sm:w-auto"
+                render={
+                  <a
+                    href={ACE_META.inviteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+                nativeButton={false}
+              >
+                Adicionar ao Fluxer
+              </Button>
+
+              <Button
+                variant="outline"
+                size="lg"
+                className="w-full sm:w-auto"
+                render={<a href={routeHref("commands")} />}
+                nativeButton={false}
+              >
+                Ver comandos
+              </Button>
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
+          <div className="flex flex-wrap items-center justify-center gap-6 py-4 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
+            <div className="flex items-center -space-x-3 sm:-space-x-4">
+              {HERO_BACK_FACES.map((face) => (
+                <img
+                  key={face.src}
+                  src={face.src}
+                  alt={face.alt}
+                  width={88}
+                  height={88}
+                  className="size-16 shrink-0 rounded-full ring-4 ring-page sm:size-20 lg:size-22"
+                />
+              ))}
+            </div>
+
+            <img
+              src="./assets/expressions/ace-principal-animado.png"
+              alt="Ace animado"
+              width={128}
+              height={128}
+              className="size-24 shrink-0 sm:size-28 lg:size-32"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
+          <div className="flex flex-col justify-between gap-4 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-6">
+            <div className="flex flex-col gap-2">
+              <span className="px-2 text-xs font-medium text-fg-3">
+                Canais do servidor
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
+                {CHANNEL_SCENES.map((item) => {
+                  const active = item.id === scene.id;
+                  return (
+                    <Button
+                      key={item.id}
+                      variant={active ? "secondary" : "ghost"}
+                      className="w-full justify-start font-mono"
+                      aria-pressed={active}
+                      onClick={() => setChannelId(item.id)}
+                    >
+                      {item.channel}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="hidden border-t border-line pt-4 md:flex md:items-center md:justify-between">
+              <span className="text-xs text-fg-3">
+                Troque o canal para testar
+              </span>
+              <a
+                href={routeHref("agent")}
+                className="rounded-sm text-xs font-medium text-fg-2 underline-offset-4 hover:text-fg hover:underline"
+              >
+                Conhecer o agente
+              </a>
+            </div>
+          </div>
+
+          <div className="flex min-h-88 min-w-0 flex-col justify-between gap-6 bg-page p-5 sm:p-8 md:col-span-8">
             <div className="flex items-center gap-3 border-b border-line pb-4">
               <img
                 src={scene.face}
@@ -369,7 +364,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-1 flex-col justify-center gap-4 py-2">
               <Message from="user">
                 <span className="sr-only">Você: </span>
                 {scene.userText}
@@ -386,6 +381,13 @@ export function HomePage() {
               )}
 
               <Message name="Ace">{scene.botContent}</Message>
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="rounded-field border border-line bg-surface px-4 py-2.5 text-sm text-fg-3"
+            >
+              Conversar em {scene.channel}...
             </div>
           </div>
         </div>
