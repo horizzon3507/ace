@@ -144,8 +144,6 @@ export function CommandsPage() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-fg">Lista de comandos</h2>
-
         {filtered.length === 0 ? (
           <Empty>
             <EmptyIcon>
@@ -164,62 +162,66 @@ export function CommandsPage() {
           </Empty>
         ) : (
           <TooltipProvider delay={150}>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Uso</TableHead>
-                  <TableHead scope="col">Categoria</TableHead>
-                  <TableHead scope="col">Descrição</TableHead>
-                  <TableHead scope="col">Permissão</TableHead>
-                  <TableHead scope="col" className="text-end">
-                    Aliases
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((cmd) => (
-                  <TableRow key={cmd.id}>
-                    <TableCell className="font-mono text-fg">
-                      {cmd.usage}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={categoryVariant(cmd.category)}>
-                        {cmd.category}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-fg-2">
-                      {cmd.description}
-                    </TableCell>
-                    <TableCell className="text-fg-2">
-                      {cmd.permission ?? "Livre"}
-                    </TableCell>
-                    <TableCell className="text-end text-fg-2">
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`${cmd.aliases.length} aliases de ${cmd.name}`}
-                              className="font-mono underline decoration-dotted underline-offset-4"
-                            />
-                          }
-                        >
-                          {cmd.aliases.length}
-                        </TooltipTrigger>
-                        <TooltipContent
-                          side="left"
-                          align="center"
-                          className="max-w-72 font-mono text-xs leading-normal"
-                        >
-                          {cmd.aliases.join(", ")}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TableCell>
+            <div className="overflow-hidden rounded-panel border border-line bg-page">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col" className="ps-5">
+                      Uso
+                    </TableHead>
+                    <TableHead scope="col">Categoria</TableHead>
+                    <TableHead scope="col">Descrição</TableHead>
+                    <TableHead scope="col">Permissão</TableHead>
+                    <TableHead scope="col" className="pe-5 text-end">
+                      Aliases
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((cmd) => (
+                    <TableRow key={cmd.id}>
+                      <TableCell className="ps-5 font-mono font-medium whitespace-nowrap text-fg">
+                        {cmd.usage}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge variant={categoryVariant(cmd.category)}>
+                          {cmd.category}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="min-w-60 text-fg-2">
+                        {cmd.description}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-fg-2">
+                        {cmd.permission ?? "Livre"}
+                      </TableCell>
+                      <TableCell className="pe-5 text-end whitespace-nowrap text-fg-2">
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`${cmd.aliases.length} aliases de ${cmd.name}`}
+                                className="font-mono underline decoration-dotted underline-offset-4"
+                              />
+                            }
+                          >
+                            {cmd.aliases.length}
+                          </TooltipTrigger>
+                          <TooltipContent
+                            side="left"
+                            align="center"
+                            className="max-w-72 font-mono text-xs leading-normal"
+                          >
+                            {cmd.aliases.join(", ")}
+                          </TooltipContent>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </TooltipProvider>
         )}
       </section>

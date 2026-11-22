@@ -1,4 +1,10 @@
 import { useState, type ReactNode } from "react";
+import {
+  AgentCarousel,
+  BotBadge,
+  Mention,
+  ModerationDemo,
+} from "@/components/home-demos";
 import { ToolCall } from "@/components/lime/ai/tool-call";
 import {
   Accordion,
@@ -47,26 +53,11 @@ type ChannelScene = {
   readonly turns: readonly ChannelTurn[];
 };
 
-type AgentPromptCard = {
-  readonly id: string;
-  readonly title: string;
-  readonly prompt: ReactNode;
-  readonly result: string;
-};
-
 type FaqItem = {
   readonly id: string;
   readonly question: string;
   readonly answer: string;
 };
-
-function Mention({ children }: { readonly children: ReactNode }) {
-  return (
-    <span className="inline-block rounded-sm bg-accent-wash px-1.5 py-0.5 font-medium text-accent-line">
-      {children}
-    </span>
-  );
-}
 
 const HERO_BACK_FACES: readonly { readonly src: string; readonly alt: string }[] = [
   { src: "./assets/expressions/ace-02-feliz.png", alt: "Ace feliz" },
@@ -351,49 +342,6 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
   },
 ];
 
-const AGENT_PROMPT_CARDS: readonly AgentPromptCard[] = [
-  {
-    id: "charts",
-    title: "Gráficos e diagramas",
-    prompt: (
-      <>
-        <Mention>@Ace</Mention> faz um gráfico de barras com os votos da enquete
-      </>
-    ),
-    result: "Gera a imagem pronta e envia direto no canal.",
-  },
-  {
-    id: "weather",
-    title: "Clima na hora",
-    prompt: (
-      <>
-        <Mention>@Ace</Mention> vai chover em Curitiba hoje à noite?
-      </>
-    ),
-    result: "Traz temperatura atual, máxima e chance de chuva.",
-  },
-  {
-    id: "live",
-    title: "Cotações e placares",
-    prompt: (
-      <>
-        <Mention>@Ace</Mention> quanto está o dólar e qual o placar do jogo?
-      </>
-    ),
-    result: "Consulta valores e resultados atualizados com fonte.",
-  },
-  {
-    id: "search",
-    title: "Pesquisa com fontes",
-    prompt: (
-      <>
-        <Mention>@Ace</Mention> resume as novidades da última atualização
-      </>
-    ),
-    result: "Responde direto ao ponto e deixa os links de referência.",
-  },
-];
-
 const HOME_FAQS: readonly FaqItem[] = [
   {
     id: "free",
@@ -505,7 +453,7 @@ export function HomePage() {
 
         <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
           <div className="flex flex-col border-b border-line md:col-span-3 md:border-e md:border-b-0">
-            <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
+            <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-line px-4">
               <img
                 src="./assets/expressions/ace-01-normal.png"
                 alt=""
@@ -540,13 +488,13 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="hidden items-center gap-2.5 border-t border-line bg-surface-2 px-4 py-3 md:flex">
+            <div className="hidden h-15 shrink-0 items-center gap-2.5 border-t border-line bg-surface-2 px-4 md:flex">
               <img
                 src="./assets/avatars/marina.png"
                 alt="Marina"
-                width={26}
-                height={26}
-                className="size-6.5 shrink-0"
+                width={28}
+                height={28}
+                className="size-7 shrink-0"
               />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-xs font-semibold text-fg">
@@ -557,8 +505,8 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col justify-between bg-page md:col-span-9 lg:col-span-6">
-            <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
+          <div className="flex min-w-0 flex-col bg-page md:col-span-9 lg:col-span-6">
+            <div className="flex h-13 shrink-0 items-center gap-3 border-b border-line px-5">
               <span className="font-mono text-sm font-semibold text-fg">
                 {scene.channel}
               </span>
@@ -602,7 +550,7 @@ export function HomePage() {
                         <span className="text-sm font-semibold text-fg">
                           Ace
                         </span>
-                        <Badge variant="accent">Bot</Badge>
+                        <BotBadge />
                         <span className="text-xs text-fg-3">
                           {turn.botTime}
                         </span>
@@ -627,82 +575,88 @@ export function HomePage() {
               ))}
             </div>
 
-            <div className="px-5 pb-5">
+            <div className="flex h-15 shrink-0 items-center border-t border-line px-5">
               <div
                 aria-hidden="true"
-                className="rounded-field border border-line bg-surface px-4 py-2.5 text-sm text-fg-3"
+                className="w-full rounded-field border border-line bg-surface px-4 py-2 text-sm text-fg-3"
               >
                 Conversar em {scene.channel}...
               </div>
             </div>
           </div>
 
-          <div className="hidden flex-col gap-5 border-s border-line bg-surface p-4 lg:col-span-3 lg:flex">
-            <div className="flex flex-col gap-2">
-              <span className="px-2 text-xs font-medium text-fg-3">
-                Bots, 1
-              </span>
-              <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <img
-                    src={scene.face}
-                    alt=""
-                    width={28}
-                    height={28}
-                    className="size-7 shrink-0"
-                  />
-                  <span className="truncate text-sm font-medium text-fg">
-                    Ace
-                  </span>
+          <div className="hidden flex-col border-s border-line bg-surface lg:col-span-3 lg:flex">
+            <div className="flex h-13 shrink-0 items-center border-b border-line px-5">
+              <span className="text-xs font-medium text-fg-3">Membros</span>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-5 p-4">
+              <div className="flex flex-col gap-2">
+                <span className="px-2 text-xs font-medium text-fg-3">
+                  Bots, 1
+                </span>
+                <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <img
+                      src={scene.face}
+                      alt=""
+                      width={28}
+                      height={28}
+                      className="size-7 shrink-0"
+                    />
+                    <span className="truncate text-sm font-medium text-fg">
+                      Ace
+                    </span>
+                  </div>
+                  <BotBadge />
                 </div>
-                <Badge variant="accent">Bot</Badge>
               </div>
-            </div>
 
-            <div className="flex flex-col gap-2">
-              <span className="px-2 text-xs font-medium text-fg-3">
-                Moderação, {mods.length}
-              </span>
-              {mods.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex items-center gap-2.5 rounded-md px-2 py-1"
-                >
-                  <img
-                    src={member.avatar}
-                    alt={member.name}
-                    width={28}
-                    height={28}
-                    className="size-7 shrink-0"
-                  />
-                  <span className="truncate text-sm text-fg">
-                    {member.name}
-                  </span>
-                </div>
-              ))}
-            </div>
+              <div className="flex flex-col gap-2">
+                <span className="px-2 text-xs font-medium text-fg-3">
+                  Moderação, {mods.length}
+                </span>
+                {mods.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-2.5 rounded-md px-2 py-1"
+                  >
+                    <img
+                      src={member.avatar}
+                      alt={member.name}
+                      width={28}
+                      height={28}
+                      className="size-7 shrink-0"
+                    />
+                    <span className="truncate text-sm text-fg">
+                      {member.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
 
-            <div className="flex flex-col gap-2">
-              <span className="px-2 text-xs font-medium text-fg-3">
-                Membros, {members.length}
-              </span>
-              {members.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex items-center gap-2.5 rounded-md px-2 py-1"
-                >
-                  <img
-                    src={member.avatar}
-                    alt={member.name}
-                    width={28}
-                    height={28}
-                    className="size-7 shrink-0"
-                  />
-                  <span className="truncate text-sm text-fg-2">
-                    {member.name}
-                  </span>
-                </div>
-              ))}
+              <div className="flex flex-col gap-2">
+                <span className="px-2 text-xs font-medium text-fg-3">
+                  Membros, {members.length}
+                </span>
+                {members.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-2.5 rounded-md px-2 py-1"
+                  >
+                    <img
+                      src={member.avatar}
+                      alt={member.name}
+                      width={28}
+                      height={28}
+                      className="size-7 shrink-0"
+                    />
+                    <span className="truncate text-sm text-fg-2">
+                      {member.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -731,7 +685,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
+      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Chame no chat quando precisar
@@ -764,53 +718,14 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
-          {AGENT_PROMPT_CARDS.map((card) => (
-            <Card key={card.id} variant="surface" className="gap-3 p-5">
-              <CardTitle className="text-base">{card.title}</CardTitle>
-              <p className="rounded-field bg-page px-3 py-2 text-xs leading-normal text-fg">
-                {card.prompt}
-              </p>
-              <p className="text-sm leading-normal text-fg-2">{card.result}</p>
-            </Card>
-          ))}
+        <div className="min-w-0 lg:col-span-7">
+          <AgentCarousel />
         </div>
       </section>
 
       <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        <div className="flex min-w-0 flex-col gap-3 rounded-sheet border border-line bg-surface p-5 sm:p-6 lg:col-span-6">
-          <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
-            <span className="font-mono text-xs text-fg-3">
-              a.timeout <Mention>@fulano</Mention> 10m flood no chat
-            </span>
-            <p className="text-sm text-fg">
-              <strong className="font-semibold">fulano</strong> foi{" "}
-              <strong className="font-semibold">silenciado</strong> por{" "}
-              <strong className="font-semibold">10m</strong>.
-            </p>
-            <span className="text-xs text-fg-3">
-              ╰ Motivo: flood no chat | ID: 1284901234567890
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
-            <span className="font-mono text-xs text-fg-3">
-              a.lock <Mention>#geral</Mention> manutenção
-            </span>
-            <p className="text-sm text-fg">
-              Canal #geral <strong className="font-semibold">trancado</strong>!
-              Ninguém mais consegue enviar mensagens lá por enquanto.
-            </p>
-            <span className="text-xs text-fg-3">╰ Motivo: manutenção</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
-            <span className="font-mono text-xs text-fg-3">a.clear 25</span>
-            <p className="text-sm text-fg">
-              Eu apaguei <strong className="font-semibold">25 mensagens</strong>{" "}
-              deste canal!
-            </p>
-          </div>
+        <div className="min-w-0 lg:col-span-6">
+          <ModerationDemo />
         </div>
 
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-6">
@@ -927,11 +842,13 @@ export function HomePage() {
                 <span className="text-sm text-fg-2">{latestRelease.date}</span>
               </div>
             </div>
-            <CardDescription>{latestRelease.summary}</CardDescription>
+            <CardDescription className="max-w-2xl">
+              {latestRelease.summary}
+            </CardDescription>
           </CardHeader>
 
           <CardContent>
-            <ul className="flex list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
+            <ul className="flex max-w-2xl list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
               {latestRelease.highlights.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -954,7 +871,7 @@ export function HomePage() {
                 conversar no chat, gerar imagens e organizar o servidor.
               </CardContent>
             </div>
-            <CardFooter className="flex flex-col items-stretch gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+            <CardFooter className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 variant="solid"
                 size="lg"
@@ -970,12 +887,15 @@ export function HomePage() {
               >
                 Adicionar ao Fluxer
               </Button>
-              <a
-                href={routeHref("commands")}
-                className="inline-flex min-h-6 items-center justify-center rounded-sm text-sm font-medium underline underline-offset-4 hover:opacity-80"
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full sm:w-auto"
+                render={<a href={routeHref("commands")} />}
+                nativeButton={false}
               >
                 Lista de comandos
-              </a>
+              </Button>
             </CardFooter>
           </Card>
         </div>
@@ -994,7 +914,7 @@ export function HomePage() {
                 conta própria.
               </CardContent>
             </div>
-            <CardFooter className="flex flex-col items-stretch gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+            <CardFooter className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 variant="outline"
                 className="w-full sm:w-auto"
@@ -1003,14 +923,16 @@ export function HomePage() {
               >
                 Ver passo a passo
               </Button>
-              <a
-                href={ACE_META.repoUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-6 items-center justify-center rounded-sm text-sm font-medium text-fg-2 underline underline-offset-4 hover:text-fg"
+              <Button
+                variant="ghost"
+                className="w-full sm:w-auto"
+                render={
+                  <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
+                }
+                nativeButton={false}
               >
                 Abrir GitHub
-              </a>
+              </Button>
             </CardFooter>
           </Card>
         </div>
