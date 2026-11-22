@@ -1,4 +1,5 @@
 import type { AceContext } from './context.js';
+import { logModerationAction } from './guild-logs-engine.js';
 
 export type LockAction = 'lock' | 'unlock';
 
@@ -20,7 +21,7 @@ export function parseChannelRef(token?: string): string | undefined {
 export async function runChannelLock(ctx: AceContext, action: LockAction): Promise<void> {
   const { emoji } = ctx;
   const spec = copy[action];
-  ctx.requireGuild();
+  const guildID = ctx.requireGuild();
   const first = ctx.tokens[0];
   const ref = parseChannelRef(first);
   const channelID = ref ?? ctx.channelID;
@@ -54,4 +55,12 @@ export async function runChannelLock(ctx: AceContext, action: LockAction): Promi
       ? 'A entrada está liberada novamente'
       : 'As mensagens estão liberadas novamente';
   await ctx.reply(`${emoji[action]} Canal ${ref ? `<#${channel.id}> ` : ''}**${spec.state}**! ${body}.\n-# ╰ Motivo: ${reason}`);
+  void logModerationAction({
+    guildId: guildID,
+    action,
+    moderatorId: ctx.authorID,
+    moderatorName: ctx.authorName,
+    channelId: channel.id,
+    reason,
+  });
 }

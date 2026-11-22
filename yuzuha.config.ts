@@ -2,6 +2,21 @@ import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
+import { bindGuildLogs } from './src/guild-logs.js';
+import {
+  bindLogTransport,
+  logChannelEvent,
+  logGuildBan,
+  logMemberJoin,
+  logMemberLeave,
+  logMemberUpdate,
+  logMessageDelete,
+  logMessageDeleteBulk,
+  logMessageEdit,
+  logRoleEvent,
+  logVoiceState,
+  rememberMessageForLogs,
+} from './src/guild-logs-engine.js';
 import { bindGuildNewbie } from './src/guild-newbie.js';
 import { bindGuildPrefixes, guildPrefix } from './src/guild-prefix.js';
 import { grantJoinRole, handleAiMessage, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
@@ -37,6 +52,8 @@ export default defineConfig({
     bindGuildAutoroles(bot.store);
     bindGuildAi(bot.store);
     bindGuildNewbie(bot.store);
+    bindGuildLogs(bot.store);
+    bindLogTransport(bot.transport);
     bindNewbieStore(bot.store);
     bindAiStore(bot.store);
     startNewbieRoleSweeper(bot.resources, {
@@ -74,6 +91,7 @@ export default defineConfig({
     };
 
     bot.on(SDK.Events.MessageCreate, async (message) => {
+      rememberMessageForLogs(message);
       const me = bot.client.user;
       if (!me || message.author.bot || !message.content) return;
       const startedAt = performance.now();
@@ -121,6 +139,7 @@ export default defineConfig({
       const [granted, newbie] = await Promise.all([
         grantJoinRole(member),
         grantNewbieRole(member).catch(() => ({ granted: false })),
+        logMemberJoin(member).catch(() => false),
       ]);
       if (granted) {
         logInteraction({
@@ -149,7 +168,50 @@ export default defineConfig({
     bot.on(SDK.Events.GuildMemberRemove, async (member) => {
       const guildId = member.guild?.id;
       const userId = member.user?.id ?? member.id;
-      await cancelNewbieRoleForMember(guildId, userId);
+      await Promise.all([
+        cancelNewbieRoleForMember(guildId, userId),
+        logMemberLeave(member).catch(() => false),
+      ]);
+    });
+
+    bot.on(SDK.Events.MessageUpdate, (oldMsg, newMsg) => {
+      void logMessageEdit(oldMsg, newMsg);
+    });
+    bot.on(SDK.Events.MessageDelete, (msg) => {
+      void logMessageDelete(msg);
+    });
+    bot.on(SDK.Events.MessageDeleteBulk, (payload) => {
+      void logMessageDeleteBulk(payload);
+    });
+    bot.on(SDK.Events.GuildMemberUpdate, (oldMember, newMember) => {
+      void logMemberUpdate(oldMember, newMember);
+    });
+    bot.on(SDK.Events.GuildBanAdd, (ban) => {
+      void logGuildBan(ban, 'ban');
+    });
+    bot.on(SDK.Events.GuildBanRemove, (ban) => {
+      void logGuildBan(ban, 'unban');
+    });
+    bot.on(SDK.Events.ChannelCreate, (channel) => {
+      void logChannelEvent('create', channel);
+    });
+    bot.on(SDK.Events.ChannelDelete, (channel) => {
+      void logChannelEvent('delete', channel);
+    });
+    bot.on(SDK.Events.ChannelUpdate, (oldChannel, newChannel) => {
+      void logChannelEvent('update', oldChannel, newChannel);
+    });
+    bot.on(SDK.Events.GuildRoleCreate, (role) => {
+      void logRoleEvent('create', { role });
+    });
+    bot.on(SDK.Events.GuildRoleDelete, (role, guildId, roleId) => {
+      void logRoleEvent('delete', { role, guildId, roleId });
+    });
+    bot.on(SDK.Events.GuildRoleUpdate, (oldRole, role) => {
+      void logRoleEvent('update', { oldRole, role });
+    });
+    bot.on(SDK.Events.VoiceStateUpdate, (data) => {
+      void logVoiceState(data);
     });
   },
 });

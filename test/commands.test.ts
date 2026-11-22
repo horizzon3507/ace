@@ -31,6 +31,7 @@ import stickerdump from '../commands/stickerdump.js';
 import changelog from '../commands/changelog.js';
 import agente from '../commands/agente.js';
 import novato from '../commands/novato.js';
+import logs from '../commands/logs.js';
 
 const commands = [ping, uptime, setprefix, ajuda, guildicon, avatar, userbanner, guildbanner, kick, ban, userinfo, guildinfo, clear, purge, timeout, unban, autorole];
 
@@ -234,7 +235,7 @@ test('guildicon exibe o ícone do servidor', async (t) => {
 test('os examples do metadata nunca levam prefixo', () => {
   const all = [ajuda, ping, uptime, setprefix, guildicon, avatar, userbanner, guildbanner,
     kick, ban, userinfo, guildinfo, clear, purge, timeout, unban, autorole,
-    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato];
+    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato, logs];
   for (const command of all) {
     for (const ex of command.examples ?? []) {
       assert.doesNotMatch(ex, /^a\./, `${command.name}: exemplo ${ex} ainda leva prefixo`);
@@ -471,7 +472,7 @@ test('userbanner avisa quando falta banner', async (t) => {
 test('todos os metadados de comandos estao congelados', () => {
   const all = [ajuda, ping, uptime, setprefix, guildicon, avatar, userbanner, guildbanner,
     kick, ban, userinfo, guildinfo, clear, purge, timeout, unban, autorole,
-    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato];
+    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato, logs];
   for (const command of all) {
     if (command.aliases) assert.equal(Object.isFrozen(command.aliases), true, `${command.name}.aliases`);
     if (command.examples) assert.equal(Object.isFrozen(command.examples), true, `${command.name}.examples`);

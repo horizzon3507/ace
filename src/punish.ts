@@ -1,5 +1,6 @@
 import { formatDuration, GuardError, isGuardReason, MAX_TIMEOUT_MS, parseDuration, YuzuhaError } from 'yuzuha';
 import type { AceContext } from './context.js';
+import { logModerationAction } from './guild-logs-engine.js';
 import { guildPrefix } from './guild-prefix.js';
 import { prefix } from './live.js';
 import { moderationReason as bundledReason, resolveBanTarget as bundledBanResolve, resolveTarget as bundledResolve } from './resolve.js';
@@ -115,6 +116,16 @@ export function bindModeration(deps: ModerationDeps) {
             ? `**${name}** foi ${spec.past} do servidor e teve as mensagens recentes limpas`
             : `**${name}** foi ${spec.past} do servidor`;
       await ctx.reply(`${emoji[spec.mark]} ${headline}.\n-# ╰ Motivo: ${reason} | ID: ${id}`);
+      void logModerationAction({
+        guildId: guildID,
+        action,
+        moderatorId: ctx.authorID,
+        moderatorName: ctx.authorName,
+        targetId: id,
+        targetLabel: name,
+        reason,
+        ...(action === 'timeout' ? { detail: `duração: ${formatDuration(timeoutMs)}` } : {}),
+      });
     } catch (error) {
       if (error instanceof GuardError) {
         const rewritten = guardReply(error, spec, emoji);

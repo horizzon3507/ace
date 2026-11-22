@@ -1,4 +1,5 @@
 import type { AceContext } from './context.js';
+import { logModerationAction } from './guild-logs-engine.js';
 import { guildPrefix } from './guild-prefix.js';
 import { prefix, resolveTarget } from './live.js';
 
@@ -74,6 +75,15 @@ export async function runPurge(ctx: AceContext, mode: PurgeMode): Promise<void> 
   }
   const scope = mode === 'user' ? `de @${label}` : 'deste canal';
   await ctx.send(`${emoji.purge} Eu apaguei **${count} ${count === 1 ? 'mensagem' : 'mensagens'}** ${scope}!`, undefined, { ttlMs: REPLY_TTL_MS });
+  void logModerationAction({
+    guildId: guildID,
+    action: mode === 'user' ? 'purge' : 'clear',
+    moderatorId: ctx.authorID,
+    moderatorName: ctx.authorName,
+    channelId: ctx.channelID,
+    ...(of ? { targetId: of, targetLabel: label } : {}),
+    detail: `${count} ${count === 1 ? 'mensagem apagada' : 'mensagens apagadas'}`,
+  });
 }
 
 /** Inteiro decimal de 1 a 99; ausente, não numérico ou fora da faixa viram undefined. */
