@@ -6,7 +6,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/lime/ui/accordion";
-import { Avatar } from "@/components/lime/ui/avatar";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
@@ -80,37 +79,37 @@ const SERVER_MEMBERS: readonly MemberEntry[] = [
   {
     id: "marina",
     name: "Marina",
-    avatar: "./assets/avatars/marina.svg",
+    avatar: "./assets/avatars/marina.png",
     role: "mod",
   },
   {
     id: "rafael",
     name: "Rafael",
-    avatar: "./assets/avatars/rafael.svg",
+    avatar: "./assets/avatars/rafael.png",
     role: "mod",
   },
   {
     id: "lucas",
     name: "Lucas",
-    avatar: "./assets/avatars/lucas.svg",
+    avatar: "./assets/avatars/lucas.png",
     role: "member",
   },
   {
     id: "bia",
     name: "Bia",
-    avatar: "./assets/avatars/bia.svg",
+    avatar: "./assets/avatars/bia.png",
     role: "member",
   },
   {
     id: "kaio",
     name: "Kaio",
-    avatar: "./assets/avatars/kaio.svg",
+    avatar: "./assets/avatars/kaio.png",
     role: "member",
   },
   {
     id: "nina",
     name: "Nina",
-    avatar: "./assets/avatars/nina.svg",
+    avatar: "./assets/avatars/nina.png",
     role: "member",
   },
 ];
@@ -165,7 +164,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "t1",
         author: "Marina",
-        avatar: "./assets/avatars/marina.svg",
+        avatar: "./assets/avatars/marina.png",
         time: "19:42",
         userContent: (
           <>
@@ -212,7 +211,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "t2",
         author: "Lucas",
-        avatar: "./assets/avatars/lucas.svg",
+        avatar: "./assets/avatars/lucas.png",
         time: "19:43",
         userContent: (
           <>
@@ -234,7 +233,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "g1",
         author: "Bia",
-        avatar: "./assets/avatars/bia.svg",
+        avatar: "./assets/avatars/bia.png",
         time: "18:15",
         userContent: (
           <>
@@ -253,7 +252,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "g2",
         author: "Kaio",
-        avatar: "./assets/avatars/kaio.svg",
+        avatar: "./assets/avatars/kaio.png",
         time: "18:16",
         userContent: "e em Curitiba, como tá?",
         botTime: "18:16",
@@ -271,7 +270,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "m1",
         author: "Rafael",
-        avatar: "./assets/avatars/rafael.svg",
+        avatar: "./assets/avatars/rafael.png",
         time: "20:04",
         userContent: (
           <>
@@ -295,7 +294,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "m2",
         author: "Marina",
-        avatar: "./assets/avatars/marina.svg",
+        avatar: "./assets/avatars/marina.png",
         time: "20:05",
         userContent: "a.clear 15",
         botTime: "20:05",
@@ -317,7 +316,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "d1",
         author: "Nina",
-        avatar: "./assets/avatars/nina.svg",
+        avatar: "./assets/avatars/nina.png",
         time: "21:10",
         userContent: "a.emojidump",
         botTime: "21:10",
@@ -334,7 +333,7 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
       {
         id: "d2",
         author: "Lucas",
-        avatar: "./assets/avatars/lucas.svg",
+        avatar: "./assets/avatars/lucas.png",
         time: "21:11",
         userContent: "a.stickerdump",
         botTime: "21:11",
@@ -542,10 +541,12 @@ export function HomePage() {
             </div>
 
             <div className="hidden items-center gap-2.5 border-t border-line bg-surface-2 px-4 py-3 md:flex">
-              <Avatar
-                src="./assets/avatars/marina.svg"
-                name="Marina"
-                size="xs"
+              <img
+                src="./assets/avatars/marina.png"
+                alt="Marina"
+                width={26}
+                height={26}
+                className="size-6.5 shrink-0"
               />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-xs font-semibold text-fg">
@@ -568,7 +569,13 @@ export function HomePage() {
               {scene.turns.map((turn) => (
                 <div key={turn.id} className="flex flex-col gap-4">
                   <div className="flex items-start gap-3">
-                    <Avatar src={turn.avatar} name={turn.author} size="sm" />
+                    <img
+                      src={turn.avatar}
+                      alt={turn.author}
+                      width={32}
+                      height={32}
+                      className="size-8 shrink-0"
+                    />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex items-baseline gap-2">
                         <span className="text-sm font-semibold text-fg">
@@ -661,7 +668,13 @@ export function HomePage() {
                   key={member.id}
                   className="flex items-center gap-2.5 rounded-md px-2 py-1"
                 >
-                  <Avatar src={member.avatar} name={member.name} size="xs" />
+                  <img
+                    src={member.avatar}
+                    alt={member.name}
+                    width={28}
+                    height={28}
+                    className="size-7 shrink-0"
+                  />
                   <span className="truncate text-sm text-fg">
                     {member.name}
                   </span>
@@ -678,7 +691,13 @@ export function HomePage() {
                   key={member.id}
                   className="flex items-center gap-2.5 rounded-md px-2 py-1"
                 >
-                  <Avatar src={member.avatar} name={member.name} size="xs" />
+                  <img
+                    src={member.avatar}
+                    alt={member.name}
+                    width={28}
+                    height={28}
+                    className="size-7 shrink-0"
+                  />
                   <span className="truncate text-sm text-fg-2">
                     {member.name}
                   </span>
