@@ -153,14 +153,22 @@ export function SiteShell({
             <a
               href={routeHref("home")}
               aria-label="Ace, página inicial"
-              className="flex items-center rounded-control text-fg"
+              className="group relative flex size-8 shrink-0 items-center justify-center rounded-control text-fg"
             >
               <img
                 src="./assets/expressions/ace-01-normal.png"
                 alt=""
                 width={32}
                 height={32}
-                className="size-8 shrink-0"
+                className="size-8 shrink-0 transition-opacity duration-(--dur-instant) group-hover:opacity-0 group-focus-visible:opacity-0"
+              />
+              <img
+                src="./assets/expressions/ace-03-piscada.png"
+                alt=""
+                width={32}
+                height={32}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 size-8 shrink-0 opacity-0 transition-opacity duration-(--dur-instant) group-hover:opacity-100 group-focus-visible:opacity-100"
               />
             </a>
 
