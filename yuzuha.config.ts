@@ -2,9 +2,11 @@ import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
+import { bindGuildNewbie } from './src/guild-newbie.js';
 import { bindGuildPrefixes, guildPrefix } from './src/guild-prefix.js';
 import { grantJoinRole, handleAiMessage, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
 import { logInteraction, payloadByteSize } from './src/metrics.js';
+import { bindNewbieStore, cancelNewbieRoleForMember, grantNewbieRole, startNewbieRoleSweeper } from './src/newbie-role.js';
 
 export default defineConfig({
   name: 'ace',
@@ -34,7 +36,21 @@ export default defineConfig({
     bindGuildPrefixes(bot.store);
     bindGuildAutoroles(bot.store);
     bindGuildAi(bot.store);
+    bindGuildNewbie(bot.store);
+    bindNewbieStore(bot.store);
     bindAiStore(bot.store);
+    startNewbieRoleSweeper(bot.resources, {
+      onRemoved(entry) {
+        logInteraction({
+          label: 'novato',
+          name: 'expirado',
+          status: 'ok',
+          ms: 0.1,
+          inputBytes: Buffer.byteLength(entry.userId, 'utf8'),
+          outputBytes: 0,
+        });
+      },
+    });
     let cachedCommands: readonly Command[] = [];
     let cachedNames: readonly string[] = Object.freeze([]);
     const getCommandNames = (): readonly string[] => {
@@ -101,9 +117,12 @@ export default defineConfig({
 
     bot.on(SDK.Events.GuildMemberAdd, async (member) => {
       const startedAt = performance.now();
-      const granted = await grantJoinRole(member);
+      const input = member.user?.username ?? member.id ?? '';
+      const [granted, newbie] = await Promise.all([
+        grantJoinRole(member),
+        grantNewbieRole(member).catch(() => ({ granted: false })),
+      ]);
       if (granted) {
-        const input = member.user?.username ?? member.id ?? '';
         logInteraction({
           label: 'autorole',
           name: 'join',
@@ -114,6 +133,23 @@ export default defineConfig({
           ...(member.user?.username ? { author: member.user.username } : {}),
         });
       }
+      if (newbie.granted) {
+        logInteraction({
+          label: 'novato',
+          name: 'join',
+          status: 'ok',
+          ms: Math.max(0.1, performance.now() - startedAt),
+          inputBytes: Buffer.byteLength(input, 'utf8'),
+          outputBytes: 0,
+          ...(member.user?.username ? { author: member.user.username } : {}),
+        });
+      }
+    });
+
+    bot.on(SDK.Events.GuildMemberRemove, async (member) => {
+      const guildId = member.guild?.id;
+      const userId = member.user?.id ?? member.id;
+      await cancelNewbieRoleForMember(guildId, userId);
     });
   },
 });

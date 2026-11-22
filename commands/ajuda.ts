@@ -10,7 +10,7 @@ type Category = { icon: EmojiKey; label: string; commands: readonly string[] };
 
 const categories: readonly Category[] = Object.freeze([
   Object.freeze({ icon: 'ban', label: 'Moderação', commands: Object.freeze(['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban']) }),
-  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ajuda', 'ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole']) }),
+  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ajuda', 'ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole', 'novato']) }),
   Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump']) }),
 ]);
 
@@ -23,7 +23,7 @@ const commandIcons: Readonly<Record<string, EmojiKey>> = Object.freeze({
   avatar: 'accountBox', userbanner: 'stickyNote', guildicon: 'medal', guildbanner: 'shining',
   emojilist: 'sparkling', emojidump: 'sparkling', stickerdump: 'sparkling',
   kick: 'kick', ban: 'ban', softban: 'ban', lock: 'lock', unlock: 'unlock',
-  clear: 'purge', purge: 'purge', timeout: 'time', unban: 'unban', autorole: 'team',
+  clear: 'purge', purge: 'purge', timeout: 'time', unban: 'unban', autorole: 'team', novato: 'userHeart',
 });
 
 
