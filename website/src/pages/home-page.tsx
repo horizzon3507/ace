@@ -431,56 +431,29 @@ export function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12">
-            <div className="flex flex-col justify-between gap-6 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
-              <div className="flex flex-col gap-2">
-                <span className="px-2 text-xs font-medium text-fg-3">
-                  Canais de texto
-                </span>
-                <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
-                  {CHANNEL_SCENES.map((item) => {
-                    const active = item.id === scene.id;
-                    return (
-                      <Button
-                        key={item.id}
-                        variant={active ? "secondary" : "ghost"}
-                        className="w-full justify-start font-mono"
-                        aria-pressed={active}
-                        onClick={() => setChannelId(item.id)}
-                      >
-                        {item.channel}
-                      </Button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="hidden flex-col gap-2.5 border-t border-line pt-4 md:flex">
-                <span className="px-2 text-xs font-medium text-fg-3">
-                  Online agora
-                </span>
-                <div className="flex items-center justify-between px-2 py-1">
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src={scene.face}
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="size-6 shrink-0"
-                    />
-                    <span className="text-sm font-medium text-fg">Ace</span>
-                  </div>
-                  <Badge variant="accent">Bot</Badge>
-                </div>
-                <div className="flex items-center gap-2.5 px-2 py-1 text-sm text-fg-2">
-                  <span>Marina</span>
-                </div>
-                <div className="flex items-center gap-2.5 px-2 py-1 text-sm text-fg-2">
-                  <span>Lucas</span>
-                </div>
+            <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-3 md:border-e md:border-b-0 md:p-5">
+              <span className="px-2 text-xs font-medium text-fg-3">
+                Canais de texto
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
+                {CHANNEL_SCENES.map((item) => {
+                  const active = item.id === scene.id;
+                  return (
+                    <Button
+                      key={item.id}
+                      variant={active ? "secondary" : "ghost"}
+                      className="w-full justify-start font-mono"
+                      aria-pressed={active}
+                      onClick={() => setChannelId(item.id)}
+                    >
+                      {item.channel}
+                    </Button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex min-w-0 flex-col justify-between gap-6 bg-page p-5 sm:p-8 md:col-span-8">
+            <div className="flex min-w-0 flex-col justify-between gap-6 bg-page p-5 sm:p-8 md:col-span-9 lg:col-span-6">
               <div className="flex items-center gap-3 border-b border-line pb-4">
                 <img
                   src={scene.face}
@@ -525,6 +498,33 @@ export function HomePage() {
                 className="rounded-field border border-line bg-surface px-4 py-2.5 text-sm text-fg-3"
               >
                 Conversar em {scene.channel}...
+              </div>
+            </div>
+
+            <div className="hidden flex-col gap-3 border-s border-line bg-surface p-5 lg:col-span-3 lg:flex">
+              <span className="px-2 text-xs font-medium text-fg-3">
+                Online agora
+              </span>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={scene.face}
+                      alt=""
+                      width={24}
+                      height={24}
+                      className="size-6 shrink-0"
+                    />
+                    <span className="text-sm font-medium text-fg">Ace</span>
+                  </div>
+                  <Badge variant="accent">Bot</Badge>
+                </div>
+                <div className="flex items-center gap-2.5 px-2 py-1.5 text-sm text-fg-2">
+                  <span>Marina</span>
+                </div>
+                <div className="flex items-center gap-2.5 px-2 py-1.5 text-sm text-fg-2">
+                  <span>Lucas</span>
+                </div>
               </div>
             </div>
           </div>
