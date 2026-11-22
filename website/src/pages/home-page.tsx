@@ -32,6 +32,13 @@ type ChannelScene = {
   readonly botContent: ReactNode;
 };
 
+type AgentPromptCard = {
+  readonly id: string;
+  readonly title: string;
+  readonly prompt: string;
+  readonly result: string;
+};
+
 type HighlightItem = {
   readonly id: string;
   readonly title: string;
@@ -122,6 +129,33 @@ const CHANNEL_SCENES: readonly ChannelScene[] = [
   },
 ];
 
+const AGENT_PROMPT_CARDS: readonly AgentPromptCard[] = [
+  {
+    id: "charts",
+    title: "Gráficos e diagramas",
+    prompt: "@Ace faz um gráfico de barras com os votos da enquete",
+    result: "Gera a imagem pronta e envia direto no canal.",
+  },
+  {
+    id: "weather",
+    title: "Clima na hora",
+    prompt: "@Ace vai chover em Curitiba hoje à noite?",
+    result: "Traz temperatura atual, máxima e chance de chuva.",
+  },
+  {
+    id: "live",
+    title: "Cotações e placares",
+    prompt: "@Ace quanto está o dólar e qual o placar do jogo?",
+    result: "Consulta valores e resultados atualizados com fonte.",
+  },
+  {
+    id: "search",
+    title: "Pesquisa com fontes",
+    prompt: "@Ace resume as novidades da última atualização do jogo",
+    result: "Responde direto ao ponto e deixa os links de referência.",
+  },
+];
+
 const COMMUNITY_HIGHLIGHTS: readonly HighlightItem[] = [
   {
     id: "fast",
@@ -208,9 +242,9 @@ export function HomePage() {
   const latestRelease = CHANGELOG_RELEASES[0]!;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-28 px-4 pb-20 sm:gap-40 sm:px-6 sm:pb-28 lg:gap-48">
-      <section className="grid min-h-[68svh] grid-cols-1 items-center gap-12 py-12 sm:min-h-[76svh] sm:py-20 lg:grid-cols-12 lg:gap-14">
-        <div className="flex min-w-0 flex-col items-start gap-7 lg:col-span-6">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-24 sm:px-6 sm:py-16 lg:gap-28">
+      <section className="grid grid-cols-1 items-center gap-10 py-6 sm:py-12 lg:grid-cols-12 lg:gap-12">
+        <div className="flex min-w-0 flex-col items-start gap-6 lg:col-span-6">
           <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
             Oi, eu sou o Ace. Um bot leve e expressivo para o seu servidor no
             Fluxer.
@@ -222,7 +256,7 @@ export function HomePage() {
             <span className="font-mono">@Ace</span>.
           </p>
 
-          <div className="flex w-full flex-col items-stretch gap-3 pt-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex w-full flex-col items-stretch gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <Button
               variant="primary"
               size="lg"
@@ -251,7 +285,7 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-6 py-6 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
+        <div className="flex flex-wrap items-center justify-center gap-6 py-4 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
           <div className="flex items-center -space-x-3 sm:-space-x-4">
             {HERO_BACK_FACES.map((face) => (
               <img
@@ -275,9 +309,9 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-8">
+      <section className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
               Dentro de um servidor do Fluxer
             </h2>
@@ -296,11 +330,11 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
-          <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-6">
+          <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
             <span className="px-2 text-xs font-medium text-fg-3">
               Canais do servidor
             </span>
-            <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
               {CHANNEL_SCENES.map((item) => {
                 const active = item.id === scene.id;
                 return (
@@ -318,7 +352,7 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="flex min-h-80 min-w-0 flex-col justify-between gap-6 bg-page p-6 sm:p-10 md:col-span-8">
+          <div className="flex min-w-0 flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
             <div className="flex items-center gap-3 border-b border-line pb-4">
               <img
                 src={scene.face}
@@ -335,7 +369,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="flex flex-1 flex-col justify-center gap-5 py-2">
+            <div className="flex flex-col gap-4">
               <Message from="user">
                 <span className="sr-only">Você: </span>
                 {scene.userText}
@@ -357,8 +391,8 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-14">
-        <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
+      <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Sem menu travado. Só chamar no chat.
           </h2>
@@ -372,7 +406,7 @@ export function HomePage() {
             Se só mandar <span className="font-mono">@Ace</span> sem texto, ele
             te lembra o prefixo do servidor e como abrir a ajuda.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button
               variant="solid"
               render={<a href={routeHref("agent")} />}
@@ -390,33 +424,137 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="min-w-0 lg:col-span-5">
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
+          {AGENT_PROMPT_CARDS.map((card) => (
+            <Card key={card.id} variant="surface" className="gap-3 p-5">
+              <CardTitle className="text-base">{card.title}</CardTitle>
+              <p className="rounded-field bg-page px-3 py-2 font-mono text-xs leading-normal text-fg">
+                {card.prompt}
+              </p>
+              <p className="text-sm leading-normal text-fg-2">{card.result}</p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="flex min-w-0 flex-col gap-3 rounded-sheet border border-line bg-surface p-5 sm:p-6 lg:col-span-6">
+          <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
+            <span className="font-mono text-xs text-fg-3">
+              a.timeout @fulano 10m flood no chat
+            </span>
+            <p className="text-sm text-fg">
+              <strong className="font-semibold">fulano</strong> foi{" "}
+              <strong className="font-semibold">silenciado</strong> por{" "}
+              <strong className="font-semibold">10m</strong>.
+            </p>
+            <span className="text-xs text-fg-3">
+              ╰ Motivo: flood no chat | ID: 1284901234567890
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
+            <span className="font-mono text-xs text-fg-3">
+              a.lock #geral manutenção
+            </span>
+            <p className="text-sm text-fg">
+              Canal #geral <strong className="font-semibold">trancado</strong>!
+              Ninguém mais consegue enviar mensagens lá por enquanto.
+            </p>
+            <span className="text-xs text-fg-3">╰ Motivo: manutenção</span>
+          </div>
+
+          <div className="flex flex-col gap-1.5 rounded-panel bg-page p-4">
+            <span className="font-mono text-xs text-fg-3">a.clear 25</span>
+            <p className="text-sm text-fg">
+              Eu apaguei <strong className="font-semibold">25 mensagens</strong>{" "}
+              deste canal!
+            </p>
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-6">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Moderação direta, sem perder tempo
+          </h2>
+          <p className="max-w-prose text-base leading-normal text-fg-2">
+            Quando o chat esquenta, ninguém quer caçar botão em painel. Com
+            comandos curtos você silencia, tranca canais, limpa mensagens em
+            lote e registra o motivo na hora.
+          </p>
+
           <List variant="grouped">
             <ListItem
-              title="Moderação simples"
-              description="Expulse, silencie, tranque canais e limpe o chat em segundos"
+              title="Punições com motivo salvo"
+              description="Expulse, bana, silencie ou faça softban com resposta clara no canal"
               href={routeHref("docs", "moderacao")}
             />
             <ListItem
-              title="Do jeito do seu servidor"
-              description="Escolha o prefixo que preferir e dê cargos automáticos para quem chegar"
-              href={routeHref("docs", "prefixo-autorole")}
-            />
-            <ListItem
-              title="Avatares, emojis e figurinhas"
-              description="Veja imagens em alta qualidade e baixe todos os emojis de uma vez"
+              title="Controle rápido de canais"
+              description="Tranque e destranque canais ou apague até 99 mensagens de uma vez"
               href={routeHref("commands")}
-            />
-            <ListItem
-              title="Código aberto e gratuito"
-              description="Quer ter o seu próprio Ace? O projeto é aberto e fácil de rodar por conta própria"
-              href={routeHref("docs", "inicio")}
             />
           </List>
         </div>
       </section>
 
-      <section className="flex flex-col gap-10 rounded-sheet bg-surface px-6 py-12 sm:px-12 sm:py-16 lg:px-14 lg:py-20">
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card variant="outline" className="justify-between gap-6 p-6 sm:p-8">
+          <div className="flex flex-col gap-2">
+            <CardTitle className="text-xl">Do jeito do seu servidor</CardTitle>
+            <CardDescription className="text-base">
+              Configure o básico em segundos, direto pelo chat.
+            </CardDescription>
+          </div>
+          <List className="-mx-4">
+            <ListItem
+              title="Prefixo por servidor"
+              description="Troque o padrão a. para qualquer prefixo com a.setprefix"
+              href={routeHref("docs", "prefixo-autorole")}
+            />
+            <ListItem
+              title="Cargos automáticos"
+              description="Entregue cargos separados para novos membros e bots com a.autorole"
+              href={routeHref("docs", "prefixo-autorole")}
+            />
+            <ListItem
+              title="Informações na hora"
+              description="Consulte perfil de membros e resumo do servidor com a.userinfo e a.guildinfo"
+              href={routeHref("commands")}
+            />
+          </List>
+        </Card>
+
+        <Card variant="outline" className="justify-between gap-6 p-6 sm:p-8">
+          <div className="flex flex-col gap-2">
+            <CardTitle className="text-xl">
+              Avatares, emojis e figurinhas
+            </CardTitle>
+            <CardDescription className="text-base">
+              Veja imagens na resolução máxima e salve o acervo da comunidade.
+            </CardDescription>
+          </div>
+          <List className="-mx-4">
+            <ListItem
+              title="Avatares e banners"
+              description="Abra avatares, ícones e banners de usuários ou do servidor em alta qualidade"
+              href={routeHref("commands")}
+            />
+            <ListItem
+              title="Pacotes zip completos"
+              description="Baixe todos os emojis ou figurinhas de uma só vez com a.emojidump e a.stickerdump"
+              href={routeHref("commands")}
+            />
+            <ListItem
+              title="Lista rápida de emojis"
+              description="Navegue por páginas ou gere a lista pronta para copiar com a.emojilist e a.iddrop"
+              href={routeHref("commands")}
+            />
+          </List>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-8 rounded-sheet bg-surface p-6 sm:p-10">
         <div className="flex flex-col gap-2">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Feito para o dia a dia da sua comunidade
@@ -426,15 +564,15 @@ export function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
           {COMMUNITY_HIGHLIGHTS.map((item) => (
-            <div key={item.id} className="flex min-w-0 flex-col items-start gap-4">
+            <div key={item.id} className="flex min-w-0 flex-col items-start gap-3">
               <img
                 src={item.face}
                 alt=""
-                width={52}
-                height={52}
-                className="size-13 shrink-0"
+                width={48}
+                height={48}
+                className="size-12 shrink-0"
               />
               <h3 className="text-base leading-snug font-semibold text-fg">
                 {item.title}
@@ -447,7 +585,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-10">
+      <section className="flex flex-col gap-8">
         <div className="flex flex-col gap-2">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Comece em menos de um minuto
@@ -459,7 +597,7 @@ export function HomePage() {
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {ONBOARDING_STEPS.map((step) => (
-            <Card key={step.number} variant="outline" className="gap-3 p-6 sm:p-8">
+            <Card key={step.number} variant="outline" className="gap-3 p-6">
               <span className="font-mono text-xs font-medium text-fg-3">
                 {step.number}
               </span>
@@ -472,8 +610,8 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-14">
-        <div className="flex flex-col gap-3 lg:col-span-5">
+      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+        <div className="flex flex-col gap-2 lg:col-span-5">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Perguntas frequentes
           </h2>
@@ -494,7 +632,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-6">
+      <section className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Última atualização
@@ -507,7 +645,7 @@ export function HomePage() {
           </a>
         </div>
 
-        <Card variant="outline" className="p-6 sm:p-10">
+        <Card variant="outline" className="p-6 sm:p-8">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>
@@ -522,7 +660,7 @@ export function HomePage() {
           </CardHeader>
 
           <CardContent>
-            <ul className="flex list-disc flex-col gap-2.5 ps-5 text-sm leading-normal text-fg-2">
+            <ul className="flex list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
               {latestRelease.highlights.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -533,7 +671,7 @@ export function HomePage() {
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
-          <Card variant="glow" className="h-full justify-between gap-8 p-6 sm:p-10 lg:p-12">
+          <Card variant="glow" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
             <div className="flex flex-col gap-3">
               <CardHeader>
                 <CardTitle className="text-balance text-xl sm:text-2xl">
@@ -572,7 +710,7 @@ export function HomePage() {
         </div>
 
         <div className="min-w-0 lg:col-span-5">
-          <Card variant="outline" className="h-full justify-between gap-8 p-6 sm:p-10 lg:p-12">
+          <Card variant="outline" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
             <div className="flex flex-col gap-3">
               <CardHeader>
                 <CardTitle className="text-balance text-xl">
