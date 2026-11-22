@@ -1,6 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Message } from "@/components/lime/ai/message";
 import { ToolCall } from "@/components/lime/ai/tool-call";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/lime/ui/accordion";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
@@ -31,6 +37,18 @@ type HighlightItem = {
   readonly title: string;
   readonly description: string;
   readonly face: string;
+};
+
+type OnboardingStep = {
+  readonly number: string;
+  readonly title: string;
+  readonly description: string;
+};
+
+type FaqItem = {
+  readonly id: string;
+  readonly question: string;
+  readonly answer: string;
 };
 
 const HERO_BACK_FACES: readonly { readonly src: string; readonly alt: string }[] = [
@@ -128,6 +146,60 @@ const COMMUNITY_HIGHLIGHTS: readonly HighlightItem[] = [
   },
 ];
 
+const ONBOARDING_STEPS: readonly OnboardingStep[] = [
+  {
+    number: "01",
+    title: "Adicione ao servidor",
+    description:
+      "Escolha a sua comunidade no Fluxer e confirme as permissões básicas. O Ace entra pronto para usar.",
+  },
+  {
+    number: "02",
+    title: "Ajuste do seu jeito",
+    description:
+      "Troque o prefixo quando quiser, defina cargos automáticos para quem chegar e organize os canais sem painel complicado.",
+  },
+  {
+    number: "03",
+    title: "Chame no chat",
+    description:
+      "Use os comandos curtos para moderar e baixar mídias, ou mencione @Ace para conversar, pesquisar e gerar imagens.",
+  },
+];
+
+const HOME_FAQS: readonly FaqItem[] = [
+  {
+    id: "free",
+    question: "O Ace é gratuito?",
+    answer:
+      "Sim. Você pode adicionar o Ace no seu servidor gratuitamente e também baixar o código aberto no GitHub se preferir hospedar por conta própria.",
+  },
+  {
+    id: "ai-setup",
+    question: "Preciso configurar alguma coisa para conversar com o Ace?",
+    answer:
+      "Não. Assim que ele entra no servidor, qualquer pessoa pode mencionar @Ace, responder uma mensagem dele ou enviar uma mensagem direta.",
+  },
+  {
+    id: "prefix",
+    question: "Posso trocar o prefixo padrão dos comandos?",
+    answer:
+      "Pode sim. O padrão é a., mas quem gerencia o servidor pode mudar para qualquer outro prefixo usando a.setprefix.",
+  },
+  {
+    id: "dm",
+    question: "Ele funciona fora do servidor, em mensagem direta?",
+    answer:
+      "Sim. Você pode conversar com o Ace no privado e usar comandos de consulta como ajuda, ping, avatar e banner direto pela DM.",
+  },
+  {
+    id: "open-source",
+    question: "Posso ver como o projeto funciona ou contribuir?",
+    answer:
+      "Todo o código do Ace está aberto no GitHub. Você pode explorar, sugerir melhorias ou rodar sua própria versão seguindo a documentação.",
+  },
+];
+
 export function HomePage() {
   const [channelId, setChannelId] = useState("papo-ia");
 
@@ -136,9 +208,9 @@ export function HomePage() {
   const latestRelease = CHANGELOG_RELEASES[0]!;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-10 sm:gap-28 sm:px-6 sm:py-16">
-      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        <div className="flex min-w-0 flex-col items-start gap-6 lg:col-span-6">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-28 px-4 pb-20 sm:gap-40 sm:px-6 sm:pb-28 lg:gap-48">
+      <section className="grid min-h-[68svh] grid-cols-1 items-center gap-12 py-12 sm:min-h-[76svh] sm:py-20 lg:grid-cols-12 lg:gap-14">
+        <div className="flex min-w-0 flex-col items-start gap-7 lg:col-span-6">
           <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
             Oi, eu sou o Ace. Um bot leve e expressivo para o seu servidor no
             Fluxer.
@@ -150,7 +222,7 @@ export function HomePage() {
             <span className="font-mono">@Ace</span>.
           </p>
 
-          <div className="flex w-full flex-col items-stretch gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex w-full flex-col items-stretch gap-3 pt-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <Button
               variant="primary"
               size="lg"
@@ -179,16 +251,16 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-6 py-4 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
+        <div className="flex flex-wrap items-center justify-center gap-6 py-6 sm:flex-nowrap sm:gap-8 lg:col-span-6 lg:justify-end">
           <div className="flex items-center -space-x-3 sm:-space-x-4">
             {HERO_BACK_FACES.map((face) => (
               <img
                 key={face.src}
                 src={face.src}
                 alt={face.alt}
-                width={80}
-                height={80}
-                className="size-16 shrink-0 rounded-full ring-4 ring-page sm:size-20"
+                width={88}
+                height={88}
+                className="size-16 shrink-0 rounded-full ring-4 ring-page sm:size-20 lg:size-22"
               />
             ))}
           </div>
@@ -196,18 +268,23 @@ export function HomePage() {
           <img
             src="./assets/expressions/ace-principal-animado.png"
             alt="Ace animado"
-            width={112}
-            height={112}
-            className="size-24 shrink-0 sm:size-28"
+            width={128}
+            height={128}
+            className="size-24 shrink-0 sm:size-28 lg:size-32"
           />
         </div>
       </section>
 
-      <section className="flex flex-col gap-6">
+      <section className="flex flex-col gap-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
-            Dentro de um servidor do Fluxer
-          </h2>
+          <div className="flex flex-col gap-2">
+            <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+              Dentro de um servidor do Fluxer
+            </h2>
+            <p className="max-w-prose text-base text-fg-2">
+              Troque de canal para ver como o Ace responde no dia a dia.
+            </p>
+          </div>
           <Button
             variant="ghost"
             size="sm"
@@ -219,11 +296,11 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
-          <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-5">
+          <div className="flex flex-col gap-2 border-b border-line p-4 md:col-span-4 md:border-e md:border-b-0 md:p-6">
             <span className="px-2 text-xs font-medium text-fg-3">
               Canais do servidor
             </span>
-            <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1">
+            <div className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1.5">
               {CHANNEL_SCENES.map((item) => {
                 const active = item.id === scene.id;
                 return (
@@ -241,7 +318,7 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-5 bg-page p-5 sm:p-8 md:col-span-8">
+          <div className="flex min-h-80 min-w-0 flex-col justify-between gap-6 bg-page p-6 sm:p-10 md:col-span-8">
             <div className="flex items-center gap-3 border-b border-line pb-4">
               <img
                 src={scene.face}
@@ -258,7 +335,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-1 flex-col justify-center gap-5 py-2">
               <Message from="user">
                 <span className="sr-only">Você: </span>
                 {scene.userText}
@@ -280,8 +357,8 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
+      <section className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-14">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Sem menu travado. Só chamar no chat.
           </h2>
@@ -295,7 +372,7 @@ export function HomePage() {
             Se só mandar <span className="font-mono">@Ace</span> sem texto, ele
             te lembra o prefixo do servidor e como abrir a ajuda.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <Button
               variant="solid"
               render={<a href={routeHref("agent")} />}
@@ -339,7 +416,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-8 rounded-sheet bg-surface p-6 sm:p-10">
+      <section className="flex flex-col gap-10 rounded-sheet bg-surface px-6 py-12 sm:px-12 sm:py-16 lg:px-14 lg:py-20">
         <div className="flex flex-col gap-2">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Feito para o dia a dia da sua comunidade
@@ -349,15 +426,15 @@ export function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
           {COMMUNITY_HIGHLIGHTS.map((item) => (
-            <div key={item.id} className="flex min-w-0 flex-col items-start gap-3">
+            <div key={item.id} className="flex min-w-0 flex-col items-start gap-4">
               <img
                 src={item.face}
                 alt=""
-                width={48}
-                height={48}
-                className="size-12 shrink-0"
+                width={52}
+                height={52}
+                className="size-13 shrink-0"
               />
               <h3 className="text-base leading-snug font-semibold text-fg">
                 {item.title}
@@ -370,7 +447,54 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-5">
+      <section className="flex flex-col gap-10">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Comece em menos de um minuto
+          </h2>
+          <p className="max-w-prose text-base text-fg-2">
+            Sem painel pesado nem configuração interminável.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {ONBOARDING_STEPS.map((step) => (
+            <Card key={step.number} variant="outline" className="gap-3 p-6 sm:p-8">
+              <span className="font-mono text-xs font-medium text-fg-3">
+                {step.number}
+              </span>
+              <CardTitle className="text-base">{step.title}</CardTitle>
+              <p className="text-sm leading-normal text-fg-2">
+                {step.description}
+              </p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-14">
+        <div className="flex flex-col gap-3 lg:col-span-5">
+          <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
+            Perguntas frequentes
+          </h2>
+          <p className="max-w-prose text-base text-fg-2">
+            Dúvidas rápidas sobre como usar o Ace no seu servidor do Fluxer.
+          </p>
+        </div>
+
+        <div className="lg:col-span-7">
+          <Accordion>
+            {HOME_FAQS.map((faq) => (
+              <AccordionItem key={faq.id} value={faq.id}>
+                <AccordionTrigger>{faq.question}</AccordionTrigger>
+                <AccordionContent>{faq.answer}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="text-balance text-xl leading-tight font-semibold tracking-tight text-fg sm:text-2xl">
             Última atualização
@@ -383,7 +507,7 @@ export function HomePage() {
           </a>
         </div>
 
-        <Card variant="outline" className="p-6 sm:p-8">
+        <Card variant="outline" className="p-6 sm:p-10">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>
@@ -398,7 +522,7 @@ export function HomePage() {
           </CardHeader>
 
           <CardContent>
-            <ul className="flex list-disc flex-col gap-2 ps-5 text-sm leading-normal text-fg-2">
+            <ul className="flex list-disc flex-col gap-2.5 ps-5 text-sm leading-normal text-fg-2">
               {latestRelease.highlights.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -409,7 +533,7 @@ export function HomePage() {
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
-          <Card variant="glow" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
+          <Card variant="glow" className="h-full justify-between gap-8 p-6 sm:p-10 lg:p-12">
             <div className="flex flex-col gap-3">
               <CardHeader>
                 <CardTitle className="text-balance text-xl sm:text-2xl">
@@ -448,7 +572,7 @@ export function HomePage() {
         </div>
 
         <div className="min-w-0 lg:col-span-5">
-          <Card variant="outline" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
+          <Card variant="outline" className="h-full justify-between gap-8 p-6 sm:p-10 lg:p-12">
             <div className="flex flex-col gap-3">
               <CardHeader>
                 <CardTitle className="text-balance text-xl">
