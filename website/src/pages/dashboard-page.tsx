@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { CodeSnippet } from "@/components/code-snippet";
+import { Avatar } from "@/components/lime/ui/avatar";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/lime/ui/card";
@@ -20,10 +22,35 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/lime/ui/tabs";
+import { ACE_META } from "@/data/ace";
 
 type GuildAiStyle = "padrao" | "curto" | "tecnico";
 type NewbieTarget = "user" | "all" | "app";
 type AutoroleCategory = "user" | "app" | "all";
+
+type DashboardUser = {
+  readonly id: string;
+  readonly username: string;
+  readonly globalName: string | null;
+  readonly avatarUrl: string | null;
+};
+
+type DashboardGuildSummary = {
+  readonly id: string;
+  readonly name: string;
+  readonly iconUrl: string | null;
+  readonly botPresent: boolean;
+};
+
+type AuthState = {
+  readonly loading: boolean;
+  readonly apiReachable: boolean;
+  readonly configured: boolean;
+  readonly authenticated: boolean;
+  readonly redirectUri: string;
+  readonly user: DashboardUser | null;
+  readonly guilds: readonly DashboardGuildSummary[];
+};
 
 type GuildSettings = {
   readonly id: string;
@@ -124,6 +151,22 @@ const DEFAULT_GUILDS: readonly GuildSettings[] = [
   },
 ];
 
+function formatDurationMs(ms: number): string {
+  const mins = Math.round(ms / 60_000);
+  if (mins % (60 * 24) === 0) return `${mins / (60 * 24)}d`;
+  if (mins % 60 === 0) return `${mins / 60}h`;
+  return `${Math.max(1, mins)}m`;
+}
+
+function parseDurationToMs(raw: string): number {
+  const m = /^(\d+)\s*([mhd])$/i.exec(raw.trim());
+  if (!m) return 24 * 60 * 60_000;
+  const n = Number.parseInt(m[1]!, 10);
+  const unit = m[2]!.toLowerCase();
+  const mult = unit === "d" ? 86_400_000 : unit === "h" ? 3_600_000 : 60_000;
+  return Math.min(30 * 86_400_000, Math.max(60_000, n * mult));
+}
+
 function loadSavedGuilds(): GuildSettings[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -176,6 +219,21 @@ function buildEquivalentCommands(guild: GuildSettings): string {
   return lines.join("\n");
 }
 
+function readAuthErrorFromHash(): string | null {
+  const idx = window.location.hash.indexOf("?");
+  if (idx === -1) return null;
+  const params = new URLSearchParams(window.location.hash.slice(idx + 1));
+  const code = params.get("auth_error");
+  if (!code) return null;
+  if (code === "missing_secret") {
+    return "Configure FLUXER_CLIENT_SECRET no .env do bot para habilitar o login OAuth2.";
+  }
+  if (code === "invalid_state") {
+    return "Sessão de login expirada ou inválida. Tente entrar novamente.";
+  }
+  return "Não foi possível concluir o login com o Fluxer. Verifique o redirect URI e as credenciais.";
+}
+
 const AUTOROLE_META: readonly {
   readonly key: AutoroleCategory;
   readonly title: string;
@@ -199,6 +257,17 @@ const AUTOROLE_META: readonly {
 ];
 
 export function DashboardPage() {
+  const [auth, setAuth] = useState<AuthState>({
+    loading: true,
+    apiReachable: false,
+    configured: false,
+    authenticated: false,
+    redirectUri: `${window.location.origin}/api/auth/callback`,
+    user: null,
+    guilds: [],
+  });
+  const [previewMode, setPreviewMode] = useState(false);
+  const [authError] = useState<string | null>(() => readAuthErrorFromHash());
   const [savedGuilds, setSavedGuilds] = useState<GuildSettings[]>(() =>
     loadSavedGuilds(),
   );
@@ -210,7 +279,133 @@ export function DashboardPage() {
   );
   const [customChannel, setCustomChannel] = useState("");
   const [customRole, setCustomRole] = useState("");
-  const [justSaved, setJustSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/me", { credentials: "include" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("API unavailable");
+        return (await res.json()) as {
+          configured: boolean;
+          authenticated: boolean;
+          redirectUri: string;
+          user: DashboardUser | null;
+          guilds: DashboardGuildSummary[];
+        };
+      })
+      .then((data) => {
+        if (!active) return;
+        setAuth({
+          loading: false,
+          apiReachable: true,
+          configured: data.configured,
+          authenticated: data.authenticated,
+          redirectUri:
+            data.redirectUri || `${window.location.origin}/api/auth/callback`,
+          user: data.user,
+          guilds: data.guilds,
+        });
+        if (data.authenticated && data.guilds.length > 0) {
+          const firstWithBot =
+            data.guilds.find((g) => g.botPresent) ?? data.guilds[0]!;
+          setSelectedId(firstWithBot.id);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuth((prev) => ({
+          ...prev,
+          loading: false,
+          apiReachable: false,
+        }));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isLive = auth.authenticated && !previewMode;
+
+  useEffect(() => {
+    if (!isLive || !selectedId) return;
+    const guildMeta = auth.guilds.find((g) => g.id === selectedId);
+    if (!guildMeta) return;
+
+    let active = true;
+    fetch(`/api/guilds/${selectedId}/config`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            prefix?: string;
+            ai?: {
+              enabled?: boolean;
+              style?: GuildAiStyle;
+              cooldownSec?: number;
+              canvas?: boolean;
+              web?: boolean;
+              memory?: boolean;
+              channels?: string[];
+            };
+            autorole?: {
+              user?: string[] | "off";
+              app?: string[] | "off";
+              all?: string[] | "off";
+            };
+            newbie?: {
+              enabled?: boolean;
+              roleId?: string;
+              durationMs?: number;
+              target?: NewbieTarget;
+            } | null;
+          } | null,
+        ) => {
+          if (!active || !data) return;
+          const loaded: GuildSettings = {
+            id: guildMeta.id,
+            name: guildMeta.name,
+            prefix: data.prefix ?? "a.",
+            ai: {
+              enabled: data.ai?.enabled ?? true,
+              style: data.ai?.style ?? "padrao",
+              cooldownSec: data.ai?.cooldownSec ?? 5,
+              canvas: data.ai?.canvas ?? true,
+              web: data.ai?.web ?? true,
+              memory: data.ai?.memory ?? true,
+              channels: data.ai?.channels ?? [],
+            },
+            autorole: {
+              user: data.autorole?.user ?? "off",
+              app: data.autorole?.app ?? "off",
+              all: data.autorole?.all ?? "off",
+            },
+            newbie: {
+              enabled: data.newbie?.enabled ?? false,
+              role: data.newbie?.roleId ?? "",
+              duration: data.newbie?.durationMs
+                ? formatDurationMs(data.newbie.durationMs)
+                : "24h",
+              target: data.newbie?.target ?? "user",
+            },
+          };
+          setSavedGuilds((prev) => {
+            const exists = prev.some((g) => g.id === loaded.id);
+            return exists
+              ? prev.map((g) => (g.id === loaded.id ? loaded : g))
+              : [...prev, loaded];
+          });
+          setDraft(loaded);
+          setSaveMessage(null);
+        },
+      )
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [isLive, selectedId, auth.guilds]);
 
   const savedCurrent = useMemo(
     () => savedGuilds.find((g) => g.id === selectedId) ?? savedGuilds[0]!,
@@ -218,19 +413,97 @@ export function DashboardPage() {
   );
 
   useEffect(() => {
-    setDraft(savedCurrent);
-    setJustSaved(false);
-  }, [savedCurrent]);
+    if (!isLive) {
+      setDraft(savedCurrent);
+      setSaveMessage(null);
+    }
+  }, [savedCurrent, isLive]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedCurrent);
   const commandsText = useMemo(() => buildEquivalentCommands(draft), [draft]);
 
-  const handleSave = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // Ignore network errors on logout.
+    }
+    setAuth((prev) => ({
+      ...prev,
+      authenticated: false,
+      user: null,
+      guilds: [],
+    }));
+    setPreviewMode(false);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveMessage(null);
+    if (isLive) {
+      try {
+        const res = await fetch(`/api/guilds/${draft.id}/config`, {
+          method: "PUT",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prefix: draft.prefix,
+            ai: {
+              enabled: draft.ai.enabled,
+              style: draft.ai.style,
+              cooldownSec: draft.ai.cooldownSec,
+              canvas: draft.ai.canvas,
+              web: draft.ai.web,
+              memory: draft.ai.memory,
+              channels: draft.ai.channels.filter((c) => /^\d+$/.test(c)),
+            },
+            autorole: {
+              user:
+                draft.autorole.user === "off"
+                  ? "off"
+                  : draft.autorole.user.filter((r) => /^\d+$/.test(r)),
+              app:
+                draft.autorole.app === "off"
+                  ? "off"
+                  : draft.autorole.app.filter((r) => /^\d+$/.test(r)),
+              all:
+                draft.autorole.all === "off"
+                  ? "off"
+                  : draft.autorole.all.filter((r) => /^\d+$/.test(r)),
+            },
+            newbie:
+              draft.newbie.enabled && /^\d+$/.test(draft.newbie.role.trim())
+                ? {
+                    enabled: true,
+                    roleId: draft.newbie.role.trim(),
+                    durationMs: parseDurationToMs(draft.newbie.duration),
+                    target: draft.newbie.target,
+                  }
+                : null,
+          }),
+        });
+        if (!res.ok) throw new Error("Save failed");
+        setSavedGuilds((prev) =>
+          prev.map((item) => (item.id === draft.id ? draft : item)),
+        );
+        setSaveMessage("Salvo direto no bot.");
+      } catch {
+        setSaveMessage("Erro ao salvar no servidor. Tente novamente.");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const nextGuilds = savedGuilds.map((item) =>
       item.id === draft.id ? draft : item,
     );
     setSavedGuilds(nextGuilds);
-    setJustSaved(true);
+    setSaveMessage("Configurações salvas localmente.");
+    setSaving(false);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextGuilds));
     } catch {
@@ -240,7 +513,7 @@ export function DashboardPage() {
 
   const handleReset = () => {
     setDraft(savedCurrent);
-    setJustSaved(false);
+    setSaveMessage(null);
   };
 
   const toggleChannel = (channel: string) => {
@@ -261,7 +534,8 @@ export function DashboardPage() {
   const addCustomChannel = () => {
     const clean = customChannel.trim();
     if (!clean) return;
-    const formatted = clean.startsWith("#") || /^\d+$/.test(clean) ? clean : `#${clean}`;
+    const formatted =
+      clean.startsWith("#") || /^\d+$/.test(clean) ? clean : `#${clean}`;
     if (!draft.ai.channels.includes(formatted)) {
       toggleChannel(formatted);
     }
@@ -315,6 +589,79 @@ export function DashboardPage() {
     [draft.ai.channels],
   );
 
+  if (!auth.authenticated && !previewMode) {
+    return (
+      <main className="mx-auto flex w-full max-w-xl flex-col items-center justify-center gap-6 px-4 py-16 sm:px-6 sm:py-24">
+        <Card variant="outline" className="w-full gap-6 p-6 sm:p-8">
+          <CardHeader className="items-center text-center">
+            <img
+              src="./assets/expressions/ace-01-normal.png"
+              alt="Ace"
+              width={56}
+              height={56}
+              className="mb-2 size-14 shrink-0"
+            />
+            <CardTitle className="text-xl sm:text-2xl">
+              Entrar com o Fluxer
+            </CardTitle>
+            <CardDescription className="max-w-md text-base">
+              Conecte sua conta do Fluxer para escolher um servidor e configurar
+              o agente, autorole, novato e prefixo do Ace.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-4">
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-panel border border-line bg-danger-tint px-4 py-3 text-sm text-danger-text"
+              >
+                {authError}
+              </div>
+            )}
+
+            {!auth.loading && (!auth.apiReachable || !auth.configured) && (
+              <div className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4 text-xs leading-normal text-fg-2">
+                <span className="font-semibold text-fg">
+                  Configuração do login OAuth2
+                </span>
+                <span>
+                  Adicione <code className="font-mono">FLUXER_CLIENT_SECRET</code>{" "}
+                  no <code className="font-mono">.env</code> do bot, registre o
+                  callback{" "}
+                  <code className="font-mono">{auth.redirectUri}</code> no
+                  portal de desenvolvedor do Fluxer e rode o bot junto com o
+                  site.
+                </span>
+              </div>
+            )}
+          </CardContent>
+
+          <CardFooter className="flex flex-col items-stretch gap-3">
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              render={<a href="/api/auth/login" />}
+              nativeButton={false}
+            >
+              Entrar com Fluxer
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => setPreviewMode(true)}
+            >
+              Abrir prévia local sem login
+            </Button>
+          </CardFooter>
+        </Card>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -323,25 +670,83 @@ export function DashboardPage() {
             <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
               Painel do servidor
             </h1>
-            <Badge variant="outline">Prévia local</Badge>
+            <Badge variant={isLive ? "success" : "outline"}>
+              {isLive ? "Conectado ao Fluxer" : "Prévia local"}
+            </Badge>
           </div>
           <p className="max-w-prose text-base text-fg-2">
-            Configure o agente, autorole, cargo de novato e prefixo. As mudanças
-            salvam localmente e geram os comandos prontos para colar no Fluxer.
+            {isLive
+              ? "As alterações salvas aqui são aplicadas direto na configuração do Ace no servidor."
+              : "Modo prévia local. Entre com o Fluxer para sincronizar direto com os seus servidores."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {savedGuilds.map((guild) => (
-            <Chip
-              key={guild.id}
-              pressed={guild.id === draft.id}
-              onPressedChange={() => setSelectedId(guild.id)}
+        <div className="flex flex-wrap items-center gap-3">
+          {auth.user ? (
+            <div className="flex items-center gap-2.5 rounded-control border border-line bg-surface px-3 py-1.5">
+              <Avatar
+                src={auth.user.avatarUrl ?? undefined}
+                name={auth.user.globalName ?? auth.user.username}
+                size="xs"
+              />
+              <span className="text-sm font-medium text-fg">
+                {auth.user.globalName ?? auth.user.username}
+              </span>
+              <Button variant="ghost" size="sm" onClick={handleLogout}>
+                Sair
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              render={<a href="/api/auth/login" />}
+              nativeButton={false}
             >
-              {guild.name}
-            </Chip>
-          ))}
+              Entrar com Fluxer
+            </Button>
+          )}
         </div>
+      </section>
+
+      <section className="flex flex-wrap items-center gap-2">
+        {isLive
+          ? auth.guilds.map((guild) =>
+              guild.botPresent ? (
+                <Chip
+                  key={guild.id}
+                  pressed={guild.id === draft.id}
+                  onPressedChange={() => setSelectedId(guild.id)}
+                >
+                  {guild.name}
+                </Chip>
+              ) : (
+                <Button
+                  key={guild.id}
+                  variant="outline"
+                  size="sm"
+                  render={
+                    <a
+                      href={`${ACE_META.inviteUrl}&guild_id=${guild.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                  nativeButton={false}
+                >
+                  + Adicionar em {guild.name}
+                </Button>
+              ),
+            )
+          : savedGuilds.map((guild) => (
+              <Chip
+                key={guild.id}
+                pressed={guild.id === draft.id}
+                onPressedChange={() => setSelectedId(guild.id)}
+              >
+                {guild.name}
+              </Chip>
+            ))}
       </section>
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
@@ -780,16 +1185,14 @@ export function DashboardPage() {
             <span className="text-sm text-fg-2">
               {dirty
                 ? "Você tem alterações não salvas."
-                : justSaved
-                  ? "Configurações salvas localmente."
-                  : "Tudo sincronizado com a prévia local."}
+                : saveMessage ?? "Tudo sincronizado."}
             </span>
 
             <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={!dirty}
+                disabled={!dirty || saving}
                 onClick={handleReset}
               >
                 Descartar
@@ -797,8 +1200,9 @@ export function DashboardPage() {
               <Button
                 variant="primary"
                 size="sm"
+                pending={saving}
                 disabled={!dirty}
-                onClick={handleSave}
+                onClick={() => void handleSave()}
               >
                 Salvar alterações
               </Button>
@@ -826,7 +1230,7 @@ export function DashboardPage() {
                 <span>Novato</span>
                 <Badge variant={draft.newbie.enabled ? "accent" : "neutral"}>
                   {draft.newbie.enabled
-                    ? `${draft.newbie.role} · ${draft.newbie.duration}`
+                    ? `${draft.newbie.role || "Sem cargo"} · ${draft.newbie.duration}`
                     : "Desativado"}
                 </Badge>
               </div>

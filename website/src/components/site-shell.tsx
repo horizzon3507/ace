@@ -223,6 +223,16 @@ export function SiteShell({
             </Button>
 
             <Button
+              variant="outline"
+              size="sm"
+              className="hidden sm:inline-flex"
+              render={<a href={routeHref("dashboard")} />}
+              nativeButton={false}
+            >
+              Entrar
+            </Button>
+
+            <Button
               variant="solid"
               size="sm"
               className="hidden sm:inline-flex"

@@ -35,6 +35,14 @@ export default defineConfig({
     __ACE_VERSION__: JSON.stringify(readBotVersion()),
     __ACE_MAIN_COMMIT__: JSON.stringify(readMainCommit()),
   },
+  server: {
+    proxy: {
+      "/api": {
+        target: `http://127.0.0.1:${process.env.ACE_DASHBOARD_PORT || "3480"}`,
+        changeOrigin: false,
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
