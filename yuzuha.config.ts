@@ -1,5 +1,6 @@
 import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore } from './src/ai/state.js';
+import { startDashboardApi } from './src/dashboard-api.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { bindGuildLogs } from './src/guild-logs.js';
@@ -56,6 +57,10 @@ export default defineConfig({
     bindLogTransport(bot.transport);
     bindNewbieStore(bot.store);
     bindAiStore(bot.store);
+    startDashboardApi({
+      store: bot.store,
+      hasGuild: (guildID) => bot.client.guilds.cache.has(guildID),
+    });
     startNewbieRoleSweeper(bot.resources, {
       onRemoved(entry) {
         logInteraction({

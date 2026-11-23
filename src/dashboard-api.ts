@@ -1,0 +1,472 @@
+import crypto from 'node:crypto';
+import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { JsonValue, Store } from 'yuzuha';
+import {
+  guildAiConfig,
+  normalizeGuildAiConfig,
+  setGuildAiCache,
+  type GuildAiConfig,
+} from './guild-ai.js';
+import {
+  guildAutorole,
+  setGuildAutoroleCache,
+  type AutoroleCategory,
+  type AutoroleConfig,
+} from './guild-autorole.js';
+import {
+  guildNewbieRole,
+  normalizeNewbieRoleConfig,
+  setGuildNewbieCache,
+  type NewbieRoleConfig,
+} from './guild-newbie.js';
+import { guildPrefix, setGuildPrefixCache } from './guild-prefix.js';
+
+const DEFAULT_CLIENT_ID = '1565400101596172288';
+const DEFAULT_PORT = 3480;
+const FLUXER_WEB_BASE = (process.env.FLUXER_WEB_BASE || 'https://web.fluxer.app').replace(/\/+$/, '');
+const FLUXER_API_BASE = (process.env.FLUXER_API_BASE || `${FLUXER_WEB_BASE}/api/v1`).replace(/\/+$/, '');
+const SESSION_COOKIE = 'ace_session';
+const STATE_COOKIE = 'ace_oauth_state';
+const SESSION_TTL_MS = 24 * 60 * 60_000;
+const MANAGE_GUILD = 0x20n;
+const ADMINISTRATOR = 0x8n;
+const ID_RE = /^\d+$/;
+const WHITESPACE_RE = /\s/;
+
+export type DashboardUser = {
+  id: string;
+  username: string;
+  globalName: string | null;
+  avatarUrl: string | null;
+};
+
+export type DashboardGuildSummary = {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  botPresent: boolean;
+};
+
+type SessionRecord = {
+  id: string;
+  user: DashboardUser;
+  guilds: DashboardGuildSummary[];
+  expiresAt: number;
+};
+
+type BotBridge = {
+  readonly store: Store;
+  readonly hasGuild?: (guildID: string) => boolean;
+};
+
+const sessions = new Map<string, SessionRecord>();
+let activeServer: Server | undefined;
+
+function getClientId(): string {
+  return process.env.FLUXER_CLIENT_ID?.trim() || DEFAULT_CLIENT_ID;
+}
+
+function getClientSecret(): string {
+  return process.env.FLUXER_CLIENT_SECRET?.trim() || '';
+}
+
+function getWebOrigin(): string {
+  return (process.env.ACE_DASHBOARD_WEB_ORIGIN?.trim() || 'http://localhost:5173').replace(/\/+$/, '');
+}
+
+function getRedirectUri(req: IncomingMessage): string {
+  const configured = process.env.FLUXER_REDIRECT_URI?.trim();
+  if (configured) return configured;
+  const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || 'http';
+  const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim()
+    || req.headers.host
+    || `localhost:${DEFAULT_PORT}`;
+  return `${proto}://${host}/api/auth/callback`;
+}
+
+function parseCookies(req: IncomingMessage): Record<string, string> {
+  const raw = req.headers.cookie;
+  if (!raw) return {};
+  const out: Record<string, string> = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    out[key] = decodeURIComponent(val);
+  }
+  return out;
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string | string[]>): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    ...extraHeaders,
+  });
+  res.end(payload);
+}
+
+function sendRedirect(res: ServerResponse, location: string, cookies?: string[]): void {
+  const headers: Record<string, string | string[]> = {
+    location,
+    'cache-control': 'no-store',
+  };
+  if (cookies && cookies.length > 0) headers['set-cookie'] = cookies;
+  res.writeHead(302, headers);
+  res.end();
+}
+
+function cookieHeader(name: string, value: string, maxAgeSec: number): string {
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`;
+}
+
+function readSession(req: IncomingMessage): SessionRecord | null {
+  const cookies = parseCookies(req);
+  const sid = cookies[SESSION_COOKIE];
+  if (!sid) return null;
+  const record = sessions.get(sid);
+  if (!record) return null;
+  if (record.expiresAt <= Date.now()) {
+    sessions.delete(sid);
+    return null;
+  }
+  return record;
+}
+
+function canManageGuild(raw: { owner?: boolean; permissions?: string | number }): boolean {
+  if (raw.owner) return true;
+  if (raw.permissions === undefined || raw.permissions === null) return false;
+  try {
+    const bits = BigInt(raw.permissions);
+    return (bits & ADMINISTRATOR) !== 0n || (bits & MANAGE_GUILD) !== 0n;
+  } catch {
+    return false;
+  }
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > 64 * 1024) throw new Error('PAYLOAD_TOO_LARGE');
+    chunks.push(buf);
+  }
+  const text = Buffer.concat(chunks).toString('utf8').trim();
+  return text ? JSON.parse(text) : {};
+}
+
+async function writeVariable(store: Store, key: string, value: unknown): Promise<void> {
+  const jsonValue = value as JsonValue | undefined;
+  if (store.updateVariables) {
+    await store.updateVariables((variables) => {
+      if (jsonValue === undefined) variables.delete(key);
+      else variables.set(key, jsonValue, null);
+    });
+    return;
+  }
+  await store.update((state) => {
+    if (jsonValue === undefined) delete state.variables[key];
+    else state.variables[key] = jsonValue;
+  });
+}
+
+function normalizeAutoroleInput(raw: unknown): AutoroleConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: AutoroleConfig = {};
+  for (const cat of ['all', 'user', 'app'] as const satisfies readonly AutoroleCategory[]) {
+    const val = src[cat];
+    if (val === 'off') {
+      out[cat] = 'off';
+    } else if (Array.isArray(val)) {
+      const ids = val.filter((item): item is string => typeof item === 'string' && ID_RE.test(item)).slice(0, 15);
+      if (ids.length > 0) out[cat] = ids;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: BotBridge): Promise<void> {
+  const url = new URL(req.url || '/', 'http://localhost');
+  const pathname = url.pathname;
+  const method = (req.method || 'GET').toUpperCase();
+
+  if (method === 'GET' && pathname === '/api/me') {
+    const configured = Boolean(getClientSecret());
+    const session = readSession(req);
+    if (!session) {
+      sendJson(res, 200, {
+        configured,
+        authenticated: false,
+        clientId: getClientId(),
+        redirectUri: getRedirectUri(req),
+        user: null,
+        guilds: [],
+      });
+      return;
+    }
+    const guilds = session.guilds.map((g) => ({
+      ...g,
+      botPresent: bridge.hasGuild ? bridge.hasGuild(g.id) : g.botPresent,
+    }));
+    sendJson(res, 200, {
+      configured,
+      authenticated: true,
+      clientId: getClientId(),
+      redirectUri: getRedirectUri(req),
+      user: session.user,
+      guilds,
+    });
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/api/auth/login') {
+    const secret = getClientSecret();
+    if (!secret) {
+      sendRedirect(res, `${getWebOrigin()}/#/dashboard?auth_error=missing_secret`);
+      return;
+    }
+    const state = crypto.randomBytes(24).toString('base64url');
+    const redirectUri = getRedirectUri(req);
+    const authorizeUrl = new URL(`${FLUXER_WEB_BASE}/oauth2/authorize`);
+    authorizeUrl.searchParams.set('client_id', getClientId());
+    authorizeUrl.searchParams.set('redirect_uri', redirectUri);
+    authorizeUrl.searchParams.set('response_type', 'code');
+    authorizeUrl.searchParams.set('scope', 'identify guilds');
+    authorizeUrl.searchParams.set('state', state);
+    sendRedirect(res, authorizeUrl.toString(), [cookieHeader(STATE_COOKIE, state, 600)]);
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/api/auth/callback') {
+    const secret = getClientSecret();
+    const webOrigin = getWebOrigin();
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    const cookies = parseCookies(req);
+    if (!secret || !code || !state || cookies[STATE_COOKIE] !== state) {
+      sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=invalid_state`, [
+        cookieHeader(STATE_COOKIE, '', 0),
+      ]);
+      return;
+    }
+
+    try {
+      const tokenBody = new URLSearchParams({
+        client_id: getClientId(),
+        client_secret: secret,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: getRedirectUri(req),
+      });
+      const tokenRes = await fetch(`${FLUXER_API_BASE}/oauth2/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: tokenBody,
+      });
+      if (!tokenRes.ok) {
+        sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=token_exchange`, [
+          cookieHeader(STATE_COOKIE, '', 0),
+        ]);
+        return;
+      }
+      const tokenData = (await tokenRes.json()) as { access_token?: string };
+      const accessToken = tokenData.access_token;
+      if (!accessToken) {
+        sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=no_token`, [
+          cookieHeader(STATE_COOKIE, '', 0),
+        ]);
+        return;
+      }
+
+      const authHeaders = { authorization: `Bearer ${accessToken}` };
+      const [userRes, guildsRes] = await Promise.all([
+        fetch(`${FLUXER_API_BASE}/users/@me`, { headers: authHeaders }),
+        fetch(`${FLUXER_API_BASE}/users/@me/guilds`, { headers: authHeaders }),
+      ]);
+      if (!userRes.ok || !guildsRes.ok) {
+        sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=profile_fetch`, [
+          cookieHeader(STATE_COOKIE, '', 0),
+        ]);
+        return;
+      }
+
+      const rawUser = (await userRes.json()) as {
+        id: string;
+        username: string;
+        global_name?: string | null;
+        avatar?: string | null;
+      };
+      const rawGuilds = (await guildsRes.json()) as {
+        id: string;
+        name: string;
+        icon?: string | null;
+        owner?: boolean;
+        permissions?: string | number;
+      }[];
+
+      const user: DashboardUser = {
+        id: rawUser.id,
+        username: rawUser.username,
+        globalName: rawUser.global_name ?? null,
+        avatarUrl: rawUser.avatar
+          ? `${FLUXER_WEB_BASE}/avatars/${rawUser.id}/${rawUser.avatar}.png`
+          : null,
+      };
+
+      const guilds: DashboardGuildSummary[] = (Array.isArray(rawGuilds) ? rawGuilds : [])
+        .filter((g) => canManageGuild(g))
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          iconUrl: g.icon ? `${FLUXER_WEB_BASE}/icons/${g.id}/${g.icon}.png` : null,
+          botPresent: bridge.hasGuild ? bridge.hasGuild(g.id) : true,
+        }));
+
+      const sid = crypto.randomBytes(32).toString('base64url');
+      sessions.set(sid, {
+        id: sid,
+        user,
+        guilds,
+        expiresAt: Date.now() + SESSION_TTL_MS,
+      });
+
+      sendRedirect(res, `${webOrigin}/#/dashboard`, [
+        cookieHeader(STATE_COOKIE, '', 0),
+        cookieHeader(SESSION_COOKIE, sid, Math.floor(SESSION_TTL_MS / 1000)),
+      ]);
+      return;
+    } catch {
+      sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=oauth_failed`, [
+        cookieHeader(STATE_COOKIE, '', 0),
+      ]);
+      return;
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/logout') {
+    const session = readSession(req);
+    if (session) sessions.delete(session.id);
+    sendJson(res, 200, { ok: true }, { 'set-cookie': cookieHeader(SESSION_COOKIE, '', 0) });
+    return;
+  }
+
+  const guildMatch = /^\/api\/guilds\/(\d+)\/config$/.exec(pathname);
+  if (guildMatch) {
+    const session = readSession(req);
+    if (!session) {
+      sendJson(res, 401, { error: 'Não autenticado.' });
+      return;
+    }
+    const guildId = guildMatch[1]!;
+    const allowed = session.guilds.some((g) => g.id === guildId);
+    if (!allowed) {
+      sendJson(res, 403, { error: 'Sem permissão para gerenciar este servidor.' });
+      return;
+    }
+
+    if (method === 'GET') {
+      const [prefixValue, ai, autorole, newbie] = await Promise.all([
+        guildPrefix(guildId),
+        guildAiConfig(guildId),
+        guildAutorole(guildId),
+        guildNewbieRole(guildId),
+      ]);
+      sendJson(res, 200, {
+        guildId,
+        prefix: prefixValue ?? 'a.',
+        ai: ai ?? {},
+        autorole: autorole ?? {},
+        newbie: newbie ?? null,
+      });
+      return;
+    }
+
+    if (method === 'PUT') {
+      let body: Record<string, unknown>;
+      try {
+        const parsed = await readJsonBody(req);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: 'Corpo JSON inválido.' });
+          return;
+        }
+        body = parsed as Record<string, unknown>;
+      } catch {
+        sendJson(res, 400, { error: 'JSON inválido.' });
+        return;
+      }
+
+      if (typeof body.prefix === 'string') {
+        const trimmed = body.prefix.trim();
+        const nextPrefix = !trimmed || trimmed === 'a.' || WHITESPACE_RE.test(trimmed) ? undefined : trimmed;
+        await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'prefix']), nextPrefix);
+        setGuildPrefixCache(guildId, nextPrefix);
+      }
+
+      if ('ai' in body) {
+        const nextAi: GuildAiConfig | undefined = normalizeGuildAiConfig(body.ai);
+        await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'ai_config']), nextAi);
+        setGuildAiCache(guildId, nextAi);
+      }
+
+      if ('autorole' in body) {
+        const nextAutorole = normalizeAutoroleInput(body.autorole);
+        await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'autorole']), nextAutorole);
+        setGuildAutoroleCache(guildId, nextAutorole);
+      }
+
+      if ('newbie' in body) {
+        const nextNewbie: NewbieRoleConfig | undefined = body.newbie
+          ? normalizeNewbieRoleConfig(body.newbie)
+          : undefined;
+        await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'newbie_role']), nextNewbie);
+        setGuildNewbieCache(guildId, nextNewbie);
+      }
+
+      const [prefixValue, ai, autorole, newbie] = await Promise.all([
+        guildPrefix(guildId),
+        guildAiConfig(guildId),
+        guildAutorole(guildId),
+        guildNewbieRole(guildId),
+      ]);
+      sendJson(res, 200, {
+        ok: true,
+        guildId,
+        prefix: prefixValue ?? 'a.',
+        ai: ai ?? {},
+        autorole: autorole ?? {},
+        newbie: newbie ?? null,
+      });
+      return;
+    }
+  }
+
+  sendJson(res, 404, { error: 'Rota não encontrada.' });
+}
+
+export function startDashboardApi(bridge: BotBridge): Server | undefined {
+  if (activeServer) return activeServer;
+  const enabled = process.env.ACE_DASHBOARD_ENABLED === '1' || Boolean(getClientSecret());
+  if (!enabled) return undefined;
+
+  const port = Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
+  const server = http.createServer((req, res) => {
+    void handleRequest(req, res, bridge).catch(() => {
+      if (!res.headersSent) sendJson(res, 500, { error: 'Erro interno na API do painel.' });
+    });
+  });
+
+  server.listen(port, '127.0.0.1');
+  activeServer = server;
+  return server;
+}
+
+export function stopDashboardApi(): void {
+  if (!activeServer) return;
+  activeServer.close();
+  activeServer = undefined;
+}
