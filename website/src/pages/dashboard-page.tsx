@@ -419,6 +419,17 @@ export function DashboardPage() {
     }
   }, [savedCurrent, isLive]);
 
+  const liveGuildsWithBot = useMemo(
+    () => auth.guilds.filter((g) => g.botPresent),
+    [auth.guilds],
+  );
+  const liveGuildsWithoutBot = useMemo(
+    () => auth.guilds.filter((g) => !g.botPresent),
+    [auth.guilds],
+  );
+  const activeLiveGuild = isLive
+    ? liveGuildsWithBot.find((g) => g.id === selectedId) ?? liveGuildsWithBot[0]
+    : undefined;
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedCurrent);
   const commandsText = useMemo(() => buildEquivalentCommands(draft), [draft]);
 
@@ -709,10 +720,19 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section className="flex flex-wrap items-center gap-2">
-        {isLive
-          ? auth.guilds.map((guild) =>
-              guild.botPresent ? (
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {isLive
+            ? liveGuildsWithBot.map((guild) => (
+                <Chip
+                  key={guild.id}
+                  pressed={guild.id === activeLiveGuild?.id}
+                  onPressedChange={() => setSelectedId(guild.id)}
+                >
+                  {guild.name}
+                </Chip>
+              ))
+            : savedGuilds.map((guild) => (
                 <Chip
                   key={guild.id}
                   pressed={guild.id === draft.id}
@@ -720,35 +740,45 @@ export function DashboardPage() {
                 >
                   {guild.name}
                 </Chip>
-              ) : (
-                <Button
-                  key={guild.id}
-                  variant="outline"
-                  size="sm"
-                  render={
-                    <a
-                      href={`${ACE_META.inviteUrl}&guild_id=${guild.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    />
-                  }
-                  nativeButton={false}
-                >
-                  + Adicionar em {guild.name}
-                </Button>
-              ),
-            )
-          : savedGuilds.map((guild) => (
-              <Chip
+              ))}
+        </div>
+
+        {isLive && liveGuildsWithoutBot.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-fg-3">Sem o Ace ainda:</span>
+            {liveGuildsWithoutBot.map((guild) => (
+              <Button
                 key={guild.id}
-                pressed={guild.id === draft.id}
-                onPressedChange={() => setSelectedId(guild.id)}
+                variant="outline"
+                size="sm"
+                render={
+                  <a
+                    href={`${ACE_META.inviteUrl}&guild_id=${guild.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+                nativeButton={false}
               >
-                {guild.name}
-              </Chip>
+                + Adicionar em {guild.name}
+              </Button>
             ))}
+          </div>
+        )}
       </section>
 
+      {isLive && !activeLiveGuild ? (
+        <Card variant="outline" className="p-8 text-center">
+          <CardHeader className="items-center">
+            <CardTitle>Nenhum servidor com o Ace encontrado</CardTitle>
+            <CardDescription className="max-w-md">
+              {auth.guilds.length === 0
+                ? "Você precisa ter permissão de Gerenciar Servidor em pelo menos um servidor no Fluxer."
+                : "Adicione o Ace em um dos seus servidores acima e recarregue a página."}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
           <Tabs defaultValue="ai">
@@ -1244,6 +1274,7 @@ export function DashboardPage() {
           />
         </aside>
       </div>
+      )}
     </main>
   );
 }

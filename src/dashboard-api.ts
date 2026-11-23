@@ -67,6 +67,51 @@ type BotBridge = {
 
 const sessions = new Map<string, SessionRecord>();
 let activeServer: Server | undefined;
+let botGuildIdsCache: { ids: Set<string>; expiresAt: number } | undefined;
+
+async function fetchBotGuildIds(): Promise<Set<string>> {
+  const now = Date.now();
+  if (botGuildIdsCache && botGuildIdsCache.expiresAt > now) {
+    return botGuildIdsCache.ids;
+  }
+  const token = process.env.FLUXER_BOT_TOKEN?.trim();
+  if (!token) return new Set();
+  try {
+    const res = await fetch(`${getFluxerApiBase()}/users/@me/guilds`, {
+      headers: { authorization: `Bot ${token}` },
+    });
+    if (!res.ok) return botGuildIdsCache?.ids ?? new Set();
+    const list = (await res.json()) as { id?: string }[];
+    const ids = new Set(
+      (Array.isArray(list) ? list : [])
+        .map((g) => g.id)
+        .filter((id): id is string => typeof id === 'string' && ID_RE.test(id)),
+    );
+    botGuildIdsCache = { ids, expiresAt: now + 60_000 };
+    return ids;
+  } catch {
+    return botGuildIdsCache?.ids ?? new Set();
+  }
+}
+
+async function resolveBotPresence(
+  bridge: BotBridge,
+  guilds: readonly DashboardGuildSummary[],
+): Promise<DashboardGuildSummary[]> {
+  let restIds: Set<string> | undefined;
+  const anyFromGateway = bridge.hasGuild
+    ? guilds.some((g) => bridge.hasGuild!(g.id))
+    : false;
+  if (!anyFromGateway) {
+    restIds = await fetchBotGuildIds();
+  }
+  return guilds.map((g) => ({
+    ...g,
+    botPresent:
+      (bridge.hasGuild ? bridge.hasGuild(g.id) : false) ||
+      Boolean(restIds?.has(g.id)),
+  }));
+}
 
 function getClientId(): string {
   return process.env.FLUXER_CLIENT_ID?.trim() || DEFAULT_CLIENT_ID;
@@ -222,10 +267,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       });
       return;
     }
-    const guilds = session.guilds.map((g) => ({
-      ...g,
-      botPresent: bridge.hasGuild ? bridge.hasGuild(g.id) : g.botPresent,
-    }));
+    const guilds = await resolveBotPresence(bridge, session.guilds);
     sendJson(res, 200, {
       configured,
       authenticated: true,
@@ -333,14 +375,15 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
           : null,
       };
 
-      const guilds: DashboardGuildSummary[] = (Array.isArray(rawGuilds) ? rawGuilds : [])
+      const rawManageable: DashboardGuildSummary[] = (Array.isArray(rawGuilds) ? rawGuilds : [])
         .filter((g) => canManageGuild(g))
         .map((g) => ({
           id: g.id,
           name: g.name,
           iconUrl: g.icon ? `${fluxerWebBase}/icons/${g.id}/${g.icon}.png` : null,
-          botPresent: bridge.hasGuild ? bridge.hasGuild(g.id) : true,
+          botPresent: false,
         }));
+      const guilds = await resolveBotPresence(bridge, rawManageable);
 
       const sid = crypto.randomBytes(32).toString('base64url');
       sessions.set(sid, {
