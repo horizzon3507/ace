@@ -42,12 +42,18 @@ type DashboardGuildSummary = {
   readonly botPresent: boolean;
 };
 
+type DashboardBotInfo = {
+  readonly id: string;
+  readonly username: string;
+};
+
 type AuthState = {
   readonly loading: boolean;
   readonly apiReachable: boolean;
   readonly configured: boolean;
   readonly authenticated: boolean;
   readonly redirectUri: string;
+  readonly bot: DashboardBotInfo | null;
   readonly user: DashboardUser | null;
   readonly guilds: readonly DashboardGuildSummary[];
 };
@@ -263,6 +269,7 @@ export function DashboardPage() {
     configured: false,
     authenticated: false,
     redirectUri: `${window.location.origin}/api/auth/callback`,
+    bot: null,
     user: null,
     guilds: [],
   });
@@ -291,6 +298,7 @@ export function DashboardPage() {
           configured: boolean;
           authenticated: boolean;
           redirectUri: string;
+          bot?: DashboardBotInfo | null;
           user: DashboardUser | null;
           guilds: DashboardGuildSummary[];
         };
@@ -304,6 +312,7 @@ export function DashboardPage() {
           authenticated: data.authenticated,
           redirectUri:
             data.redirectUri || `${window.location.origin}/api/auth/callback`,
+          bot: data.bot ?? null,
           user: data.user,
           guilds: data.guilds,
         });
@@ -430,6 +439,10 @@ export function DashboardPage() {
   const activeLiveGuild = isLive
     ? liveGuildsWithBot.find((g) => g.id === selectedId) ?? liveGuildsWithBot[0]
     : undefined;
+  const botLabel = auth.bot?.username || "Ace";
+  const botInviteBase = auth.bot?.id
+    ? `https://web.fluxer.app/oauth2/authorize?client_id=${auth.bot.id}&scope=bot&permissions=8`
+    : ACE_META.inviteUrl;
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedCurrent);
   const commandsText = useMemo(() => buildEquivalentCommands(draft), [draft]);
 
@@ -682,7 +695,7 @@ export function DashboardPage() {
               Painel do servidor
             </h1>
             <Badge variant={isLive ? "success" : "outline"}>
-              {isLive ? "Conectado ao Fluxer" : "Prévia local"}
+              {isLive ? `Conectado · ${botLabel}` : "Prévia local"}
             </Badge>
           </div>
           <p className="max-w-prose text-base text-fg-2">
@@ -745,7 +758,7 @@ export function DashboardPage() {
 
         {isLive && liveGuildsWithoutBot.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-fg-3">Sem o Ace ainda:</span>
+            <span className="text-xs text-fg-3">Sem o {botLabel} ainda:</span>
             {liveGuildsWithoutBot.map((guild) => (
               <Button
                 key={guild.id}
@@ -753,7 +766,7 @@ export function DashboardPage() {
                 size="sm"
                 render={
                   <a
-                    href={`${ACE_META.inviteUrl}&guild_id=${guild.id}`}
+                    href={`${botInviteBase}&guild_id=${guild.id}`}
                     target="_blank"
                     rel="noreferrer"
                   />
@@ -770,11 +783,11 @@ export function DashboardPage() {
       {isLive && !activeLiveGuild ? (
         <Card variant="outline" className="p-8 text-center">
           <CardHeader className="items-center">
-            <CardTitle>Nenhum servidor com o Ace encontrado</CardTitle>
+            <CardTitle>Nenhum servidor com {botLabel} encontrado</CardTitle>
             <CardDescription className="max-w-md">
               {auth.guilds.length === 0
                 ? "Você precisa ter permissão de Gerenciar Servidor em pelo menos um servidor no Fluxer."
-                : "Adicione o Ace em um dos seus servidores acima e recarregue a página."}
+                : `Adicione ${botLabel} em um dos seus servidores acima e recarregue a página.`}
             </CardDescription>
           </CardHeader>
         </Card>

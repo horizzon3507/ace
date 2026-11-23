@@ -53,6 +53,11 @@ export type DashboardGuildSummary = {
   botPresent: boolean;
 };
 
+export type DashboardBotInfo = {
+  id: string;
+  username: string;
+};
+
 type SessionRecord = {
   id: string;
   user: DashboardUser;
@@ -63,11 +68,40 @@ type SessionRecord = {
 type BotBridge = {
   readonly store: Store;
   readonly hasGuild?: (guildID: string) => boolean;
+  readonly getBotUser?: () => DashboardBotInfo | null;
 };
 
 const sessions = new Map<string, SessionRecord>();
 let activeServer: Server | undefined;
 let botGuildIdsCache: { ids: Set<string>; expiresAt: number } | undefined;
+let botInfoCache: { info: DashboardBotInfo | null; expiresAt: number } | undefined;
+
+async function fetchBotInfo(bridge: BotBridge): Promise<DashboardBotInfo | null> {
+  try {
+    const live = bridge.getBotUser?.();
+    if (live?.id && live.username) return live;
+  } catch {
+    // Fallback to REST lookup below.
+  }
+  const now = Date.now();
+  if (botInfoCache && botInfoCache.expiresAt > now) {
+    return botInfoCache.info;
+  }
+  const token = process.env.FLUXER_BOT_TOKEN?.trim();
+  if (!token) return null;
+  try {
+    const res = await fetch(`${getFluxerApiBase()}/users/@me`, {
+      headers: { authorization: `Bot ${token}` },
+    });
+    if (!res.ok) return botInfoCache?.info ?? null;
+    const data = (await res.json()) as { id?: string; username?: string };
+    const info = data.id && data.username ? { id: data.id, username: data.username } : null;
+    botInfoCache = { info, expiresAt: now + 5 * 60_000 };
+    return info;
+  } catch {
+    return botInfoCache?.info ?? null;
+  }
+}
 
 async function fetchBotGuildIds(): Promise<Set<string>> {
   const now = Date.now();
@@ -94,22 +128,23 @@ async function fetchBotGuildIds(): Promise<Set<string>> {
   }
 }
 
+function safeGatewayHasGuild(bridge: BotBridge, guildId: string): boolean {
+  if (!bridge.hasGuild) return false;
+  try {
+    return Boolean(bridge.hasGuild(guildId));
+  } catch {
+    return false;
+  }
+}
+
 async function resolveBotPresence(
   bridge: BotBridge,
   guilds: readonly DashboardGuildSummary[],
 ): Promise<DashboardGuildSummary[]> {
-  let restIds: Set<string> | undefined;
-  const anyFromGateway = bridge.hasGuild
-    ? guilds.some((g) => bridge.hasGuild!(g.id))
-    : false;
-  if (!anyFromGateway) {
-    restIds = await fetchBotGuildIds();
-  }
+  const restIds = await fetchBotGuildIds();
   return guilds.map((g) => ({
     ...g,
-    botPresent:
-      (bridge.hasGuild ? bridge.hasGuild(g.id) : false) ||
-      Boolean(restIds?.has(g.id)),
+    botPresent: safeGatewayHasGuild(bridge, g.id) || restIds.has(g.id),
   }));
 }
 
@@ -193,11 +228,21 @@ function readSession(req: IncomingMessage): SessionRecord | null {
   return record;
 }
 
-function canManageGuild(raw: { owner?: boolean; permissions?: string | number }): boolean {
+function canManageGuild(
+  raw: {
+    owner?: boolean;
+    owner_id?: string | null;
+    permissions?: string | number | null;
+    permissions_new?: string | number | null;
+  },
+  userId?: string,
+): boolean {
   if (raw.owner) return true;
-  if (raw.permissions === undefined || raw.permissions === null) return false;
+  if (userId && raw.owner_id && raw.owner_id === userId) return true;
+  const rawPerms = raw.permissions ?? raw.permissions_new;
+  if (rawPerms === undefined || rawPerms === null) return false;
   try {
-    const bits = BigInt(raw.permissions);
+    const bits = BigInt(rawPerms);
     return (bits & ADMINISTRATOR) !== 0n || (bits & MANAGE_GUILD) !== 0n;
   } catch {
     return false;
@@ -255,13 +300,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
   if (method === 'GET' && pathname === '/api/me') {
     const configured = Boolean(getClientSecret());
-    const session = readSession(req);
+    const [session, bot] = [readSession(req), await fetchBotInfo(bridge)];
     if (!session) {
       sendJson(res, 200, {
         configured,
         authenticated: false,
         clientId: getClientId(),
         redirectUri: getRedirectUri(req),
+        bot,
         user: null,
         guilds: [],
       });
@@ -273,6 +319,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       authenticated: true,
       clientId: getClientId(),
       redirectUri: getRedirectUri(req),
+      bot,
       user: session.user,
       guilds,
     });
@@ -363,7 +410,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         name: string;
         icon?: string | null;
         owner?: boolean;
-        permissions?: string | number;
+        owner_id?: string | null;
+        permissions?: string | number | null;
+        permissions_new?: string | number | null;
       }[];
 
       const user: DashboardUser = {
@@ -376,7 +425,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       };
 
       const rawManageable: DashboardGuildSummary[] = (Array.isArray(rawGuilds) ? rawGuilds : [])
-        .filter((g) => canManageGuild(g))
+        .filter((g) => canManageGuild(g, rawUser.id))
         .map((g) => ({
           id: g.id,
           name: g.name,

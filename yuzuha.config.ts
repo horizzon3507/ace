@@ -59,7 +59,8 @@ export default defineConfig({
     bindAiStore(bot.store);
     startDashboardApi({
       store: bot.store,
-      hasGuild: (guildID) => bot.client.guilds.cache.has(guildID),
+      hasGuild: (guildID) => Boolean(bot.client.guilds?.has(guildID) || bot.client.guilds?.cache?.has(guildID)),
+      getBotUser: () => (bot.client.user ? { id: bot.client.user.id, username: bot.client.user.username } : null),
     });
     startNewbieRoleSweeper(bot.resources, {
       onRemoved(entry) {
