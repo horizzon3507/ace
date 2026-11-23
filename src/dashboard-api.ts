@@ -23,8 +23,6 @@ import { guildPrefix, setGuildPrefixCache } from './guild-prefix.js';
 
 const DEFAULT_CLIENT_ID = '1565400101596172288';
 const DEFAULT_PORT = 3480;
-const FLUXER_WEB_BASE = (process.env.FLUXER_WEB_BASE || 'https://web.fluxer.app').replace(/\/+$/, '');
-const FLUXER_API_BASE = (process.env.FLUXER_API_BASE || `${FLUXER_WEB_BASE}/api/v1`).replace(/\/+$/, '');
 const SESSION_COOKIE = 'ace_session';
 const STATE_COOKIE = 'ace_oauth_state';
 const SESSION_TTL_MS = 24 * 60 * 60_000;
@@ -32,6 +30,14 @@ const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
 const ID_RE = /^\d+$/;
 const WHITESPACE_RE = /\s/;
+
+function getFluxerWebBase(): string {
+  return (process.env.FLUXER_WEB_BASE || 'https://web.fluxer.app').replace(/\/+$/, '');
+}
+
+function getFluxerApiBase(): string {
+  return (process.env.FLUXER_API_BASE || `${getFluxerWebBase()}/api/v1`).replace(/\/+$/, '');
+}
 
 export type DashboardUser = {
   id: string;
@@ -70,8 +76,15 @@ function getClientSecret(): string {
   return process.env.FLUXER_CLIENT_SECRET?.trim() || '';
 }
 
-function getWebOrigin(): string {
-  return (process.env.ACE_DASHBOARD_WEB_ORIGIN?.trim() || 'http://localhost:5173').replace(/\/+$/, '');
+function getWebOrigin(req?: IncomingMessage): string {
+  const configured = process.env.ACE_DASHBOARD_WEB_ORIGIN?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (req) {
+    const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || 'http';
+    const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
+    if (host) return `${proto}://${host}`;
+  }
+  return 'http://localhost:5173';
 }
 
 function getRedirectUri(req: IncomingMessage): string {
@@ -227,12 +240,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
   if (method === 'GET' && pathname === '/api/auth/login') {
     const secret = getClientSecret();
     if (!secret) {
-      sendRedirect(res, `${getWebOrigin()}/#/dashboard?auth_error=missing_secret`);
+      sendRedirect(res, `${getWebOrigin(req)}/#/dashboard?auth_error=missing_secret`);
       return;
     }
     const state = crypto.randomBytes(24).toString('base64url');
     const redirectUri = getRedirectUri(req);
-    const authorizeUrl = new URL(`${FLUXER_WEB_BASE}/oauth2/authorize`);
+    const authorizeUrl = new URL(`${getFluxerWebBase()}/oauth2/authorize`);
     authorizeUrl.searchParams.set('client_id', getClientId());
     authorizeUrl.searchParams.set('redirect_uri', redirectUri);
     authorizeUrl.searchParams.set('response_type', 'code');
@@ -244,7 +257,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
   if (method === 'GET' && pathname === '/api/auth/callback') {
     const secret = getClientSecret();
-    const webOrigin = getWebOrigin();
+    const webOrigin = getWebOrigin(req);
+    const fluxerWebBase = getFluxerWebBase();
+    const fluxerApiBase = getFluxerApiBase();
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     const cookies = parseCookies(req);
@@ -263,7 +278,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         code,
         redirect_uri: getRedirectUri(req),
       });
-      const tokenRes = await fetch(`${FLUXER_API_BASE}/oauth2/token`, {
+      const tokenRes = await fetch(`${fluxerApiBase}/oauth2/token`, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: tokenBody,
@@ -285,8 +300,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
       const authHeaders = { authorization: `Bearer ${accessToken}` };
       const [userRes, guildsRes] = await Promise.all([
-        fetch(`${FLUXER_API_BASE}/users/@me`, { headers: authHeaders }),
-        fetch(`${FLUXER_API_BASE}/users/@me/guilds`, { headers: authHeaders }),
+        fetch(`${fluxerApiBase}/users/@me`, { headers: authHeaders }),
+        fetch(`${fluxerApiBase}/users/@me/guilds`, { headers: authHeaders }),
       ]);
       if (!userRes.ok || !guildsRes.ok) {
         sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=profile_fetch`, [
@@ -314,7 +329,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         username: rawUser.username,
         globalName: rawUser.global_name ?? null,
         avatarUrl: rawUser.avatar
-          ? `${FLUXER_WEB_BASE}/avatars/${rawUser.id}/${rawUser.avatar}.png`
+          ? `${fluxerWebBase}/avatars/${rawUser.id}/${rawUser.avatar}.png`
           : null,
       };
 
@@ -323,7 +338,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         .map((g) => ({
           id: g.id,
           name: g.name,
-          iconUrl: g.icon ? `${FLUXER_WEB_BASE}/icons/${g.id}/${g.icon}.png` : null,
+          iconUrl: g.icon ? `${fluxerWebBase}/icons/${g.id}/${g.icon}.png` : null,
           botPresent: bridge.hasGuild ? bridge.hasGuild(g.id) : true,
         }));
 
@@ -450,8 +465,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
 export function startDashboardApi(bridge: BotBridge): Server | undefined {
   if (activeServer) return activeServer;
-  const enabled = process.env.ACE_DASHBOARD_ENABLED === '1' || Boolean(getClientSecret());
-  if (!enabled) return undefined;
+  if (process.env.ACE_DASHBOARD_ENABLED === '0') return undefined;
 
   const port = Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
   const server = http.createServer((req, res) => {
@@ -460,6 +474,11 @@ export function startDashboardApi(bridge: BotBridge): Server | undefined {
     });
   });
 
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      activeServer = undefined;
+    }
+  });
   server.listen(port, '127.0.0.1');
   activeServer = server;
   return server;
