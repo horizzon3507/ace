@@ -27,6 +27,9 @@ export function App() {
   const { route } = useRoute();
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
+  const [dashboardLogout, setDashboardLogout] = useState<(() => void) | null>(
+    null,
+  );
 
   const dark = themeMode === "system" ? systemDark : themeMode === "dark";
 
@@ -93,11 +96,14 @@ export function App() {
       route={route}
       themeMode={themeMode}
       onCycleTheme={handleCycleTheme}
+      dashboardLogout={dashboardLogout}
     >
       {route.page === "home" && <HomePage />}
       {route.page === "commands" && <CommandsPage />}
       {route.page === "agent" && <AgentPage />}
-      {route.page === "dashboard" && <DashboardPage />}
+      {route.page === "dashboard" && (
+        <DashboardPage onRegisterLogout={setDashboardLogout} />
+      )}
       {route.page === "docs" && <DocsPage slug={route.docSlug} />}
       {route.page === "changelog" && <ChangelogPage />}
     </SiteShell>

@@ -28,6 +28,7 @@ type SiteShellProps = {
   readonly route: ParsedRoute;
   readonly themeMode: ThemeMode;
   readonly onCycleTheme: () => void;
+  readonly dashboardLogout?: (() => void) | null;
   readonly children: ReactNode;
 };
 
@@ -112,6 +113,7 @@ export function SiteShell({
   route,
   themeMode,
   onCycleTheme,
+  dashboardLogout,
   children,
 }: SiteShellProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -221,20 +223,33 @@ export function SiteShell({
               <Icon icon={themeIcon} size={16} />
             </Button>
 
-            <Button
-              variant={route.page === "dashboard" ? "secondary" : "outline"}
-              size="sm"
-              className="hidden sm:inline-flex"
-              render={
-                <a
-                  href={routeHref("dashboard")}
-                  aria-current={route.page === "dashboard" ? "page" : undefined}
-                />
-              }
-              nativeButton={false}
-            >
-              Dashboard
-            </Button>
+            {route.page === "dashboard" && dashboardLogout ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="hidden sm:inline-flex"
+                onClick={dashboardLogout}
+              >
+                Sair
+              </Button>
+            ) : (
+              <Button
+                variant={route.page === "dashboard" ? "secondary" : "outline"}
+                size="sm"
+                className="hidden sm:inline-flex"
+                render={
+                  <a
+                    href={routeHref("dashboard")}
+                    aria-current={
+                      route.page === "dashboard" ? "page" : undefined
+                    }
+                  />
+                }
+                nativeButton={false}
+              >
+                Dashboard
+              </Button>
+            )}
 
             <Button
               variant="solid"
@@ -279,7 +294,17 @@ export function SiteShell({
                   href={routeHref(item.id)}
                 />
               ))}
-              <ListItem title="Dashboard" href={routeHref("dashboard")} />
+              {route.page === "dashboard" && dashboardLogout ? (
+                <ListItem
+                  title="Sair"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    dashboardLogout();
+                  }}
+                />
+              ) : (
+                <ListItem title="Dashboard" href={routeHref("dashboard")} />
+              )}
             </List>
           </SheetBody>
         </SheetContent>

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CodeSnippet } from "@/components/code-snippet";
+import { ChevronLeft, Icon } from "@/components/lime/icon";
 import { Avatar } from "@/components/lime/ui/avatar";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
@@ -16,17 +17,27 @@ import { Field, FieldDescription, FieldLabel } from "@/components/lime/ui/field"
 import { Input } from "@/components/lime/ui/input";
 import { Segmented, SegmentedItem } from "@/components/lime/ui/segmented";
 import { Separator } from "@/components/lime/ui/separator";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/lime/ui/tabs";
 import { ACE_META } from "@/data/ace";
 
 type GuildAiStyle = "padrao" | "curto" | "tecnico";
 type NewbieTarget = "user" | "all" | "app";
 type AutoroleCategory = "user" | "app" | "all";
+type DashboardSection = "ai" | "autorole" | "newbie" | "general";
+
+type DashboardPageProps = {
+  readonly onRegisterLogout?: (fn: (() => void) | null) => void;
+};
+
+const DASHBOARD_SECTIONS: readonly {
+  readonly id: DashboardSection;
+  readonly label: string;
+  readonly description: string;
+}[] = [
+  { id: "ai", label: "Agente", description: "Estilo, cooldown e recursos" },
+  { id: "autorole", label: "Autorole", description: "Cargos ao entrar" },
+  { id: "newbie", label: "Novato", description: "Cargo temporário" },
+  { id: "general", label: "Geral", description: "Prefixo do servidor" },
+];
 
 type DashboardUser = {
   readonly id: string;
@@ -265,7 +276,7 @@ const AUTOROLE_META: readonly {
   },
 ];
 
-export function DashboardPage() {
+export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
     apiReachable: false,
@@ -281,9 +292,8 @@ export function DashboardPage() {
   const [savedGuilds, setSavedGuilds] = useState<GuildSettings[]>(() =>
     loadSavedGuilds(),
   );
-  const [selectedId, setSelectedId] = useState<string>(
-    () => loadSavedGuilds()[0]!.id,
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<DashboardSection>("ai");
   const [draft, setDraft] = useState<GuildSettings>(
     () => loadSavedGuilds()[0]!,
   );
@@ -323,11 +333,6 @@ export function DashboardPage() {
           user: data.user,
           guilds: data.guilds,
         });
-        if (data.authenticated && data.guilds.length > 0) {
-          const firstWithBot =
-            data.guilds.find((g) => g.botPresent) ?? data.guilds[0]!;
-          setSelectedId(firstWithBot.id);
-        }
       })
       .catch(() => {
         if (!active) return;
@@ -453,8 +458,8 @@ export function DashboardPage() {
     () => auth.guilds.filter((g) => !g.botPresent),
     [auth.guilds],
   );
-  const activeLiveGuild = isLive
-    ? liveGuildsWithBot.find((g) => g.id === selectedId) ?? liveGuildsWithBot[0]
+  const activeLiveGuild = isLive && selectedId
+    ? liveGuildsWithBot.find((g) => g.id === selectedId)
     : undefined;
   const botLabel = auth.bot?.username || "Ace";
   const botInviteBase = auth.bot?.id
@@ -463,7 +468,7 @@ export function DashboardPage() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedCurrent);
   const commandsText = useMemo(() => buildEquivalentCommands(draft), [draft]);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
       await fetch("/api/auth/logout", {
         method: "POST",
@@ -478,8 +483,21 @@ export function DashboardPage() {
       user: null,
       guilds: [],
     }));
+    setSelectedId(null);
     setPreviewMode(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!onRegisterLogout) return;
+    if (auth.authenticated) {
+      onRegisterLogout(() => () => void handleLogout());
+    } else {
+      onRegisterLogout(null);
+    }
+    return () => {
+      onRegisterLogout(null);
+    };
+  }, [auth.authenticated, handleLogout, onRegisterLogout]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -735,23 +753,222 @@ export function DashboardPage() {
     );
   }
 
-  return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14">
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-              Painel do servidor
-            </h1>
-            <Badge variant={isLive ? "success" : "outline"}>
-              {isLive ? `Conectado · ${botLabel}` : "Prévia local"}
-            </Badge>
+  const selectableGuilds = isLive
+    ? liveGuildsWithBot.map((g) => ({
+        id: g.id,
+        name: g.name,
+        iconUrl: g.iconUrl,
+      }))
+    : savedGuilds.map((g) => ({
+        id: g.id,
+        name: g.name,
+        iconUrl: null as string | null,
+      }));
+
+  if (!selectedId) {
+    return (
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14">
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+                Escolha um servidor
+              </h1>
+              <Badge variant={isLive ? "success" : "outline"}>
+                {isLive ? `Conectado · ${botLabel}` : "Prévia local"}
+              </Badge>
+            </div>
+            <p className="max-w-prose text-base text-fg-2">
+              {isLive
+                ? `Servidores em que o ${botLabel} está conectado e você tem permissão para configurar.`
+                : "Modo prévia local. Selecione um servidor de exemplo ou entre com o Fluxer para gerenciar os seus."}
+            </p>
           </div>
-          <p className="max-w-prose text-base text-fg-2">
-            {isLive
-              ? "As alterações salvas aqui são aplicadas direto na configuração do Ace no servidor."
-              : "Modo prévia local. Entre com o Fluxer para sincronizar direto com os seus servidores."}
-          </p>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {auth.user ? (
+              <div className="flex items-center gap-2.5 rounded-control border border-line bg-surface px-3 py-1.5">
+                <Avatar
+                  src={auth.user.avatarUrl ?? undefined}
+                  name={auth.user.globalName ?? auth.user.username}
+                  size="xs"
+                />
+                <span className="text-sm font-medium text-fg">
+                  {auth.user.globalName ?? auth.user.username}
+                </span>
+              </div>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                render={<a href="/api/auth/login" />}
+                nativeButton={false}
+              >
+                Entrar com Fluxer
+              </Button>
+            )}
+          </div>
+        </section>
+
+        {selectableGuilds.length === 0 ? (
+          <Card variant="outline" className="p-8 text-center">
+            <CardHeader className="items-center">
+              <CardTitle>Nenhum servidor com {botLabel} encontrado</CardTitle>
+              <CardDescription className="max-w-md">
+                {auth.guilds.length === 0
+                  ? "Você precisa ter permissão de Gerenciar Servidor em pelo menos um servidor no Fluxer."
+                  : `Adicione o ${botLabel} em um dos seus servidores abaixo e recarregue a página.`}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        ) : (
+          <section
+            aria-label="Servidores com acesso de configuração"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {selectableGuilds.map((guild) => (
+              <Card
+                key={guild.id}
+                variant="outline"
+                className="justify-between gap-5 p-5"
+              >
+                <div className="flex items-center gap-3.5">
+                  <Avatar
+                    src={guild.iconUrl ?? undefined}
+                    name={guild.name}
+                    size="md"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <CardTitle className="truncate text-base">
+                      {guild.name}
+                    </CardTitle>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={isLive ? "success" : "neutral"}>
+                        {isLive ? `${botLabel} ativo` : "Prévia"}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+
+                <CardFooter className="pt-0">
+                  <Button
+                    variant="solid"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => {
+                      setActiveSection("ai");
+                      setSelectedId(guild.id);
+                    }}
+                  >
+                    Configurar servidor
+                  </Button>
+                </CardFooter>
+              </Card>
+            ))}
+          </section>
+        )}
+
+        {isLive && liveGuildsWithoutBot.length > 0 && (
+          <section className="flex flex-col gap-4 border-t border-line pt-8">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-semibold text-fg">
+                Adicionar {botLabel} em outro servidor
+              </h2>
+              <p className="text-sm text-fg-2">
+                Servidores onde você tem permissão de gerenciamento, mas o{" "}
+                {botLabel} ainda não entrou.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {liveGuildsWithoutBot.map((guild) => (
+                <Card
+                  key={guild.id}
+                  variant="surface"
+                  className="justify-between gap-4 p-5"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar
+                      src={guild.iconUrl ?? undefined}
+                      name={guild.name}
+                      size="sm"
+                    />
+                    <span className="truncate text-sm font-medium text-fg">
+                      {guild.name}
+                    </span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    render={
+                      <a
+                        href={`${botInviteBase}&guild_id=${guild.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    }
+                    nativeButton={false}
+                  >
+                    + Adicionar {botLabel}
+                  </Button>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+    );
+  }
+
+  const activeGuildMeta = selectableGuilds.find((g) => g.id === selectedId);
+  const activeGuildName = activeGuildMeta?.name ?? draft.name;
+
+  const sectionStatus = (id: DashboardSection): string => {
+    if (id === "ai") return draft.ai.enabled ? "Ativo" : "Off";
+    if (id === "newbie") return draft.newbie.enabled ? draft.newbie.duration : "Off";
+    if (id === "general") return draft.prefix || "a.";
+    const activeCount = (["user", "app", "all"] as const).filter(
+      (k) => Array.isArray(draft.autorole[k]) && draft.autorole[k].length > 0,
+    ).length;
+    return activeCount > 0 ? `${activeCount} ativo${activeCount > 1 ? "s" : ""}` : "Off";
+  };
+
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 sm:py-14">
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col items-start gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSelectedId(null)}
+          >
+            <Icon icon={ChevronLeft} size={16} />
+            Trocar servidor
+          </Button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Avatar
+              src={activeGuildMeta?.iconUrl ?? undefined}
+              name={activeGuildName}
+              size="md"
+            />
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+                  {activeGuildName}
+                </h1>
+                <Badge variant={isLive ? "success" : "outline"}>
+                  {isLive ? `Conectado · ${botLabel}` : "Prévia local"}
+                </Badge>
+              </div>
+              <p className="text-sm text-fg-2">
+                {isLive
+                  ? "As alterações salvas aqui são aplicadas direto na configuração do servidor."
+                  : "Modo prévia local. Entre com o Fluxer para sincronizar direto com os seus servidores."}
+              </p>
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -765,9 +982,6 @@ export function DashboardPage() {
               <span className="text-sm font-medium text-fg">
                 {auth.user.globalName ?? auth.user.username}
               </span>
-              <Button variant="ghost" size="sm" onClick={handleLogout}>
-                Sair
-              </Button>
             </div>
           ) : (
             <Button
@@ -782,69 +996,11 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {isLive
-            ? liveGuildsWithBot.map((guild) => (
-                <Chip
-                  key={guild.id}
-                  pressed={guild.id === activeLiveGuild?.id}
-                  onPressedChange={() => setSelectedId(guild.id)}
-                >
-                  {guild.name}
-                </Chip>
-              ))
-            : savedGuilds.map((guild) => (
-                <Chip
-                  key={guild.id}
-                  pressed={guild.id === draft.id}
-                  onPressedChange={() => setSelectedId(guild.id)}
-                >
-                  {guild.name}
-                </Chip>
-              ))}
-        </div>
-
-        {isLive && liveGuildsWithoutBot.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-fg-3">Sem o {botLabel} ainda:</span>
-            {liveGuildsWithoutBot.map((guild) => (
-              <Button
-                key={guild.id}
-                variant="outline"
-                size="sm"
-                render={
-                  <a
-                    href={`${botInviteBase}&guild_id=${guild.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  />
-                }
-                nativeButton={false}
-              >
-                + Adicionar em {guild.name}
-              </Button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {isLive && !activeLiveGuild ? (
-        <Card variant="outline" className="p-8 text-center">
-          <CardHeader className="items-center">
-            <CardTitle>Nenhum servidor com {botLabel} encontrado</CardTitle>
-            <CardDescription className="max-w-md">
-              {auth.guilds.length === 0
-                ? "Você precisa ter permissão de Gerenciar Servidor em pelo menos um servidor no Fluxer."
-                : `Adicione ${botLabel} em um dos seus servidores acima e recarregue a página.`}
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : isLive && configLoading ? (
+      {isLive && configLoading ? (
         <Card variant="outline" className="p-8 text-center">
           <CardHeader className="items-center">
             <CardTitle>
-              Carregando configurações de {activeLiveGuild?.name}...
+              Carregando configurações de {activeLiveGuild?.name ?? activeGuildName}...
             </CardTitle>
             <CardDescription className="max-w-md">
               Buscando prefixo, agente, autorole e cargo de novato direto no{" "}
@@ -873,15 +1029,8 @@ export function DashboardPage() {
       ) : (
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
-          <Tabs defaultValue="ai">
-            <TabsList>
-              <TabsTrigger value="ai">Agente</TabsTrigger>
-              <TabsTrigger value="autorole">Autorole</TabsTrigger>
-              <TabsTrigger value="newbie">Novato</TabsTrigger>
-              <TabsTrigger value="general">Geral</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="ai" className="flex flex-col gap-5 pt-2">
+          {activeSection === "ai" && (
+            <div className="flex flex-col gap-5">
               <Card variant="outline" className="p-6">
                 <CardHeader>
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1056,9 +1205,11 @@ export function DashboardPage() {
                   </div>
                 </CardContent>
               </Card>
-            </TabsContent>
+            </div>
+          )}
 
-            <TabsContent value="autorole" className="flex flex-col gap-4 pt-2">
+          {activeSection === "autorole" && (
+            <div className="flex flex-col gap-4">
               {AUTOROLE_META.map((cat) => {
                 const value = draft.autorole[cat.key];
                 const enabled = Array.isArray(value);
@@ -1168,9 +1319,11 @@ export function DashboardPage() {
                   )}
                 </div>
               </Card>
-            </TabsContent>
+            </div>
+          )}
 
-            <TabsContent value="newbie" className="flex flex-col gap-5 pt-2">
+          {activeSection === "newbie" && (
+            <div className="flex flex-col gap-5">
               <Card variant="outline" className="p-6">
                 <CardHeader>
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1300,9 +1453,11 @@ export function DashboardPage() {
                   </div>
                 </CardContent>
               </Card>
-            </TabsContent>
+            </div>
+          )}
 
-            <TabsContent value="general" className="flex flex-col gap-5 pt-2">
+          {activeSection === "general" && (
+            <div className="flex flex-col gap-5">
               <Card variant="outline" className="p-6">
                 <CardHeader>
                   <CardTitle>Prefixo do servidor</CardTitle>
@@ -1346,8 +1501,8 @@ export function DashboardPage() {
                   </div>
                 </CardContent>
               </Card>
-            </TabsContent>
-          </Tabs>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4">
             <span className="text-sm text-fg-2">
@@ -1378,7 +1533,38 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-4">
+        <aside
+          aria-label="Opções de customização do servidor"
+          className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-4"
+        >
+          <Card variant="outline" className="gap-3 p-4">
+            <CardHeader className="px-2 pt-1 pb-0">
+              <CardTitle className="text-sm font-semibold text-fg-3">
+                Customizar
+              </CardTitle>
+            </CardHeader>
+            <nav className="flex flex-col gap-1">
+              {DASHBOARD_SECTIONS.map((sec) => {
+                const active = activeSection === sec.id;
+                return (
+                  <Button
+                    key={sec.id}
+                    variant={active ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-current={active ? "page" : undefined}
+                    className="w-full justify-between"
+                    onClick={() => setActiveSection(sec.id)}
+                  >
+                    <span>{sec.label}</span>
+                    <span className="font-mono text-xs text-fg-3">
+                      {sectionStatus(sec.id)}
+                    </span>
+                  </Button>
+                );
+              })}
+            </nav>
+          </Card>
+
           <Card variant="surface" className="p-5">
             <CardHeader>
               <CardTitle className="text-base">Resumo de {draft.name}</CardTitle>
