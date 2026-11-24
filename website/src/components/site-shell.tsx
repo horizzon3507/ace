@@ -354,9 +354,15 @@ export function SiteShell({
         </SheetContent>
       </Sheet>
 
-      <div className="flex-1">{children}</div>
+      <div className="flex flex-1 flex-col">{children}</div>
 
-      <footer className="mt-24 w-full border-t border-line bg-surface">
+      <footer
+        className={
+          route.page === "dashboard"
+            ? "w-full border-t border-line bg-surface"
+            : "mt-24 w-full border-t border-line bg-surface"
+        }
+      >
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-8">
             <div className="flex flex-col items-start gap-4 md:col-span-5">
