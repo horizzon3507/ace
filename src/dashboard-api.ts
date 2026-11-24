@@ -36,7 +36,7 @@ function getFluxerWebBase(): string {
 }
 
 function getFluxerApiBase(): string {
-  return (process.env.FLUXER_API_BASE || `${getFluxerWebBase()}/api/v1`).replace(/\/+$/, '');
+  return (process.env.FLUXER_API_BASE || 'https://api.fluxer.app/v1').replace(/\/+$/, '');
 }
 
 export type DashboardUser = {
@@ -373,7 +373,16 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         body: tokenBody,
       });
       if (!tokenRes.ok) {
-        sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=token_exchange`, [
+        let detail = `HTTP ${tokenRes.status}`;
+        try {
+          const errBody = (await tokenRes.json()) as { error?: string; error_description?: string; code?: string; message?: string };
+          detail = errBody.error_description || errBody.message || errBody.error || errBody.code || detail;
+        } catch {
+          // Keep HTTP status fallback.
+        }
+        console.error('[dashboard-oauth] token_exchange failed:', tokenRes.status, detail);
+        const errParams = new URLSearchParams({ auth_error: 'token_exchange', auth_detail: detail.slice(0, 180) });
+        sendRedirect(res, `${webOrigin}/#/dashboard?${errParams.toString()}`, [
           cookieHeader(STATE_COOKIE, '', 0),
         ]);
         return;
@@ -393,7 +402,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         fetch(`${fluxerApiBase}/users/@me/guilds`, { headers: authHeaders }),
       ]);
       if (!userRes.ok || !guildsRes.ok) {
-        sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=profile_fetch`, [
+        const detail = `user=${userRes.status} guilds=${guildsRes.status}`;
+        console.error('[dashboard-oauth] profile_fetch failed:', detail);
+        const errParams = new URLSearchParams({ auth_error: 'profile_fetch', auth_detail: detail });
+        sendRedirect(res, `${webOrigin}/#/dashboard?${errParams.toString()}`, [
           cookieHeader(STATE_COOKIE, '', 0),
         ]);
         return;

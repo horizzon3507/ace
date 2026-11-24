@@ -230,6 +230,7 @@ function readAuthErrorFromHash(): string | null {
   if (idx === -1) return null;
   const params = new URLSearchParams(window.location.hash.slice(idx + 1));
   const code = params.get("auth_error");
+  const detail = params.get("auth_detail");
   if (!code) return null;
   if (code === "missing_secret") {
     return "Configure FLUXER_CLIENT_SECRET no .env do bot para habilitar o login OAuth2.";
@@ -237,7 +238,9 @@ function readAuthErrorFromHash(): string | null {
   if (code === "invalid_state") {
     return "Sessão de login expirada ou inválida. Tente entrar novamente.";
   }
-  return "Não foi possível concluir o login com o Fluxer. Verifique o redirect URI e as credenciais.";
+  const base =
+    "Não foi possível concluir o login com o Fluxer. Verifique o redirect URI e as credenciais.";
+  return detail ? `${base} (${detail})` : base;
 }
 
 const AUTOROLE_META: readonly {

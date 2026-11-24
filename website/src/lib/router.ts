@@ -17,7 +17,9 @@ export type ParsedRoute = {
 export const DEFAULT_DOC_SLUG = "inicio";
 
 function normalizeHash(rawHash: string): string {
-  const cleaned = rawHash.replace(/^#/, "").trim();
+  const withoutHash = rawHash.replace(/^#/, "").trim();
+  const queryIdx = withoutHash.indexOf("?");
+  const cleaned = (queryIdx === -1 ? withoutHash : withoutHash.slice(0, queryIdx)).trim();
   if (!cleaned || cleaned === "/") return "/";
   return cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
 }
