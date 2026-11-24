@@ -95,6 +95,7 @@ export function DocsPage({ slug }: DocsPageProps) {
   const [navOpen, setNavOpen] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>("");
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
+  const [toastOpen, setToastOpen] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -108,11 +109,12 @@ export function DocsPage({ slug }: DocsPageProps) {
   const copyHex = (hex: string) => {
     void navigator.clipboard?.writeText(hex).then(() => {
       setCopiedHex(hex);
+      setToastOpen(true);
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
       toastTimerRef.current = window.setTimeout(() => {
-        setCopiedHex(null);
+        setToastOpen(false);
         toastTimerRef.current = null;
       }, 1600);
     });
@@ -443,23 +445,27 @@ export function DocsPage({ slug }: DocsPageProps) {
         </aside>
       </div>
 
-      {copiedHex && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-control border border-line bg-page px-3.5 py-2 text-sm text-fg shadow-overlay"
-        >
-          <span
-            aria-hidden="true"
-            className="size-3.5 shrink-0 rounded-sm border border-line bg-(--swatch)"
-            style={{ "--swatch": copiedHex } as CSSProperties}
-          />
-          <span>
-            Cor <code className="font-mono font-medium">{copiedHex}</code>{" "}
-            copiada
-          </span>
-        </div>
-      )}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-hidden={!toastOpen}
+        data-open={toastOpen ? "true" : "false"}
+        className="pointer-events-none fixed top-20 right-4 z-(--z-toast) flex items-center gap-2 rounded-control border border-line bg-page px-3.5 py-2 text-sm text-fg shadow-overlay transition-[opacity,transform] duration-(--dur-base) ease-(--ease-out) data-[open=false]:-translate-y-2 data-[open=false]:scale-(--scale-enter) data-[open=false]:opacity-0 data-[open=true]:translate-y-0 data-[open=true]:scale-100 data-[open=true]:opacity-100 motion-reduce:translate-y-0 motion-reduce:scale-100"
+      >
+        {copiedHex && (
+          <>
+            <span
+              aria-hidden="true"
+              className="size-3.5 shrink-0 rounded-sm border border-line bg-(--swatch)"
+              style={{ "--swatch": copiedHex } as CSSProperties}
+            />
+            <span>
+              Cor <code className="font-mono font-medium">{copiedHex}</code>{" "}
+              copiada
+            </span>
+          </>
+        )}
+      </div>
     </main>
   );
 }

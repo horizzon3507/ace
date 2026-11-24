@@ -87,8 +87,8 @@ const AGENT_SLIDES: readonly AgentSlide[] = [
               <div
                 className={
                   barsReady
-                    ? "h-full w-4/5 rounded-control bg-ink transition-[width] duration-700 ease-out"
-                    : "h-full w-0 rounded-control bg-ink transition-[width] duration-700 ease-out"
+                    ? "h-full w-4/5 origin-left scale-x-100 rounded-control bg-ink transition-transform duration-(--dur-slow) ease-(--ease-out) motion-reduce:scale-x-100"
+                    : "h-full w-4/5 origin-left scale-x-0 rounded-control bg-ink transition-transform duration-(--dur-slow) ease-(--ease-out) motion-reduce:scale-x-100"
                 }
               />
             </div>
@@ -102,8 +102,8 @@ const AGENT_SLIDES: readonly AgentSlide[] = [
               <div
                 className={
                   barsReady
-                    ? "h-full w-1/2 rounded-control bg-line-strong transition-[width] duration-700 ease-out"
-                    : "h-full w-0 rounded-control bg-line-strong transition-[width] duration-700 ease-out"
+                    ? "h-full w-1/2 origin-left scale-x-100 rounded-control bg-line-strong transition-transform duration-(--dur-slow) ease-(--ease-out) motion-reduce:scale-x-100"
+                    : "h-full w-1/2 origin-left scale-x-0 rounded-control bg-line-strong transition-transform duration-(--dur-slow) ease-(--ease-out) motion-reduce:scale-x-100"
                 }
               />
             </div>
