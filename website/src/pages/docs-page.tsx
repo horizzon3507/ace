@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CodeSnippet } from "@/components/code-snippet";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
@@ -95,13 +95,26 @@ export function DocsPage({ slug }: DocsPageProps) {
   const [navOpen, setNavOpen] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>("");
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const copyHex = (hex: string) => {
     void navigator.clipboard?.writeText(hex).then(() => {
       setCopiedHex(hex);
-      window.setTimeout(() => {
-        setCopiedHex((prev) => (prev === hex ? null : prev));
-      }, 1400);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setCopiedHex(null);
+        toastTimerRef.current = null;
+      }, 1600);
     });
   };
 
@@ -349,11 +362,6 @@ export function DocsPage({ slug }: DocsPageProps) {
                                         }
                                       />
                                       <span>{cell.trim()}</span>
-                                      {copiedHex === cell.trim() && (
-                                        <span className="font-sans text-xs text-fg-3">
-                                          Copiado
-                                        </span>
-                                      )}
                                     </Button>
                                   ) : (
                                     cell
@@ -434,6 +442,24 @@ export function DocsPage({ slug }: DocsPageProps) {
           </nav>
         </aside>
       </div>
+
+      {copiedHex && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-control border border-line bg-page px-3.5 py-2 text-sm text-fg shadow-overlay"
+        >
+          <span
+            aria-hidden="true"
+            className="size-3.5 shrink-0 rounded-sm border border-line bg-(--swatch)"
+            style={{ "--swatch": copiedHex } as CSSProperties}
+          />
+          <span>
+            Cor <code className="font-mono font-medium">{copiedHex}</code>{" "}
+            copiada
+          </span>
+        </div>
+      )}
     </main>
   );
 }
