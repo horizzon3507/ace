@@ -88,8 +88,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
         },
         bullets: [
           "npm run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
-          "npm run check valida os 25 comandos sem abrir conexão nem ler o .env.",
-          "npm test executa a suíte de testes automatizados (293 testes).",
+          "npm run check valida os 28 comandos sem abrir conexão nem ler o .env.",
+          "npm test executa a suíte de testes automatizados do projeto.",
         ],
       },
       {

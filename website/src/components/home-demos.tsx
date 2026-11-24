@@ -171,14 +171,12 @@ const AGENT_SLIDES: readonly AgentSlide[] = [
   },
 ];
 
-// Stage 0: typing in composer -> Stage 1: sent -> Stage 2: Ace tool running -> Stage 3: reply visible
 export function AgentCarousel() {
   const reducedMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [stage, setStage] = useState<0 | 1 | 2 | 3>(reducedMotion ? 3 : 0);
   const [typedLen, setTypedLen] = useState(0);
   const [barsReady, setBarsReady] = useState(reducedMotion);
-  const [paused, setPaused] = useState(false);
 
   const slide = AGENT_SLIDES[index]!;
 
@@ -220,27 +218,12 @@ export function AgentCarousel() {
     };
   }, [index, slide.rawPrompt.length, reducedMotion]);
 
-  useEffect(() => {
-    if (paused || reducedMotion) return;
-    const totalCycleMs = slide.rawPrompt.length * 45 + 6400;
-    const timer = window.setTimeout(() => {
-      setIndex((prev) => (prev + 1) % AGENT_SLIDES.length);
-    }, totalCycleMs);
-    return () => window.clearTimeout(timer);
-  }, [index, paused, reducedMotion, slide.rawPrompt.length]);
-
   const goPrev = () =>
     setIndex((prev) => (prev - 1 + AGENT_SLIDES.length) % AGENT_SLIDES.length);
   const goNext = () => setIndex((prev) => (prev + 1) % AGENT_SLIDES.length);
 
   return (
-    <div
-      className="flex flex-col overflow-hidden rounded-sheet border border-line bg-surface"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
-    >
+    <div className="flex flex-col overflow-hidden rounded-sheet border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
         <div
           role="group"
@@ -441,7 +424,6 @@ export function ModerationDemo() {
   const [index, setIndex] = useState(0);
   const [stage, setStage] = useState<0 | 1 | 2>(reducedMotion ? 2 : 0);
   const [typedLen, setTypedLen] = useState(0);
-  const [paused, setPaused] = useState(false);
 
   const step = MOD_STEPS[index]!;
 
@@ -477,23 +459,8 @@ export function ModerationDemo() {
     };
   }, [index, step.rawCommand.length, reducedMotion]);
 
-  useEffect(() => {
-    if (paused || reducedMotion) return;
-    const totalCycleMs = step.rawCommand.length * 55 + 4900;
-    const timer = window.setTimeout(() => {
-      setIndex((prev) => (prev + 1) % MOD_STEPS.length);
-    }, totalCycleMs);
-    return () => window.clearTimeout(timer);
-  }, [index, paused, reducedMotion, step.rawCommand.length]);
-
   return (
-    <div
-      className="flex flex-col overflow-hidden rounded-sheet border border-line bg-surface"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
-    >
+    <div className="flex flex-col overflow-hidden rounded-sheet border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
         <span className="font-mono text-xs font-medium text-fg-3">
           #moderação

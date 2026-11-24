@@ -84,7 +84,7 @@ export function App() {
         window.localStorage.setItem(STORAGE_KEY, nextMode);
       }
     } catch {
-      // Theme still applies in memory when storage is unavailable.
+      return;
     }
   };
 

@@ -661,27 +661,45 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          {HERO_PILLARS.map((item) => (
-            <div
-              key={item.id}
-              className="flex min-w-0 flex-col items-start gap-3 rounded-panel bg-surface p-5 sm:p-6"
-            >
-              <img
-                src={item.face}
-                alt=""
-                width={40}
-                height={40}
-                className="size-10 shrink-0"
-              />
-              <h2 className="text-base leading-snug font-semibold text-fg">
-                {item.title}
-              </h2>
-              <p className="text-sm leading-normal text-fg-2">
-                {item.description}
-              </p>
-            </div>
-          ))}
+        <div className="grid grid-cols-1 gap-8 border-t border-line pt-8 lg:grid-cols-12">
+          <div className="flex min-w-0 flex-col items-start gap-3 lg:col-span-5">
+            <img
+              src={HERO_PILLARS[0]!.face}
+              alt=""
+              width={44}
+              height={44}
+              className="size-11 shrink-0"
+            />
+            <h2 className="text-lg leading-snug font-semibold text-fg">
+              {HERO_PILLARS[0]!.title}
+            </h2>
+            <p className="max-w-prose text-sm leading-normal text-fg-2">
+              {HERO_PILLARS[0]!.description}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 border-t border-line pt-6 sm:grid-cols-2 lg:col-span-7 lg:border-t-0 lg:border-s lg:pt-0 lg:ps-8">
+            {HERO_PILLARS.slice(1).map((item) => (
+              <div
+                key={item.id}
+                className="flex min-w-0 flex-col items-start gap-2.5"
+              >
+                <img
+                  src={item.face}
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="size-9 shrink-0"
+                />
+                <h2 className="text-base leading-snug font-semibold text-fg">
+                  {item.title}
+                </h2>
+                <p className="text-sm leading-normal text-fg-2">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -825,7 +843,7 @@ export function HomePage() {
           </h2>
           <a
             href={routeHref("changelog")}
-            className="inline-flex min-h-6 items-center rounded-sm text-sm font-medium text-fg-2 underline-offset-4 hover:text-fg hover:underline"
+            className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-fg-2 underline-offset-4 hover:text-fg hover:underline sm:min-h-8"
           >
             Ver histórico completo
           </a>
@@ -859,7 +877,7 @@ export function HomePage() {
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
-          <Card variant="glow" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
+          <Card variant="surface" className="h-full justify-between gap-6 p-6 sm:p-8 lg:p-10">
             <div className="flex flex-col gap-3">
               <CardHeader>
                 <CardTitle className="text-balance text-xl sm:text-2xl">

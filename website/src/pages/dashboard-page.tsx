@@ -180,7 +180,7 @@ function loadSavedGuilds(): GuildSettings[] {
     const parsed = JSON.parse(raw) as GuildSettings[];
     if (Array.isArray(parsed) && parsed.length > 0) return parsed;
   } catch {
-    // Fallback to defaults when storage is unavailable or invalid.
+    return [...DEFAULT_GUILDS];
   }
   return [...DEFAULT_GUILDS];
 }
@@ -289,6 +289,10 @@ export function DashboardPage() {
   );
   const [customChannel, setCustomChannel] = useState("");
   const [customRole, setCustomRole] = useState("");
+  const [inputHint, setInputHint] = useState<string | null>(null);
+  const [configLoading, setConfigLoading] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configReloadKey, setConfigReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
@@ -343,81 +347,91 @@ export function DashboardPage() {
   useEffect(() => {
     if (!isLive || !selectedId) return;
     const guildMeta = auth.guilds.find((g) => g.id === selectedId);
-    if (!guildMeta) return;
+    if (!guildMeta || !guildMeta.botPresent) return;
 
     let active = true;
+    setConfigLoading(true);
+    setConfigError(null);
     fetch(`/api/guilds/${selectedId}/config`, { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            prefix?: string;
-            ai?: {
-              enabled?: boolean;
-              style?: GuildAiStyle;
-              cooldownSec?: number;
-              canvas?: boolean;
-              web?: boolean;
-              memory?: boolean;
-              channels?: string[];
-            };
-            autorole?: {
-              user?: string[] | "off";
-              app?: string[] | "off";
-              all?: string[] | "off";
-            };
-            newbie?: {
-              enabled?: boolean;
-              roleId?: string;
-              durationMs?: number;
-              target?: NewbieTarget;
-            } | null;
-          } | null,
-        ) => {
-          if (!active || !data) return;
-          const loaded: GuildSettings = {
-            id: guildMeta.id,
-            name: guildMeta.name,
-            prefix: data.prefix ?? "a.",
-            ai: {
-              enabled: data.ai?.enabled ?? true,
-              style: data.ai?.style ?? "padrao",
-              cooldownSec: data.ai?.cooldownSec ?? 5,
-              canvas: data.ai?.canvas ?? true,
-              web: data.ai?.web ?? true,
-              memory: data.ai?.memory ?? true,
-              channels: data.ai?.channels ?? [],
-            },
-            autorole: {
-              user: data.autorole?.user ?? "off",
-              app: data.autorole?.app ?? "off",
-              all: data.autorole?.all ?? "off",
-            },
-            newbie: {
-              enabled: data.newbie?.enabled ?? false,
-              role: data.newbie?.roleId ?? "",
-              duration: data.newbie?.durationMs
-                ? formatDurationMs(data.newbie.durationMs)
-                : "24h",
-              target: data.newbie?.target ?? "user",
-            },
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`Erro HTTP ${res.status}`);
+        }
+        return (await res.json()) as {
+          prefix?: string;
+          ai?: {
+            enabled?: boolean;
+            style?: GuildAiStyle;
+            cooldownSec?: number;
+            canvas?: boolean;
+            web?: boolean;
+            memory?: boolean;
+            channels?: string[];
           };
-          setSavedGuilds((prev) => {
-            const exists = prev.some((g) => g.id === loaded.id);
-            return exists
-              ? prev.map((g) => (g.id === loaded.id ? loaded : g))
-              : [...prev, loaded];
-          });
-          setDraft(loaded);
-          setSaveMessage(null);
-        },
-      )
-      .catch(() => {});
+          autorole?: {
+            user?: string[] | "off";
+            app?: string[] | "off";
+            all?: string[] | "off";
+          };
+          newbie?: {
+            enabled?: boolean;
+            roleId?: string;
+            durationMs?: number;
+            target?: NewbieTarget;
+          } | null;
+        };
+      })
+      .then((data) => {
+        if (!active) return;
+        const loaded: GuildSettings = {
+          id: guildMeta.id,
+          name: guildMeta.name,
+          prefix: data.prefix ?? "a.",
+          ai: {
+            enabled: data.ai?.enabled ?? true,
+            style: data.ai?.style ?? "padrao",
+            cooldownSec: data.ai?.cooldownSec ?? 5,
+            canvas: data.ai?.canvas ?? true,
+            web: data.ai?.web ?? true,
+            memory: data.ai?.memory ?? true,
+            channels: data.ai?.channels ?? [],
+          },
+          autorole: {
+            user: data.autorole?.user ?? "off",
+            app: data.autorole?.app ?? "off",
+            all: data.autorole?.all ?? "off",
+          },
+          newbie: {
+            enabled: data.newbie?.enabled ?? false,
+            role: data.newbie?.roleId ?? "",
+            duration: data.newbie?.durationMs
+              ? formatDurationMs(data.newbie.durationMs)
+              : "24h",
+            target: data.newbie?.target ?? "user",
+          },
+        };
+        setSavedGuilds((prev) => {
+          const exists = prev.some((g) => g.id === loaded.id);
+          return exists
+            ? prev.map((g) => (g.id === loaded.id ? loaded : g))
+            : [...prev, loaded];
+        });
+        setDraft(loaded);
+        setSaveMessage(null);
+        setConfigLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setConfigLoading(false);
+        setConfigError(
+          `Não foi possível carregar as configurações de ${guildMeta.name}. Verifique se o bot está rodando e tente novamente.`,
+        );
+      });
 
     return () => {
       active = false;
     };
-  }, [isLive, selectedId, auth.guilds]);
+  }, [isLive, selectedId, auth.guilds, configReloadKey]);
 
   const savedCurrent = useMemo(
     () => savedGuilds.find((g) => g.id === selectedId) ?? savedGuilds[0]!,
@@ -456,7 +470,7 @@ export function DashboardPage() {
         credentials: "include",
       });
     } catch {
-      // Ignore network errors on logout.
+      void 0;
     }
     setAuth((prev) => ({
       ...prev,
@@ -534,7 +548,7 @@ export function DashboardPage() {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextGuilds));
     } catch {
-      // Keep in-memory state if storage is blocked.
+      return;
     }
   };
 
@@ -561,6 +575,11 @@ export function DashboardPage() {
   const addCustomChannel = () => {
     const clean = customChannel.trim();
     if (!clean) return;
+    if (isLive && !/^\d+$/.test(clean)) {
+      setInputHint("No modo conectado ao Fluxer, informe o ID numérico do canal.");
+      return;
+    }
+    setInputHint(null);
     const formatted =
       clean.startsWith("#") || /^\d+$/.test(clean) ? clean : `#${clean}`;
     if (!draft.ai.channels.includes(formatted)) {
@@ -578,7 +597,9 @@ export function DashboardPage() {
           ? Array.isArray(prev.autorole[category]) &&
             prev.autorole[category].length > 0
             ? prev.autorole[category]
-            : [category === "app" ? "@Bot" : "@Membro"]
+            : isLive
+              ? []
+              : [category === "app" ? "@Bot" : "@Membro"]
           : "off",
       },
     }));
@@ -605,6 +626,11 @@ export function DashboardPage() {
   const addCustomAutorole = (category: AutoroleCategory) => {
     const clean = customRole.trim();
     if (!clean) return;
+    if (isLive && !/^\d+$/.test(clean)) {
+      setInputHint("No modo conectado ao Fluxer, informe o ID numérico do cargo.");
+      return;
+    }
+    setInputHint(null);
     const formatted =
       clean.startsWith("@") || /^\d+$/.test(clean) ? clean : `@${clean}`;
     toggleAutoroleItem(category, formatted);
@@ -612,9 +638,29 @@ export function DashboardPage() {
   };
 
   const allKnownChannels = useMemo(
-    () => [...new Set([...DEFAULT_CHANNELS, ...draft.ai.channels])],
-    [draft.ai.channels],
+    () =>
+      isLive
+        ? [...draft.ai.channels]
+        : [...new Set([...DEFAULT_CHANNELS, ...draft.ai.channels])],
+    [draft.ai.channels, isLive],
   );
+
+  if (auth.loading && !previewMode) {
+    return (
+      <main className="mx-auto flex w-full max-w-xl flex-col items-center justify-center gap-6 px-4 py-16 sm:px-6 sm:py-24">
+        <Card variant="outline" className="w-full gap-3 p-8 text-center">
+          <CardHeader className="items-center">
+            <CardTitle className="text-lg">
+              Verificando sessão com o Fluxer...
+            </CardTitle>
+            <CardDescription>
+              Carregando sua conta e a lista de servidores gerenciáveis.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </main>
+    );
+  }
 
   if (!auth.authenticated && !previewMode) {
     return (
@@ -794,6 +840,36 @@ export function DashboardPage() {
             </CardDescription>
           </CardHeader>
         </Card>
+      ) : isLive && configLoading ? (
+        <Card variant="outline" className="p-8 text-center">
+          <CardHeader className="items-center">
+            <CardTitle>
+              Carregando configurações de {activeLiveGuild?.name}...
+            </CardTitle>
+            <CardDescription className="max-w-md">
+              Buscando prefixo, agente, autorole e cargo de novato direto no{" "}
+              {botLabel}.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : isLive && configError ? (
+        <Card variant="outline" className="p-8 text-center">
+          <CardHeader className="items-center">
+            <CardTitle>Erro ao carregar configurações</CardTitle>
+            <CardDescription className="max-w-md">
+              {configError}
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="justify-center pt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setConfigReloadKey((k) => k + 1)}
+            >
+              Tentar novamente
+            </Button>
+          </CardFooter>
+        </Card>
       ) : (
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
@@ -950,10 +1026,19 @@ export function DashboardPage() {
 
                     <div className="flex max-w-sm items-center gap-2">
                       <Input
-                        aria-label="Adicionar canal por nome ou ID"
+                        aria-label={
+                          isLive
+                            ? "Adicionar canal por ID numérico"
+                            : "Adicionar canal por nome ou ID"
+                        }
                         value={customChannel}
-                        onValueChange={setCustomChannel}
-                        placeholder="#novo-canal ou ID"
+                        onValueChange={(val) => {
+                          setCustomChannel(val);
+                          if (inputHint) setInputHint(null);
+                        }}
+                        placeholder={
+                          isLive ? "ID numérico do canal" : "#novo-canal ou ID"
+                        }
                       />
                       <Button
                         variant="outline"
@@ -963,6 +1048,11 @@ export function DashboardPage() {
                         Adicionar
                       </Button>
                     </div>
+                    {inputHint && (
+                      <p role="alert" className="text-xs text-danger-text">
+                        {inputHint}
+                      </p>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -971,11 +1061,11 @@ export function DashboardPage() {
             <TabsContent value="autorole" className="flex flex-col gap-4 pt-2">
               {AUTOROLE_META.map((cat) => {
                 const value = draft.autorole[cat.key];
-                const enabled = Array.isArray(value) && value.length > 0;
+                const enabled = Array.isArray(value);
                 const activeRoles = Array.isArray(value) ? value : [];
-                const roleChoices = [
-                  ...new Set([...DEFAULT_ROLES, ...activeRoles]),
-                ];
+                const roleChoices = isLive
+                  ? activeRoles
+                  : [...new Set([...DEFAULT_ROLES, ...activeRoles])];
 
                 return (
                   <Card key={cat.key} variant="outline" className="p-6">
@@ -1000,19 +1090,25 @@ export function DashboardPage() {
 
                     {enabled && (
                       <CardContent className="flex flex-col gap-3">
-                        <div className="flex flex-wrap gap-2">
-                          {roleChoices.map((role) => (
-                            <Chip
-                              key={role}
-                              pressed={activeRoles.includes(role)}
-                              onPressedChange={() =>
-                                toggleAutoroleItem(cat.key, role)
-                              }
-                            >
-                              {role}
-                            </Chip>
-                          ))}
-                        </div>
+                        {roleChoices.length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            {roleChoices.map((role) => (
+                              <Chip
+                                key={role}
+                                pressed={activeRoles.includes(role)}
+                                onPressedChange={() =>
+                                  toggleAutoroleItem(cat.key, role)
+                                }
+                              >
+                                {role}
+                              </Chip>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-fg-3">
+                            Nenhum cargo configurado ainda. Adicione o ID numérico abaixo.
+                          </p>
+                        )}
                       </CardContent>
                     )}
                   </Card>
@@ -1020,38 +1116,56 @@ export function DashboardPage() {
               })}
 
               <Card variant="surface" className="p-5">
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-0 flex-1 sm:max-w-xs">
-                    <Field name="custom-role">
-                      <FieldLabel>Adicionar cargo personalizado</FieldLabel>
-                      <Input
-                        value={customRole}
-                        onValueChange={setCustomRole}
-                        placeholder="@Cargo ou ID do cargo"
-                      />
-                    </Field>
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-0 flex-1 sm:max-w-xs">
+                      <Field name="custom-role">
+                        <FieldLabel>
+                          {isLive
+                            ? "Adicionar cargo por ID numérico"
+                            : "Adicionar cargo personalizado"}
+                        </FieldLabel>
+                        <Input
+                          value={customRole}
+                          onValueChange={(val) => {
+                            setCustomRole(val);
+                            if (inputHint) setInputHint(null);
+                          }}
+                          placeholder={
+                            isLive
+                              ? "ID numérico do cargo"
+                              : "@Cargo ou ID do cargo"
+                          }
+                        />
+                      </Field>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addCustomAutorole("user")}
+                    >
+                      + Pessoas
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addCustomAutorole("app")}
+                    >
+                      + Bots
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addCustomAutorole("all")}
+                    >
+                      + Todos
+                    </Button>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => addCustomAutorole("user")}
-                  >
-                    + Pessoas
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => addCustomAutorole("app")}
-                  >
-                    + Bots
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => addCustomAutorole("all")}
-                  >
-                    + Todos
-                  </Button>
+                  {inputHint && (
+                    <p role="alert" className="text-xs text-danger-text">
+                      {inputHint}
+                    </p>
+                  )}
                 </div>
               </Card>
             </TabsContent>
@@ -1088,7 +1202,9 @@ export function DashboardPage() {
                 <CardContent className="flex flex-col gap-6">
                   <div className="flex flex-col gap-2.5">
                     <Field name="newbie-role">
-                      <FieldLabel>Cargo de novato</FieldLabel>
+                      <FieldLabel>
+                        {isLive ? "ID do cargo de novato" : "Cargo de novato"}
+                      </FieldLabel>
                       <Input
                         value={draft.newbie.role}
                         onValueChange={(value) =>
@@ -1097,25 +1213,31 @@ export function DashboardPage() {
                             newbie: { ...prev.newbie, role: value },
                           }))
                         }
-                        placeholder="@Novato ou ID do cargo"
+                        placeholder={
+                          isLive
+                            ? "ID numérico do cargo"
+                            : "@Novato ou ID do cargo"
+                        }
                       />
                     </Field>
-                    <div className="flex flex-wrap gap-2">
-                      {NEWBIE_ROLES.map((role) => (
-                        <Chip
-                          key={role}
-                          pressed={draft.newbie.role === role}
-                          onPressedChange={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              newbie: { ...prev.newbie, role },
-                            }))
-                          }
-                        >
-                          {role}
-                        </Chip>
-                      ))}
-                    </div>
+                    {!isLive && (
+                      <div className="flex flex-wrap gap-2">
+                        {NEWBIE_ROLES.map((role) => (
+                          <Chip
+                            key={role}
+                            pressed={draft.newbie.role === role}
+                            onPressedChange={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                newbie: { ...prev.newbie, role },
+                              }))
+                            }
+                          >
+                            {role}
+                          </Chip>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-col gap-2.5">

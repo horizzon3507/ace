@@ -130,17 +130,36 @@ export function AgentPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {AGENT_CAPABILITIES.map((item) => (
-            <Card key={item.id} variant="surface" className="gap-2 p-5">
-              <CardHeader>
-                <CardTitle className="text-base">{item.title}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm leading-normal text-fg-2">
-                {item.description}
-              </CardContent>
-            </Card>
-          ))}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <Card variant="outline" className="gap-4 p-6 lg:col-span-5">
+            <img
+              src="./assets/expressions/ace-09-empolgado.png"
+              alt=""
+              width={48}
+              height={48}
+              className="size-12 shrink-0"
+            />
+            <CardHeader>
+              <CardTitle className="text-lg">
+                {AGENT_CAPABILITIES[0]!.title}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm leading-normal text-fg-2">
+              {AGENT_CAPABILITIES[0]!.description}
+            </CardContent>
+          </Card>
+
+          <div className="min-w-0 lg:col-span-7">
+            <List variant="grouped">
+              {AGENT_CAPABILITIES.slice(1).map((item) => (
+                <ListItem
+                  key={item.id}
+                  title={item.title}
+                  description={item.description}
+                />
+              ))}
+            </List>
+          </div>
         </div>
       </section>
 

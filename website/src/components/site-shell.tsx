@@ -344,7 +344,7 @@ export function SiteShell({
                           href={link.href}
                           target={link.external ? "_blank" : undefined}
                           rel={link.external ? "noreferrer" : undefined}
-                          className="inline-flex min-h-6 items-center rounded-sm text-sm text-fg-2 hover:text-fg"
+                          className="inline-flex min-h-11 items-center rounded-sm text-sm text-fg-2 hover:text-fg sm:min-h-6"
                         >
                           {link.label}
                         </a>

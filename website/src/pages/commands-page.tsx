@@ -177,7 +177,7 @@ export function CommandsPage() {
                     <TableCell className="ps-5 whitespace-nowrap">
                       <a
                         href={routeHref("docs", `cmd-${cmd.id}`)}
-                        className="rounded-sm font-mono font-medium text-fg underline-offset-4 hover:text-accent-line hover:underline"
+                        className="inline-flex min-h-11 items-center rounded-sm font-mono font-medium text-fg underline-offset-4 hover:text-accent-line hover:underline sm:min-h-7"
                       >
                         {cmd.usage}
                       </a>
