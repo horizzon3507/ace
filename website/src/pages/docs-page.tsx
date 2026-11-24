@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CodeSnippet } from "@/components/code-snippet";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
@@ -31,6 +31,8 @@ type ExtendedDocPage = Omit<DocPage, "group"> & {
   readonly group: DocPage["group"] | "Comandos";
   readonly command?: AceCommand;
 };
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 const GUIDE_GROUPS: readonly DocPage["group"][] = [
   "Primeiros passos",
@@ -92,6 +94,16 @@ const ALL_DOCS: readonly ExtendedDocPage[] = [
 export function DocsPage({ slug }: DocsPageProps) {
   const [navOpen, setNavOpen] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>("");
+  const [copiedHex, setCopiedHex] = useState<string | null>(null);
+
+  const copyHex = (hex: string) => {
+    void navigator.clipboard?.writeText(hex).then(() => {
+      setCopiedHex(hex);
+      window.setTimeout(() => {
+        setCopiedHex((prev) => (prev === hex ? null : prev));
+      }, 1400);
+    });
+  };
 
   const currentIndex = useMemo(() => {
     const idx = ALL_DOCS.findIndex((doc) => doc.slug === slug);
@@ -308,18 +320,47 @@ export function DocsPage({ slug }: DocsPageProps) {
                       <TableBody>
                         {section.table.rows.map((row) => (
                           <TableRow key={row.join("|")}>
-                            {row.map((cell, index) => (
-                              <TableCell
-                                key={`${index}-${cell}`}
-                                className={
-                                  index === 0
-                                    ? "font-mono font-medium text-fg"
-                                    : "text-fg-2"
-                                }
-                              >
-                                {cell}
-                              </TableCell>
-                            ))}
+                            {row.map((cell, index) => {
+                              const isHex = HEX_COLOR_RE.test(cell.trim());
+                              return (
+                                <TableCell
+                                  key={`${index}-${cell}`}
+                                  className={
+                                    index === 0
+                                      ? "font-mono font-medium text-fg"
+                                      : "text-fg-2"
+                                  }
+                                >
+                                  {isHex ? (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => copyHex(cell.trim())}
+                                      title={`Copiar ${cell.trim()}`}
+                                      className="font-mono"
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0 rounded-sm border border-line bg-(--swatch)"
+                                        style={
+                                          {
+                                            "--swatch": cell.trim(),
+                                          } as CSSProperties
+                                        }
+                                      />
+                                      <span>{cell.trim()}</span>
+                                      {copiedHex === cell.trim() && (
+                                        <span className="font-sans text-xs text-fg-3">
+                                          Copiado
+                                        </span>
+                                      )}
+                                    </Button>
+                                  ) : (
+                                    cell
+                                  )}
+                                </TableCell>
+                              );
+                            })}
                           </TableRow>
                         ))}
                       </TableBody>
