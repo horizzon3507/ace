@@ -17,6 +17,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/lime/ui/field"
 import { Input } from "@/components/lime/ui/input";
 import { Segmented, SegmentedItem } from "@/components/lime/ui/segmented";
 import { Separator } from "@/components/lime/ui/separator";
+import type { DashboardHeaderSession } from "@/components/site-shell";
 import { ACE_META } from "@/data/ace";
 
 type GuildAiStyle = "padrao" | "curto" | "tecnico";
@@ -25,7 +26,7 @@ type AutoroleCategory = "user" | "app" | "all";
 type DashboardSection = "ai" | "autorole" | "newbie" | "general";
 
 type DashboardPageProps = {
-  readonly onRegisterLogout?: (fn: (() => void) | null) => void;
+  readonly onSessionChange?: (session: DashboardHeaderSession | null) => void;
 };
 
 const DASHBOARD_SECTIONS: readonly {
@@ -42,6 +43,7 @@ const DASHBOARD_SECTIONS: readonly {
 type DashboardUser = {
   readonly id: string;
   readonly username: string;
+  readonly discriminator?: string | null;
   readonly globalName: string | null;
   readonly avatarUrl: string | null;
 };
@@ -276,7 +278,7 @@ const AUTOROLE_META: readonly {
   },
 ];
 
-export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
+export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
     apiReachable: false,
@@ -488,16 +490,22 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
   }, []);
 
   useEffect(() => {
-    if (!onRegisterLogout) return;
-    if (auth.authenticated) {
-      onRegisterLogout(() => () => void handleLogout());
+    if (!onSessionChange) return;
+    if (auth.authenticated && auth.user) {
+      onSessionChange({
+        username: auth.user.username,
+        discriminator: auth.user.discriminator ?? null,
+        avatarUrl: auth.user.avatarUrl,
+        inviteUrl: botInviteBase,
+        logout: () => void handleLogout(),
+      });
     } else {
-      onRegisterLogout(null);
+      onSessionChange(null);
     }
     return () => {
-      onRegisterLogout(null);
+      onSessionChange(null);
     };
-  }, [auth.authenticated, handleLogout, onRegisterLogout]);
+  }, [auth.authenticated, auth.user, botInviteBase, handleLogout, onSessionChange]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -774,50 +782,35 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
               <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
                 Escolha um servidor
               </h1>
-              <Badge variant={isLive ? "success" : "outline"}>
-                {isLive ? `Conectado · ${botLabel}` : "Prévia local"}
-              </Badge>
+              {!isLive && <Badge variant="outline">Prévia local</Badge>}
             </div>
             <p className="max-w-prose text-base text-fg-2">
               {isLive
-                ? `Servidores em que o ${botLabel} está conectado e você tem permissão para configurar.`
+                ? "Servidores em que o Ace está conectado e você tem permissão para configurar."
                 : "Modo prévia local. Selecione um servidor de exemplo ou entre com o Fluxer para gerenciar os seus."}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {auth.user ? (
-              <div className="flex items-center gap-2.5 rounded-control border border-line bg-surface px-3 py-1.5">
-                <Avatar
-                  src={auth.user.avatarUrl ?? undefined}
-                  name={auth.user.globalName ?? auth.user.username}
-                  size="xs"
-                />
-                <span className="text-sm font-medium text-fg">
-                  {auth.user.globalName ?? auth.user.username}
-                </span>
-              </div>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                render={<a href="/api/auth/login" />}
-                nativeButton={false}
-              >
-                Entrar com Fluxer
-              </Button>
-            )}
-          </div>
+          {!auth.user && (
+            <Button
+              variant="primary"
+              size="sm"
+              render={<a href="/api/auth/login" />}
+              nativeButton={false}
+            >
+              Entrar com Fluxer
+            </Button>
+          )}
         </section>
 
         {selectableGuilds.length === 0 ? (
           <Card variant="outline" className="p-8 text-center">
             <CardHeader className="items-center">
-              <CardTitle>Nenhum servidor com {botLabel} encontrado</CardTitle>
+              <CardTitle>Nenhum servidor encontrado</CardTitle>
               <CardDescription className="max-w-md">
                 {auth.guilds.length === 0
                   ? "Você precisa ter permissão de Gerenciar Servidor em pelo menos um servidor no Fluxer."
-                  : `Adicione o ${botLabel} em um dos seus servidores abaixo e recarregue a página.`}
+                  : "Adicione o Ace em um dos seus servidores abaixo e recarregue a página."}
               </CardDescription>
             </CardHeader>
           </Card>
@@ -838,16 +831,9 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
                     name={guild.name}
                     size="md"
                   />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <CardTitle className="truncate text-base">
-                      {guild.name}
-                    </CardTitle>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={isLive ? "success" : "neutral"}>
-                        {isLive ? `${botLabel} ativo` : "Prévia"}
-                      </Badge>
-                    </div>
-                  </div>
+                  <CardTitle className="min-w-0 flex-1 truncate text-base">
+                    {guild.name}
+                  </CardTitle>
                 </div>
 
                 <CardFooter className="pt-0">
@@ -872,11 +858,11 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
           <section className="flex flex-col gap-4 border-t border-line pt-8">
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-semibold text-fg">
-                Adicionar {botLabel} em outro servidor
+                Adicionar em outro servidor
               </h2>
               <p className="text-sm text-fg-2">
-                Servidores onde você tem permissão de gerenciamento, mas o{" "}
-                {botLabel} ainda não entrou.
+                Servidores onde você tem permissão de gerenciamento, mas o Ace
+                ainda não entrou.
               </p>
             </div>
 
@@ -910,7 +896,7 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
                     }
                     nativeButton={false}
                   >
-                    + Adicionar {botLabel}
+                    + Adicionar
                   </Button>
                 </Card>
               ))}
@@ -958,9 +944,7 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
                 <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
                   {activeGuildName}
                 </h1>
-                <Badge variant={isLive ? "success" : "outline"}>
-                  {isLive ? `Conectado · ${botLabel}` : "Prévia local"}
-                </Badge>
+                {!isLive && <Badge variant="outline">Prévia local</Badge>}
               </div>
               <p className="text-sm text-fg-2">
                 {isLive
@@ -971,29 +955,16 @@ export function DashboardPage({ onRegisterLogout }: DashboardPageProps = {}) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {auth.user ? (
-            <div className="flex items-center gap-2.5 rounded-control border border-line bg-surface px-3 py-1.5">
-              <Avatar
-                src={auth.user.avatarUrl ?? undefined}
-                name={auth.user.globalName ?? auth.user.username}
-                size="xs"
-              />
-              <span className="text-sm font-medium text-fg">
-                {auth.user.globalName ?? auth.user.username}
-              </span>
-            </div>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              render={<a href="/api/auth/login" />}
-              nativeButton={false}
-            >
-              Entrar com Fluxer
-            </Button>
-          )}
-        </div>
+        {!auth.user && (
+          <Button
+            variant="primary"
+            size="sm"
+            render={<a href="/api/auth/login" />}
+            nativeButton={false}
+          >
+            Entrar com Fluxer
+          </Button>
+        )}
       </section>
 
       {isLive && configLoading ? (

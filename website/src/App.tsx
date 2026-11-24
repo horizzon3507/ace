@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { SiteShell, type ThemeMode } from "@/components/site-shell";
+import {
+  SiteShell,
+  type DashboardHeaderSession,
+  type ThemeMode,
+} from "@/components/site-shell";
 import { useRoute } from "@/lib/router";
 import { AgentPage } from "@/pages/agent-page";
 import { ChangelogPage } from "@/pages/changelog-page";
@@ -27,9 +31,8 @@ export function App() {
   const { route } = useRoute();
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
-  const [dashboardLogout, setDashboardLogout] = useState<(() => void) | null>(
-    null,
-  );
+  const [dashboardSession, setDashboardSession] =
+    useState<DashboardHeaderSession | null>(null);
 
   const dark = themeMode === "system" ? systemDark : themeMode === "dark";
 
@@ -96,13 +99,13 @@ export function App() {
       route={route}
       themeMode={themeMode}
       onCycleTheme={handleCycleTheme}
-      dashboardLogout={dashboardLogout}
+      dashboardSession={dashboardSession}
     >
       {route.page === "home" && <HomePage />}
       {route.page === "commands" && <CommandsPage />}
       {route.page === "agent" && <AgentPage />}
       {route.page === "dashboard" && (
-        <DashboardPage onRegisterLogout={setDashboardLogout} />
+        <DashboardPage onSessionChange={setDashboardSession} />
       )}
       {route.page === "docs" && <DocsPage slug={route.docSlug} />}
       {route.page === "changelog" && <ChangelogPage />}

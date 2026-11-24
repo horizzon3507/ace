@@ -39,9 +39,26 @@ function getFluxerApiBase(): string {
   return (process.env.FLUXER_API_BASE || 'https://api.fluxer.app/v1').replace(/\/+$/, '');
 }
 
+function getFluxerCdnBase(): string {
+  return (process.env.FLUXER_CDN_BASE || 'https://fluxerusercontent.com').replace(/\/+$/, '');
+}
+
+function buildAvatarUrl(userId: string, hash?: string | null): string | null {
+  if (!hash) return null;
+  const ext = hash.startsWith('a_') ? 'gif' : 'png';
+  return `${getFluxerCdnBase()}/avatars/${userId}/${hash}.${ext}?size=128`;
+}
+
+function buildGuildIconUrl(guildId: string, hash?: string | null): string | null {
+  if (!hash) return null;
+  const ext = hash.startsWith('a_') ? 'gif' : 'png';
+  return `${getFluxerCdnBase()}/icons/${guildId}/${hash}.${ext}?size=128`;
+}
+
 export type DashboardUser = {
   id: string;
   username: string;
+  discriminator: string | null;
   globalName: string | null;
   avatarUrl: string | null;
 };
@@ -347,7 +364,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
   if (method === 'GET' && pathname === '/api/auth/callback') {
     const secret = getClientSecret();
     const webOrigin = getWebOrigin(req);
-    const fluxerWebBase = getFluxerWebBase();
     const fluxerApiBase = getFluxerApiBase();
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
@@ -414,6 +430,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       const rawUser = (await userRes.json()) as {
         id: string;
         username: string;
+        discriminator?: string | null;
         global_name?: string | null;
         avatar?: string | null;
       };
@@ -430,10 +447,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       const user: DashboardUser = {
         id: rawUser.id,
         username: rawUser.username,
+        discriminator: rawUser.discriminator ?? null,
         globalName: rawUser.global_name ?? null,
-        avatarUrl: rawUser.avatar
-          ? `${fluxerWebBase}/avatars/${rawUser.id}/${rawUser.avatar}.png`
-          : null,
+        avatarUrl: buildAvatarUrl(rawUser.id, rawUser.avatar),
       };
 
       const rawManageable: DashboardGuildSummary[] = (Array.isArray(rawGuilds) ? rawGuilds : [])
@@ -441,7 +457,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         .map((g) => ({
           id: g.id,
           name: g.name,
-          iconUrl: g.icon ? `${fluxerWebBase}/icons/${g.id}/${g.icon}.png` : null,
+          iconUrl: buildGuildIconUrl(g.id, g.icon),
           botPresent: false,
         }));
       const guilds = await resolveBotPresence(bridge, rawManageable);

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Add,
   Asleep,
   Icon,
   Light,
@@ -8,6 +9,7 @@ import {
   Screen,
   Tablet,
 } from "@/components/lime/icon";
+import { Avatar } from "@/components/lime/ui/avatar";
 import { Button } from "@/components/lime/ui/button";
 import { List, ListItem } from "@/components/lime/ui/list";
 import {
@@ -24,11 +26,19 @@ export type ThemeMode = "system" | "light" | "dark";
 
 type DeviceKind = "mobile" | "tablet" | "desktop";
 
+export type DashboardHeaderSession = {
+  readonly username: string;
+  readonly discriminator: string | null;
+  readonly avatarUrl: string | null;
+  readonly inviteUrl: string;
+  readonly logout: () => void;
+};
+
 type SiteShellProps = {
   readonly route: ParsedRoute;
   readonly themeMode: ThemeMode;
   readonly onCycleTheme: () => void;
-  readonly dashboardLogout?: (() => void) | null;
+  readonly dashboardSession?: DashboardHeaderSession | null;
   readonly children: ReactNode;
 };
 
@@ -113,7 +123,7 @@ export function SiteShell({
   route,
   themeMode,
   onCycleTheme,
-  dashboardLogout,
+  dashboardSession,
   children,
 }: SiteShellProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -223,49 +233,83 @@ export function SiteShell({
               <Icon icon={themeIcon} size={16} />
             </Button>
 
-            {route.page === "dashboard" && dashboardLogout ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="hidden sm:inline-flex"
-                onClick={dashboardLogout}
-              >
-                Sair
-              </Button>
-            ) : (
-              <Button
-                variant={route.page === "dashboard" ? "secondary" : "outline"}
-                size="sm"
-                className="hidden sm:inline-flex"
-                render={
-                  <a
-                    href={routeHref("dashboard")}
-                    aria-current={
-                      route.page === "dashboard" ? "page" : undefined
-                    }
-                  />
-                }
-                nativeButton={false}
-              >
-                Dashboard
-              </Button>
-            )}
+            {route.page === "dashboard" && dashboardSession ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label="Adicionar ao Fluxer"
+                  title="Adicionar ao Fluxer"
+                  render={
+                    <a
+                      href={dashboardSession.inviteUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                  nativeButton={false}
+                >
+                  <Icon icon={Add} size={16} />
+                </Button>
 
-            <Button
-              variant="solid"
-              size="sm"
-              className="hidden sm:inline-flex"
-              render={
-                <a
-                  href={ACE_META.inviteUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
-              nativeButton={false}
-            >
-              Adicionar ao Fluxer
-            </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title="Clique para sair"
+                  onClick={dashboardSession.logout}
+                >
+                  <Avatar
+                    src={dashboardSession.avatarUrl ?? undefined}
+                    name={dashboardSession.username}
+                    size="xs"
+                  />
+                  <span className="max-w-36 truncate text-sm font-medium text-fg">
+                    {dashboardSession.username}
+                    {dashboardSession.discriminator &&
+                      dashboardSession.discriminator !== "0" && (
+                        <span className="font-mono text-xs text-fg-3">
+                          #{dashboardSession.discriminator}
+                        </span>
+                      )}
+                  </span>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant={route.page === "dashboard" ? "secondary" : "outline"}
+                  size="sm"
+                  className="hidden sm:inline-flex"
+                  render={
+                    <a
+                      href={routeHref("dashboard")}
+                      aria-current={
+                        route.page === "dashboard" ? "page" : undefined
+                      }
+                    />
+                  }
+                  nativeButton={false}
+                >
+                  Dashboard
+                </Button>
+
+                <Button
+                  variant="solid"
+                  size="sm"
+                  className="hidden sm:inline-flex"
+                  render={
+                    <a
+                      href={ACE_META.inviteUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                  nativeButton={false}
+                >
+                  Adicionar ao Fluxer
+                </Button>
+              </>
+            )}
 
             <Button
               variant="ghost"
@@ -294,12 +338,12 @@ export function SiteShell({
                   href={routeHref(item.id)}
                 />
               ))}
-              {route.page === "dashboard" && dashboardLogout ? (
+              {route.page === "dashboard" && dashboardSession ? (
                 <ListItem
                   title="Sair"
                   onClick={() => {
                     setMenuOpen(false);
-                    dashboardLogout();
+                    dashboardSession.logout();
                   }}
                 />
               ) : (
