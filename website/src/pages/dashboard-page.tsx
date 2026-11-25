@@ -1535,92 +1535,145 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     <div className="flex w-full flex-1 flex-col lg:flex-row">
       <aside
         aria-label="Opções de customização do servidor"
-        className="flex w-full shrink-0 flex-col gap-5 border-b border-line bg-surface p-4 lg:w-68 lg:border-e lg:border-b-0 lg:p-5"
+        className="w-full shrink-0 border-b border-line bg-surface p-4 lg:w-68 lg:border-e lg:border-b-0 lg:p-5"
       >
-        <div className="flex flex-col gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="self-start"
-            onClick={() => setSelectedId(null)}
-          >
-            <Icon icon={ChevronLeft} size={16} />
-            Servidores
-          </Button>
-
-          <div className="flex w-full items-center gap-3 rounded-panel border border-line bg-page p-2.5">
-            <Avatar
-              src={activeGuildMeta?.iconUrl ?? undefined}
-              name={activeGuildName}
-              size="sm"
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-sm font-semibold text-fg">
-                {activeGuildName}
-              </span>
-              <span className="font-mono text-xs text-fg-3">
-                {isLive ? `prefixo ${draft.prefix || "a."}` : "Prévia local"}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <nav className="flex flex-col gap-5">
-          {NAV_GROUPS.map((group) => (
-            <div key={group} className="flex flex-col gap-1">
-              <span className="px-3 pb-1 text-xs font-semibold text-fg-3">
-                {group}
-              </span>
-              {DASHBOARD_SECTIONS.filter((s) => s.group === group).map((sec) => {
-                const active = activeSection === sec.id;
-                const enabled = isSectionEnabled(sec.id);
-                return (
-                  <Button
-                    key={sec.id}
-                    variant={active ? "secondary" : "ghost"}
-                    size="sm"
-                    aria-current={active ? "page" : undefined}
-                    className="w-full justify-between"
-                    onClick={() => setActiveSection(sec.id)}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Icon icon={sec.icon} size={16} />
-                      <span>{sec.label}</span>
-                    </span>
-                    {enabled !== null ? (
-                      <span
-                        aria-label={enabled ? "Ativo" : "Desativado"}
-                        className={
-                          enabled
-                            ? "size-2 rounded-full bg-success"
-                            : "size-2 rounded-full bg-line-strong"
-                        }
-                      />
-                    ) : sec.id === "general" ? (
-                      <span className="font-mono text-xs text-fg-3">
-                        {draft.prefix || "a."}
-                      </span>
-                    ) : null}
-                  </Button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        {!auth.user && (
-          <div className="mt-auto pt-4">
+        <div className="flex flex-col gap-5 lg:sticky lg:top-20">
+          <div className="flex flex-col gap-3">
             <Button
-              variant="solid"
+              variant="ghost"
               size="sm"
-              className="w-full"
-              render={<a href="/api/auth/login" />}
-              nativeButton={false}
+              className="self-start"
+              onClick={() => setSelectedId(null)}
             >
-              Entrar com Fluxer
+              <Icon icon={ChevronLeft} size={16} />
+              Servidores
             </Button>
+
+            <div className="flex w-full items-center gap-3 rounded-panel border border-line bg-page p-2.5">
+              <Avatar
+                src={activeGuildMeta?.iconUrl ?? undefined}
+                name={activeGuildName}
+                size="sm"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-sm font-semibold text-fg">
+                  {activeGuildName}
+                </span>
+                <span className="font-mono text-xs text-fg-3">
+                  {isLive ? `prefixo ${draft.prefix || "a."}` : "Prévia local"}
+                </span>
+              </div>
+            </div>
+
+            {selectableGuilds.length > 1 && (
+              <div
+                role="group"
+                aria-label="Trocar rapidamente de servidor"
+                className="flex flex-wrap items-center gap-1.5 px-0.5"
+              >
+                {selectableGuilds.map((guild) => {
+                  const isCurrent = guild.id === selectedId;
+                  return (
+                    <Button
+                      key={guild.id}
+                      variant={isCurrent ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      title={guild.name}
+                      aria-label={`Trocar para ${guild.name}`}
+                      aria-pressed={isCurrent}
+                      onClick={() => setSelectedId(guild.id)}
+                    >
+                      <Avatar
+                        src={guild.iconUrl ?? undefined}
+                        name={guild.name}
+                        size="xs"
+                      />
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+
+          <nav
+            aria-label="Seções do painel (mobile)"
+            className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden"
+          >
+            {DASHBOARD_SECTIONS.map((sec) => {
+              const active = activeSection === sec.id;
+              return (
+                <Button
+                  key={sec.id}
+                  variant={active ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-current={active ? "page" : undefined}
+                  className="shrink-0"
+                  onClick={() => setActiveSection(sec.id)}
+                >
+                  <Icon icon={sec.icon} size={16} />
+                  <span>{sec.label}</span>
+                </Button>
+              );
+            })}
+          </nav>
+
+          <nav className="hidden flex-col gap-5 lg:flex">
+            {NAV_GROUPS.map((group) => (
+              <div key={group} className="flex flex-col gap-1">
+                <span className="px-3 pb-1 text-xs font-semibold text-fg-3">
+                  {group}
+                </span>
+                {DASHBOARD_SECTIONS.filter((s) => s.group === group).map((sec) => {
+                  const active = activeSection === sec.id;
+                  const enabled = isSectionEnabled(sec.id);
+                  return (
+                    <Button
+                      key={sec.id}
+                      variant={active ? "secondary" : "ghost"}
+                      size="sm"
+                      aria-current={active ? "page" : undefined}
+                      className="w-full justify-between"
+                      onClick={() => setActiveSection(sec.id)}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon icon={sec.icon} size={16} />
+                        <span>{sec.label}</span>
+                      </span>
+                      {enabled !== null ? (
+                        <span
+                          aria-label={enabled ? "Ativo" : "Desativado"}
+                          className={
+                            enabled
+                              ? "size-2 rounded-full bg-success"
+                              : "size-2 rounded-full bg-line-strong"
+                          }
+                        />
+                      ) : sec.id === "general" ? (
+                        <span className="font-mono text-xs text-fg-3">
+                          {draft.prefix || "a."}
+                        </span>
+                      ) : null}
+                    </Button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          {!auth.user && (
+            <div className="pt-2">
+              <Button
+                variant="solid"
+                size="sm"
+                className="w-full"
+                render={<a href="/api/auth/login" />}
+                nativeButton={false}
+              >
+                Entrar com Fluxer
+              </Button>
+            </div>
+          )}
+        </div>
       </aside>
 
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
@@ -1976,7 +2029,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       </div>
 
                       {aiChannelIds.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-panel border border-line bg-surface p-3">
                           {aiChannelIds.map((channelId) => (
                             <Chip
                               key={channelId}
@@ -2439,7 +2492,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       </div>
 
                       {logsChannelIds.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-panel border border-line bg-surface p-3">
                           {logsChannelIds.map((channelId) => (
                             <Chip
                               key={channelId}
@@ -2598,7 +2651,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       </div>
 
                       {logsIgnoredIds.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-panel border border-line bg-surface p-3">
                           {logsIgnoredIds.map((channelId) => (
                             <Chip
                               key={channelId}
