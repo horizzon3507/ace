@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { JsonValue, Store } from 'yuzuha';
+import type { AddressInfo } from 'node:net';
+import { embed, type JsonValue, type Payload, type Store } from 'yuzuha';
+import { loadAiConfig } from './ai/config.js';
+import { clearGuildMemos, readGuildMemos } from './ai/memory.js';
+import { brand } from './brand.js';
+import { emoji } from './emoji.js';
 import {
   guildAiConfig,
   normalizeGuildAiConfig,
@@ -14,13 +19,24 @@ import {
   type AutoroleConfig,
 } from './guild-autorole.js';
 import {
+  guildLogsConfig,
+  normalizeGuildLogsConfig,
+  resolveLogChannel,
+  setGuildLogsCache,
+  type GuildLogsConfig,
+} from './guild-logs.js';
+import {
   guildNewbieRole,
   normalizeNewbieRoleConfig,
   setGuildNewbieCache,
   type NewbieRoleConfig,
 } from './guild-newbie.js';
 import { guildPrefix, setGuildPrefixCache } from './guild-prefix.js';
+import { shortModelName } from './metrics.js';
+import { listGuildNewbieExpirations } from './newbie-role.js';
+import { readPackageVersion } from './version.js';
 
+const APP_VERSION = readPackageVersion('package.json', '0.0.0');
 const DEFAULT_CLIENT_ID = '1565400101596172288';
 const DEFAULT_PORT = 3480;
 const SESSION_COOKIE = 'ace_session';
@@ -30,6 +46,8 @@ const MAX_SESSIONS = 1_000;
 const MAX_PREFIX_LEN = 16;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 40;
+const GUILD_RESOURCES_TTL_MS = 45_000;
+const MAX_GUILD_RESOURCES_CACHE = 500;
 const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
 const ID_RE = /^\d+$/;
@@ -126,6 +144,39 @@ export type DashboardBotInfo = {
   username: string;
 };
 
+export type DashboardChannel = {
+  id: string;
+  name: string;
+  type: number;
+  position: number;
+};
+
+export type DashboardRole = {
+  id: string;
+  name: string;
+  color: number;
+  position: number;
+  managed: boolean;
+};
+
+export type DashboardBotStatus = {
+  guilds: number;
+  ping: number | null;
+  commandsCount: number;
+};
+
+export type DashboardApiStatus = {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  oauthConfigured: boolean;
+};
+
+type GuildResourcesResult = {
+  channels: DashboardChannel[];
+  roles: DashboardRole[];
+};
+
 type SessionRecord = {
   id: string;
   user: DashboardUser;
@@ -133,16 +184,211 @@ type SessionRecord = {
   expiresAt: number;
 };
 
-type BotBridge = {
+export type BotBridge = {
   readonly store: Store;
   readonly hasGuild?: (guildID: string) => boolean;
   readonly getBotUser?: () => DashboardBotInfo | null;
+  readonly listChannels?: (guildID: string) => Promise<readonly DashboardChannel[]>;
+  readonly listRoles?: (guildID: string) => Promise<readonly DashboardRole[]>;
+  readonly sendMessage?: (channelID: string, payload: Payload) => Promise<unknown>;
+  readonly getStatus?: () => DashboardBotStatus;
 };
 
 const sessions = new Map<string, SessionRecord>();
 let activeServer: Server | undefined;
+let activePort: number | undefined;
 let botGuildIdsCache: { ids: Set<string>; expiresAt: number } | undefined;
 let botInfoCache: { info: DashboardBotInfo | null; expiresAt: number } | undefined;
+const guildResourcesCache = new Map<string, { data: GuildResourcesResult; expiresAt: number }>();
+
+function buildAiRuntimeSummary() {
+  const cfg = loadAiConfig();
+  return {
+    enabled: cfg.enabled,
+    accountsCount: cfg.credentials.length,
+    classifierEnabled: cfg.classifierEnabled,
+    models: {
+      ultraFast: shortModelName(cfg.models.ultra_fast),
+      fast: shortModelName(cfg.models.fast),
+      agent: shortModelName(cfg.models.agent),
+      deep: shortModelName(cfg.models.deep),
+      fallback: shortModelName(cfg.models.fallback),
+      classifier: shortModelName(cfg.classifierModel),
+    },
+  };
+}
+
+function normalizeChannels(raw: unknown): DashboardChannel[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DashboardChannel[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    const type = typeof rec.type === 'number' && Number.isFinite(rec.type) ? Math.trunc(rec.type) : -1;
+    const position =
+      typeof rec.position === 'number' && Number.isFinite(rec.position) ? Math.trunc(rec.position) : 0;
+    if (!ID_RE.test(id) || !name || seen.has(id)) continue;
+    if (type !== 0 && type !== 5) continue;
+    seen.add(id);
+    out.push({ id, name, type, position });
+  }
+  out.sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+  return out;
+}
+
+function normalizeRoles(raw: unknown, guildId: string): DashboardRole[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DashboardRole[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    const color =
+      typeof rec.color === 'number' && Number.isFinite(rec.color) ? Math.trunc(rec.color) : 0;
+    const position =
+      typeof rec.position === 'number' && Number.isFinite(rec.position) ? Math.trunc(rec.position) : 0;
+    const managed = Boolean(rec.managed);
+    if (!ID_RE.test(id) || !name || seen.has(id)) continue;
+    if (id === guildId || name === '@everyone' || managed) continue;
+    seen.add(id);
+    out.push({ id, name, color, position, managed });
+  }
+  out.sort((a, b) => b.position - a.position || a.name.localeCompare(b.name));
+  return out;
+}
+
+async function fetchRestGuildResource(
+  guildId: string,
+  kind: 'channels' | 'roles',
+): Promise<{ ok: boolean; items: unknown[] }> {
+  const token = process.env.FLUXER_BOT_TOKEN?.trim();
+  if (!token) return { ok: false, items: [] };
+  try {
+    const res = await fetch(`${getFluxerApiBase()}/guilds/${guildId}/${kind}`, {
+      headers: { authorization: `Bot ${token}` },
+    });
+    if (!res.ok) return { ok: false, items: [] };
+    const data = (await res.json()) as unknown;
+    return { ok: true, items: Array.isArray(data) ? data : [] };
+  } catch {
+    return { ok: false, items: [] };
+  }
+}
+
+async function fetchGuildResources(bridge: BotBridge, guildId: string): Promise<GuildResourcesResult> {
+  const now = Date.now();
+  const cached = guildResourcesCache.get(guildId);
+  if (cached && cached.expiresAt > now) {
+    return cached.data;
+  }
+
+  const loadChannels = async (): Promise<{ ok: boolean; items: DashboardChannel[] }> => {
+    if (bridge.listChannels) {
+      try {
+        const list = await bridge.listChannels(guildId);
+        return { ok: true, items: normalizeChannels(list) };
+      } catch {
+        // Fallback to Fluxer REST below.
+      }
+    }
+    const rest = await fetchRestGuildResource(guildId, 'channels');
+    return { ok: rest.ok, items: normalizeChannels(rest.items) };
+  };
+
+  const loadRoles = async (): Promise<{ ok: boolean; items: DashboardRole[] }> => {
+    if (bridge.listRoles) {
+      try {
+        const list = await bridge.listRoles(guildId);
+        return { ok: true, items: normalizeRoles(list, guildId) };
+      } catch {
+        // Fallback to Fluxer REST below.
+      }
+    }
+    const rest = await fetchRestGuildResource(guildId, 'roles');
+    return { ok: rest.ok, items: normalizeRoles(rest.items, guildId) };
+  };
+
+  const [channelsRes, rolesRes] = await Promise.all([loadChannels(), loadRoles()]);
+  const data: GuildResourcesResult = {
+    channels: channelsRes.items,
+    roles: rolesRes.items,
+  };
+
+  if (channelsRes.ok || rolesRes.ok) {
+    if (guildResourcesCache.size >= MAX_GUILD_RESOURCES_CACHE) {
+      const oldest = guildResourcesCache.keys().next().value;
+      if (oldest !== undefined) guildResourcesCache.delete(oldest);
+    }
+    guildResourcesCache.set(guildId, { data, expiresAt: now + GUILD_RESOURCES_TTL_MS });
+  }
+
+  return data;
+}
+
+async function sendTestLogMessage(
+  bridge: BotBridge,
+  channelId: string,
+  payload: Payload,
+): Promise<boolean> {
+  if (bridge.sendMessage) {
+    try {
+      await bridge.sendMessage(channelId, payload);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const token = process.env.FLUXER_BOT_TOKEN?.trim();
+  if (!token) return false;
+  try {
+    const res = await fetch(`${getFluxerApiBase()}/channels/${channelId}/messages`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bot ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function readGuildConfigPayload(guildId: string) {
+  const [prefixValue, ai, autorole, newbie, logs, pendingExpirations, guildMemos] = await Promise.all([
+    guildPrefix(guildId),
+    guildAiConfig(guildId),
+    guildAutorole(guildId),
+    guildNewbieRole(guildId),
+    guildLogsConfig(guildId),
+    listGuildNewbieExpirations(guildId),
+    readGuildMemos(guildId),
+  ]);
+  return {
+    guildId,
+    prefix: prefixValue ?? 'a.',
+    ai: ai ?? {},
+    autorole: autorole ?? {},
+    newbie: newbie ?? null,
+    logs: logs ?? null,
+    pendingNewbies: {
+      count: pendingExpirations.length,
+      entries: pendingExpirations.slice(0, 20).map((entry) => ({
+        userId: entry.userId,
+        roleId: entry.roleId,
+        expiresAt: entry.expiresAt,
+      })),
+    },
+    guildMemos,
+    aiRuntime: buildAiRuntimeSummary(),
+  };
+}
 
 async function fetchBotInfo(bridge: BotBridge): Promise<DashboardBotInfo | null> {
   try {
@@ -411,6 +657,42 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
   const pathname = url.pathname;
   const method = (req.method || 'GET').toUpperCase();
 
+  if (method === 'GET' && pathname === '/api/status') {
+    let status: DashboardBotStatus = { guilds: 0, ping: null, commandsCount: 0 };
+    try {
+      const live = bridge.getStatus?.();
+      if (live) {
+        status = {
+          guilds:
+            typeof live.guilds === 'number' && Number.isFinite(live.guilds)
+              ? Math.max(0, Math.trunc(live.guilds))
+              : 0,
+          ping:
+            typeof live.ping === 'number' && Number.isFinite(live.ping) && live.ping >= 0
+              ? Math.round(live.ping)
+              : null,
+          commandsCount:
+            typeof live.commandsCount === 'number' && Number.isFinite(live.commandsCount)
+              ? Math.max(0, Math.trunc(live.commandsCount))
+              : 0,
+        };
+      }
+    } catch {
+      // Keep zeroed fallback on unexpected hook failure.
+    }
+
+    sendJson(res, 200, {
+      online: true,
+      version: APP_VERSION,
+      uptimeSec: Math.floor(process.uptime()),
+      guilds: status.guilds,
+      ping: status.ping,
+      commandsCount: status.commandsCount,
+      ai: buildAiRuntimeSummary(),
+    });
+    return;
+  }
+
   if (method === 'GET' && pathname === '/api/me') {
     const configured = Boolean(getClientSecret());
     const [session, bot] = [readSession(req), await fetchBotInfo(bridge)];
@@ -507,7 +789,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         console.error('[dashboard-oauth] token_exchange failed:', tokenRes.status, detail);
         const errParams = new URLSearchParams({ auth_error: 'token_exchange', auth_detail: detail.slice(0, 180) });
         sendRedirect(res, `${webOrigin}/#/dashboard?${errParams.toString()}`, [
-          cookieHeader(STATE_COOKIE, '', 0),
+          cookieHeader(STATE_COOKIE, '', 0, secure),
         ]);
         return;
       }
@@ -515,7 +797,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       const accessToken = tokenData.access_token;
       if (!accessToken) {
         sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=no_token`, [
-          cookieHeader(STATE_COOKIE, '', 0),
+          cookieHeader(STATE_COOKIE, '', 0, secure),
         ]);
         return;
       }
@@ -530,7 +812,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         console.error('[dashboard-oauth] profile_fetch failed:', detail);
         const errParams = new URLSearchParams({ auth_error: 'profile_fetch', auth_detail: detail });
         sendRedirect(res, `${webOrigin}/#/dashboard?${errParams.toString()}`, [
-          cookieHeader(STATE_COOKIE, '', 0),
+          cookieHeader(STATE_COOKIE, '', 0, secure),
         ]);
         return;
       }
@@ -623,19 +905,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
     }
 
     if (method === 'GET') {
-      const [prefixValue, ai, autorole, newbie] = await Promise.all([
-        guildPrefix(guildId),
-        guildAiConfig(guildId),
-        guildAutorole(guildId),
-        guildNewbieRole(guildId),
-      ]);
-      sendJson(res, 200, {
-        guildId,
-        prefix: prefixValue ?? 'a.',
-        ai: ai ?? {},
-        autorole: autorole ?? {},
-        newbie: newbie ?? null,
-      });
+      sendJson(res, 200, await readGuildConfigPayload(guildId));
       return;
     }
 
@@ -681,57 +951,231 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       }
 
       if ('newbie' in body) {
-        const nextNewbie: NewbieRoleConfig | undefined = body.newbie
-          ? normalizeNewbieRoleConfig(body.newbie)
-          : undefined;
+        const nextNewbie: NewbieRoleConfig | undefined =
+          body.newbie === null ? undefined : normalizeNewbieRoleConfig(body.newbie);
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'newbie_role']), nextNewbie);
         setGuildNewbieCache(guildId, nextNewbie);
       }
 
-      const [prefixValue, ai, autorole, newbie] = await Promise.all([
-        guildPrefix(guildId),
-        guildAiConfig(guildId),
-        guildAutorole(guildId),
-        guildNewbieRole(guildId),
-      ]);
+      if ('logs' in body) {
+        const nextLogs: GuildLogsConfig | undefined =
+          body.logs === null ? undefined : normalizeGuildLogsConfig(body.logs);
+        await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'logs']), nextLogs);
+        setGuildLogsCache(guildId, nextLogs);
+      }
+
       sendJson(res, 200, {
         ok: true,
-        guildId,
-        prefix: prefixValue ?? 'a.',
-        ai: ai ?? {},
-        autorole: autorole ?? {},
-        newbie: newbie ?? null,
+        ...(await readGuildConfigPayload(guildId)),
       });
       return;
     }
   }
 
+  const resourcesMatch = /^\/api\/guilds\/(\d+)\/resources$/.exec(pathname);
+  if (resourcesMatch && method === 'GET') {
+    const session = readSession(req);
+    if (!session) {
+      sendJson(res, 401, { error: 'Não autenticado.' });
+      return;
+    }
+    const guildId = resourcesMatch[1]!;
+    if (!session.guilds.some((g) => g.id === guildId)) {
+      sendJson(res, 403, { error: 'Sem permissão para gerenciar este servidor.' });
+      return;
+    }
+    const resources = await fetchGuildResources(bridge, guildId);
+    sendJson(res, 200, resources);
+    return;
+  }
+
+  const logsTestMatch = /^\/api\/guilds\/(\d+)\/logs\/test$/.exec(pathname);
+  if (logsTestMatch && method === 'POST') {
+    const session = readSession(req);
+    if (!session) {
+      sendJson(res, 401, { error: 'Não autenticado.' });
+      return;
+    }
+    const guildId = logsTestMatch[1]!;
+    if (!session.guilds.some((g) => g.id === guildId)) {
+      sendJson(res, 403, { error: 'Sem permissão para gerenciar este servidor.' });
+      return;
+    }
+    if (!isSameOriginMutation(req)) {
+      sendJson(res, 403, { error: 'Origem inválida.' });
+      return;
+    }
+    if (!checkRateLimit(req, 'logs_test')) {
+      sendJson(res, 429, { error: 'Muitos testes seguidos. Aguarde alguns segundos.' });
+      return;
+    }
+
+    let body: Record<string, unknown> = {};
+    try {
+      const parsed = await readJsonBody(req);
+      if (parsed && (typeof parsed !== 'object' || Array.isArray(parsed))) {
+        sendJson(res, 400, { error: 'Corpo JSON inválido.' });
+        return;
+      }
+      if (parsed) body = parsed as Record<string, unknown>;
+    } catch {
+      sendJson(res, 400, { error: 'JSON inválido.' });
+      return;
+    }
+
+    const cfg = await guildLogsConfig(guildId);
+    const requestedChannel =
+      typeof body.channelId === 'string' && ID_RE.test(body.channelId.trim())
+        ? body.channelId.trim()
+        : undefined;
+
+    if (requestedChannel) {
+      const savedMatches =
+        cfg?.channelId === requestedChannel ||
+        Object.values(cfg?.channels ?? {}).includes(requestedChannel);
+      if (!savedMatches) {
+        const resources = await fetchGuildResources(bridge, guildId);
+        if (resources.channels.length > 0 && !resources.channels.some((c) => c.id === requestedChannel)) {
+          sendJson(res, 400, {
+            error: 'O canal informado não pertence a este servidor ou não aceita mensagens de texto.',
+          });
+          return;
+        }
+      }
+    }
+
+    const targetChannel =
+      requestedChannel ??
+      resolveLogChannel(cfg, 'moderation') ??
+      resolveLogChannel(cfg, 'messages') ??
+      resolveLogChannel(cfg, 'members') ??
+      resolveLogChannel(cfg, 'server') ??
+      resolveLogChannel(cfg, 'voice') ??
+      cfg?.channelId;
+
+    if (!targetChannel) {
+      sendJson(res, 400, { error: 'Nenhum canal de logs configurado para testar.' });
+      return;
+    }
+
+    const actor = session.user.globalName || session.user.username;
+    const testCard = embed({
+      color: brand.online,
+      title: `${emoji.shield} Teste de logs do Ace`,
+      description: `Tudo certo por aqui! Teste disparado pelo painel por <@${session.user.id}> (**${actor}**).`,
+      timestamp: new Date().toISOString(),
+    });
+
+    const sent = await sendTestLogMessage(bridge, targetChannel, { embeds: [testCard] });
+    if (!sent) {
+      sendJson(res, 502, {
+        error: 'Não foi possível enviar o teste no canal de logs. Verifique se o Ace tem permissão para enviar mensagens e embeds lá.',
+      });
+      return;
+    }
+
+    sendJson(res, 200, { ok: true, channelId: targetChannel });
+    return;
+  }
+
+  const memosMatch = /^\/api\/guilds\/(\d+)\/memos$/.exec(pathname);
+  if (memosMatch && method === 'DELETE') {
+    const session = readSession(req);
+    if (!session) {
+      sendJson(res, 401, { error: 'Não autenticado.' });
+      return;
+    }
+    const guildId = memosMatch[1]!;
+    if (!session.guilds.some((g) => g.id === guildId)) {
+      sendJson(res, 403, { error: 'Sem permissão para gerenciar este servidor.' });
+      return;
+    }
+    if (!isSameOriginMutation(req)) {
+      sendJson(res, 403, { error: 'Origem inválida.' });
+      return;
+    }
+    if (!checkRateLimit(req, 'config_write')) {
+      sendJson(res, 429, { error: 'Muitas alterações seguidas. Aguarde alguns segundos.' });
+      return;
+    }
+    await clearGuildMemos(guildId);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
   sendJson(res, 404, { error: 'Rota não encontrada.' });
 }
 
-export function startDashboardApi(bridge: BotBridge): Server | undefined {
-  if (activeServer) return activeServer;
-  if (process.env.ACE_DASHBOARD_ENABLED === '0') return undefined;
-
-  const port = Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
-  const server = http.createServer((req, res) => {
+export function createDashboardRequestHandler(
+  bridge: BotBridge,
+): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) => {
     void handleRequest(req, res, bridge).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'Erro interno na API do painel.' });
     });
-  });
+  };
+}
+
+export function getDashboardStatus(): DashboardApiStatus {
+  const enabled = process.env.ACE_DASHBOARD_ENABLED !== '0';
+  const envPort = Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
+  let port = activePort ?? envPort;
+  if (activeServer?.listening) {
+    const addr = activeServer.address();
+    if (addr && typeof addr === 'object') {
+      port = (addr as AddressInfo).port;
+    }
+  }
+  return {
+    enabled,
+    running: Boolean(activeServer && activeServer.listening),
+    port,
+    oauthConfigured: Boolean(getClientSecret()),
+  };
+}
+
+export function startDashboardApi(
+  bridge: BotBridge,
+  options?: { readonly port?: number; readonly host?: string },
+): Server | undefined {
+  if (activeServer) return activeServer;
+  if (process.env.ACE_DASHBOARD_ENABLED === '0') return undefined;
+
+  const port =
+    options?.port !== undefined
+      ? options.port
+      : Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
+  const host = options?.host ?? '127.0.0.1';
+  const server = http.createServer(createDashboardRequestHandler(bridge));
 
   server.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EADDRINUSE') {
+    if (err.code === 'EADDRINUSE' && activeServer === server) {
       activeServer = undefined;
+      activePort = undefined;
     }
   });
-  server.listen(port, '127.0.0.1');
+  server.on('listening', () => {
+    const addr = server.address();
+    if (addr && typeof addr === 'object') {
+      activePort = (addr as AddressInfo).port;
+    }
+  });
+  server.on('close', () => {
+    if (activeServer === server) {
+      activeServer = undefined;
+      activePort = undefined;
+    }
+  });
+  server.listen(port, host);
   activeServer = server;
+  activePort = port;
   return server;
 }
 
 export function stopDashboardApi(): void {
   if (!activeServer) return;
-  activeServer.close();
+  const server = activeServer;
   activeServer = undefined;
+  activePort = undefined;
+  server.close();
 }

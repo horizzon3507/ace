@@ -61,6 +61,34 @@ export default defineConfig({
       store: bot.store,
       hasGuild: (guildID) => Boolean(bot.client.guilds?.has(guildID) || bot.client.guilds?.cache?.has(guildID)),
       getBotUser: () => (bot.client.user ? { id: bot.client.user.id, username: bot.client.user.username } : null),
+      listChannels: async (guildID) => {
+        const list = await bot.resources.channels.list(guildID);
+        return list.map((c) => ({
+          id: c.id,
+          name: c.name,
+          type: c.type,
+          position: c.position,
+        }));
+      },
+      listRoles: async (guildID) => {
+        const list = await bot.resources.roles.list(guildID);
+        return list.map((r) => ({
+          id: r.id,
+          name: r.name,
+          color: r.color,
+          position: r.position,
+          managed: r.managed,
+        }));
+      },
+      sendMessage: (channelID, payload) => bot.transport.send(channelID, payload),
+      getStatus: () => {
+        const ping = bot.transport.ping;
+        return {
+          guilds: bot.client.guilds?.size ?? 0,
+          ping: Number.isFinite(ping) && ping >= 0 ? Math.round(ping) : null,
+          commandsCount: bot.listCommands().filter((c) => !c.hidden).length,
+        };
+      },
     });
     startNewbieRoleSweeper(bot.resources, {
       onRemoved(entry) {

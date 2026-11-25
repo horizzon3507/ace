@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Icon } from "@/components/lime/icon";
+import { ChevronLeft, Delete, Icon, Send } from "@/components/lime/icon";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/lime/ui/accordion";
 import { Avatar } from "@/components/lime/ui/avatar";
 import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
@@ -23,7 +29,8 @@ import { ACE_META } from "@/data/ace";
 type GuildAiStyle = "padrao" | "curto" | "tecnico";
 type NewbieTarget = "user" | "all" | "app";
 type AutoroleCategory = "user" | "app" | "all";
-type DashboardSection = "ai" | "autorole" | "newbie" | "general";
+type LogCategory = "messages" | "members" | "moderation" | "server" | "voice";
+type DashboardSection = "ai" | "autorole" | "newbie" | "logs" | "general";
 
 type DashboardPageProps = {
   readonly onSessionChange?: (session: DashboardHeaderSession | null) => void;
@@ -34,10 +41,23 @@ const DASHBOARD_SECTIONS: readonly {
   readonly label: string;
   readonly description: string;
 }[] = [
-  { id: "ai", label: "Agente", description: "Estilo, cooldown e recursos" },
+  { id: "ai", label: "Agente", description: "Estilo, cooldown, recursos e memória" },
   { id: "autorole", label: "Autorole", description: "Cargos ao entrar" },
   { id: "newbie", label: "Novato", description: "Cargo temporário" },
+  { id: "logs", label: "Logs", description: "Auditoria de mensagens, membros, moderação e voz" },
   { id: "general", label: "Geral", description: "Prefixo do servidor" },
+];
+
+const LOG_CATEGORIES: readonly {
+  readonly id: LogCategory;
+  readonly label: string;
+  readonly description: string;
+}[] = [
+  { id: "messages", label: "Mensagens", description: "Edições e exclusões" },
+  { id: "members", label: "Membros", description: "Entradas, saídas, apelidos e cargos" },
+  { id: "moderation", label: "Moderação", description: "Banimentos, expulsões e punições" },
+  { id: "server", label: "Servidor", description: "Canais e cargos criados ou editados" },
+  { id: "voice", label: "Voz", description: "Entradas, saídas e trocas de call" },
 ];
 
 type DashboardUser = {
@@ -60,6 +80,51 @@ type DashboardBotInfo = {
   readonly username: string;
 };
 
+type GuildChannel = {
+  readonly id: string;
+  readonly name: string;
+  readonly type: number;
+  readonly position: number;
+};
+
+type GuildRole = {
+  readonly id: string;
+  readonly name: string;
+  readonly color: number;
+  readonly position: number;
+  readonly managed: boolean;
+};
+
+type GuildResources = {
+  readonly channels: readonly GuildChannel[];
+  readonly roles: readonly GuildRole[];
+};
+
+type PendingNewbieEntry = {
+  readonly userId: string;
+  readonly roleId: string;
+  readonly expiresAt: number;
+};
+
+type PendingNewbiesInfo = {
+  readonly count: number;
+  readonly entries: readonly PendingNewbieEntry[];
+};
+
+type AiRuntimeInfo = {
+  readonly enabled: boolean;
+  readonly accountsCount: number;
+  readonly classifierEnabled?: boolean;
+  readonly models: {
+    readonly ultraFast: string;
+    readonly fast: string;
+    readonly agent: string;
+    readonly deep: string;
+    readonly fallback: string;
+    readonly classifier: string;
+  };
+};
+
 type AuthState = {
   readonly loading: boolean;
   readonly apiReachable: boolean;
@@ -69,6 +134,15 @@ type AuthState = {
   readonly bot: DashboardBotInfo | null;
   readonly user: DashboardUser | null;
   readonly guilds: readonly DashboardGuildSummary[];
+};
+
+type GuildLogsSettings = {
+  readonly enabled: boolean;
+  readonly channelId: string;
+  readonly channels: Partial<Record<LogCategory, string>>;
+  readonly disabled: readonly LogCategory[];
+  readonly ignoredChannels: readonly string[];
+  readonly ignoreBots: boolean;
 };
 
 type GuildSettings = {
@@ -95,25 +169,104 @@ type GuildSettings = {
     readonly duration: string;
     readonly target: NewbieTarget;
   };
+  readonly logs: GuildLogsSettings;
+};
+
+type GuildConfigApiResponse = {
+  readonly prefix?: string;
+  readonly ai?: {
+    readonly enabled?: boolean;
+    readonly style?: GuildAiStyle;
+    readonly cooldownSec?: number;
+    readonly canvas?: boolean;
+    readonly web?: boolean;
+    readonly memory?: boolean;
+    readonly channels?: string[];
+  };
+  readonly autorole?: {
+    readonly user?: string[] | "off";
+    readonly app?: string[] | "off";
+    readonly all?: string[] | "off";
+  };
+  readonly newbie?: {
+    readonly enabled?: boolean;
+    readonly roleId?: string;
+    readonly durationMs?: number;
+    readonly target?: NewbieTarget;
+  } | null;
+  readonly logs?: {
+    readonly enabled?: boolean;
+    readonly channelId?: string;
+    readonly channels?: Partial<Record<LogCategory, string>>;
+    readonly disabled?: LogCategory[];
+    readonly ignoredChannels?: string[];
+    readonly ignoreBots?: boolean;
+  } | null;
+  readonly pendingNewbies?: PendingNewbiesInfo;
+  readonly guildMemos?: readonly string[];
+  readonly aiRuntime?: AiRuntimeInfo;
 };
 
 const STORAGE_KEY = "ace-dashboard-guilds-v1";
+const ID_RE = /^\d+$/;
 
-const DEFAULT_CHANNELS: readonly string[] = [
-  "#papo-ia",
-  "#geral",
-  "#ajuda",
-  "#comandos",
+const EMPTY_LOGS: GuildLogsSettings = {
+  enabled: false,
+  channelId: "",
+  channels: {},
+  disabled: [],
+  ignoredChannels: [],
+  ignoreBots: true,
+};
+
+const EMPTY_RESOURCES: GuildResources = {
+  channels: [],
+  roles: [],
+};
+
+const EMPTY_PENDING_NEWBIES: PendingNewbiesInfo = {
+  count: 0,
+  entries: [],
+};
+
+const PREVIEW_RESOURCES: GuildResources = {
+  channels: [
+    { id: "100100100100100101", name: "geral", type: 0, position: 0 },
+    { id: "100100100100100102", name: "papo-ia", type: 0, position: 1 },
+    { id: "100100100100100103", name: "ajuda", type: 0, position: 2 },
+    { id: "100100100100100104", name: "comandos", type: 0, position: 3 },
+    { id: "100100100100100105", name: "logs", type: 0, position: 4 },
+    { id: "100100100100100106", name: "log-moderacao", type: 0, position: 5 },
+    { id: "100100100100100107", name: "staff", type: 0, position: 6 },
+  ],
+  roles: [
+    { id: "200200200200200201", name: "Membro", color: 0x648de5, position: 5, managed: false },
+    { id: "200200200200200202", name: "Comunidade", color: 0x34b878, position: 4, managed: false },
+    { id: "200200200200200203", name: "Visitante", color: 0x8c919a, position: 3, managed: false },
+    { id: "200200200200200204", name: "Novato", color: 0xf5841f, position: 2, managed: false },
+    { id: "200200200200200205", name: "Bot", color: 0x9eb7e5, position: 1, managed: false },
+  ],
+};
+
+const PREVIEW_MEMOS: readonly string[] = [
+  "A comunidade faz encontros semanais às sextas às 20h.",
+  "O canal #ajuda é focado em dúvidas sobre Fluxer e bots.",
 ];
 
-const DEFAULT_ROLES: readonly string[] = [
-  "@Membro",
-  "@Visitante",
-  "@Comunidade",
-  "@Bot",
-];
+const PREVIEW_AI_RUNTIME: AiRuntimeInfo = {
+  enabled: true,
+  accountsCount: 2,
+  classifierEnabled: true,
+  models: {
+    ultraFast: "gemma-4-26b-a4b-it",
+    fast: "glm-4.7-flash",
+    agent: "glm-4.7-flash",
+    deep: "gpt-oss-120b",
+    fallback: "gemma-4-26b-a4b-it",
+    classifier: "clef-flash",
+  },
+};
 
-const NEWBIE_ROLES: readonly string[] = ["@Novato", "@Recém-chegado", "@Visitante"];
 const DURATION_PRESETS: readonly string[] = ["10m", "1h", "24h", "3d", "7d", "30d"];
 const PREFIX_PRESETS: readonly string[] = ["a.", "!", "?", "."];
 
@@ -129,18 +282,26 @@ const DEFAULT_GUILDS: readonly GuildSettings[] = [
       canvas: true,
       web: true,
       memory: true,
-      channels: ["#papo-ia", "#geral"],
+      channels: ["100100100100100102", "100100100100100101"],
     },
     autorole: {
-      user: ["@Membro"],
-      app: ["@Bot"],
+      user: ["200200200200200201"],
+      app: ["200200200200200205"],
       all: "off",
     },
     newbie: {
       enabled: true,
-      role: "@Novato",
+      role: "200200200200200204",
       duration: "24h",
       target: "user",
+    },
+    logs: {
+      enabled: true,
+      channelId: "100100100100100105",
+      channels: { moderation: "100100100100100106" },
+      disabled: ["voice"],
+      ignoredChannels: ["100100100100100107"],
+      ignoreBots: true,
     },
   },
   {
@@ -159,14 +320,15 @@ const DEFAULT_GUILDS: readonly GuildSettings[] = [
     autorole: {
       user: "off",
       app: "off",
-      all: ["@Visitante"],
+      all: ["200200200200200203"],
     },
     newbie: {
       enabled: false,
-      role: "@Novato",
+      role: "200200200200200204",
       duration: "1h",
       target: "all",
     },
+    logs: { ...EMPTY_LOGS },
   },
 ];
 
@@ -175,6 +337,18 @@ function formatDurationMs(ms: number): string {
   if (mins % (60 * 24) === 0) return `${mins / (60 * 24)}d`;
   if (mins % 60 === 0) return `${mins / 60}h`;
   return `${Math.max(1, mins)}m`;
+}
+
+function formatRemainingMs(expiresAt: number): string {
+  const diffMs = expiresAt - Date.now();
+  if (diffMs <= 60_000) return "expirando em breve";
+  const totalMins = Math.ceil(diffMs / 60_000);
+  const days = Math.floor(totalMins / (60 * 24));
+  const hours = Math.floor((totalMins % (60 * 24)) / 60);
+  const mins = totalMins % 60;
+  if (days > 0) return hours > 0 ? `em ${days}d ${hours}h` : `em ${days}d`;
+  if (hours > 0) return mins > 0 ? `em ${hours}h ${mins}m` : `em ${hours}h`;
+  return `em ${mins}m`;
 }
 
 function parseDurationToMs(raw: string): number {
@@ -186,16 +360,89 @@ function parseDurationToMs(raw: string): number {
   return Math.min(30 * 86_400_000, Math.max(60_000, n * mult));
 }
 
+function normalizeSavedGuild(item: Partial<GuildSettings>, fallback: GuildSettings): GuildSettings {
+  return {
+    id: item.id ?? fallback.id,
+    name: item.name ?? fallback.name,
+    prefix: item.prefix ?? fallback.prefix,
+    ai: {
+      ...fallback.ai,
+      ...(item.ai ?? {}),
+      channels: Array.isArray(item.ai?.channels) ? item.ai.channels : fallback.ai.channels,
+    },
+    autorole: {
+      ...fallback.autorole,
+      ...(item.autorole ?? {}),
+    },
+    newbie: {
+      ...fallback.newbie,
+      ...(item.newbie ?? {}),
+    },
+    logs: {
+      ...fallback.logs,
+      ...(item.logs ?? {}),
+      channels: item.logs?.channels ?? fallback.logs.channels,
+      disabled: Array.isArray(item.logs?.disabled) ? item.logs.disabled : fallback.logs.disabled,
+      ignoredChannels: Array.isArray(item.logs?.ignoredChannels)
+        ? item.logs.ignoredChannels
+        : fallback.logs.ignoredChannels,
+    },
+  };
+}
+
 function loadSavedGuilds(): GuildSettings[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [...DEFAULT_GUILDS];
-    const parsed = JSON.parse(raw) as GuildSettings[];
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    const parsed = JSON.parse(raw) as Partial<GuildSettings>[];
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((item, idx) =>
+        normalizeSavedGuild(item, DEFAULT_GUILDS[idx] ?? DEFAULT_GUILDS[0]!),
+      );
+    }
   } catch {
     return [...DEFAULT_GUILDS];
   }
   return [...DEFAULT_GUILDS];
+}
+
+function mapApiConfigToGuild(
+  guildMeta: { readonly id: string; readonly name: string },
+  data: GuildConfigApiResponse,
+): GuildSettings {
+  return {
+    id: guildMeta.id,
+    name: guildMeta.name,
+    prefix: data.prefix ?? "a.",
+    ai: {
+      enabled: data.ai?.enabled ?? true,
+      style: data.ai?.style ?? "padrao",
+      cooldownSec: data.ai?.cooldownSec ?? 5,
+      canvas: data.ai?.canvas ?? true,
+      web: data.ai?.web ?? true,
+      memory: data.ai?.memory ?? true,
+      channels: data.ai?.channels ?? [],
+    },
+    autorole: {
+      user: data.autorole?.user ?? "off",
+      app: data.autorole?.app ?? "off",
+      all: data.autorole?.all ?? "off",
+    },
+    newbie: {
+      enabled: data.newbie?.enabled ?? false,
+      role: data.newbie?.roleId ?? "",
+      duration: data.newbie?.durationMs ? formatDurationMs(data.newbie.durationMs) : "24h",
+      target: data.newbie?.target ?? "user",
+    },
+    logs: {
+      enabled: data.logs?.enabled ?? false,
+      channelId: data.logs?.channelId ?? "",
+      channels: data.logs?.channels ?? {},
+      disabled: data.logs?.disabled ?? [],
+      ignoredChannels: data.logs?.ignoredChannels ?? [],
+      ignoreBots: data.logs?.ignoreBots ?? true,
+    },
+  };
 }
 
 function readAuthErrorFromHash(): string | null {
@@ -259,9 +506,21 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const [draft, setDraft] = useState<GuildSettings>(
     () => loadSavedGuilds()[0]!,
   );
+  const [guildResources, setGuildResources] = useState<GuildResources>(EMPTY_RESOURCES);
+  const [pendingNewbies, setPendingNewbies] = useState<PendingNewbiesInfo>(EMPTY_PENDING_NEWBIES);
+  const [guildMemos, setGuildMemos] = useState<readonly string[]>([]);
+  const [previewMemos, setPreviewMemos] = useState<readonly string[]>(() => [...PREVIEW_MEMOS]);
+  const [aiRuntime, setAiRuntime] = useState<AiRuntimeInfo | null>(null);
   const [customChannel, setCustomChannel] = useState("");
   const [customRole, setCustomRole] = useState("");
+  const [customIgnoredChannel, setCustomIgnoredChannel] = useState("");
   const [inputHint, setInputHint] = useState<string | null>(null);
+  const [logsTestFeedback, setLogsTestFeedback] = useState<{
+    readonly tone: "ok" | "error";
+    readonly text: string;
+  } | null>(null);
+  const [testingLogs, setTestingLogs] = useState(false);
+  const [clearingMemos, setClearingMemos] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
   const [configReloadKey, setConfigReloadKey] = useState(0);
@@ -289,7 +548,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     toastTimerRef.current = window.setTimeout(() => {
       setToastOpen(false);
       toastTimerRef.current = null;
-    }, 2200);
+    }, 2400);
   };
 
   useEffect(() => {
@@ -343,64 +602,34 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     let active = true;
     setConfigLoading(true);
     setConfigError(null);
-    fetch(`/api/guilds/${selectedId}/config`, { credentials: "include" })
+    setLogsTestFeedback(null);
+
+    const fetchConfig = fetch(`/api/guilds/${selectedId}/config`, {
+      credentials: "include",
+    }).then(async (res) => {
+      if (!res.ok) {
+        throw new Error(`Erro HTTP ${res.status}`);
+      }
+      return (await res.json()) as GuildConfigApiResponse;
+    });
+
+    const fetchResources = fetch(`/api/guilds/${selectedId}/resources`, {
+      credentials: "include",
+    })
       .then(async (res) => {
-        if (!res.ok) {
-          throw new Error(`Erro HTTP ${res.status}`);
-        }
-        return (await res.json()) as {
-          prefix?: string;
-          ai?: {
-            enabled?: boolean;
-            style?: GuildAiStyle;
-            cooldownSec?: number;
-            canvas?: boolean;
-            web?: boolean;
-            memory?: boolean;
-            channels?: string[];
-          };
-          autorole?: {
-            user?: string[] | "off";
-            app?: string[] | "off";
-            all?: string[] | "off";
-          };
-          newbie?: {
-            enabled?: boolean;
-            roleId?: string;
-            durationMs?: number;
-            target?: NewbieTarget;
-          } | null;
+        if (!res.ok) return EMPTY_RESOURCES;
+        const parsed = (await res.json()) as Partial<GuildResources>;
+        return {
+          channels: Array.isArray(parsed.channels) ? parsed.channels : [],
+          roles: Array.isArray(parsed.roles) ? parsed.roles : [],
         };
       })
-      .then((data) => {
+      .catch(() => EMPTY_RESOURCES);
+
+    Promise.all([fetchConfig, fetchResources])
+      .then(([data, resources]) => {
         if (!active) return;
-        const loaded: GuildSettings = {
-          id: guildMeta.id,
-          name: guildMeta.name,
-          prefix: data.prefix ?? "a.",
-          ai: {
-            enabled: data.ai?.enabled ?? true,
-            style: data.ai?.style ?? "padrao",
-            cooldownSec: data.ai?.cooldownSec ?? 5,
-            canvas: data.ai?.canvas ?? true,
-            web: data.ai?.web ?? true,
-            memory: data.ai?.memory ?? true,
-            channels: data.ai?.channels ?? [],
-          },
-          autorole: {
-            user: data.autorole?.user ?? "off",
-            app: data.autorole?.app ?? "off",
-            all: data.autorole?.all ?? "off",
-          },
-          newbie: {
-            enabled: data.newbie?.enabled ?? false,
-            role: data.newbie?.roleId ?? "",
-            duration: data.newbie?.durationMs
-              ? formatDurationMs(data.newbie.durationMs)
-              : "24h",
-            target: data.newbie?.target ?? "user",
-          },
-        };
+        const loaded = mapApiConfigToGuild(guildMeta, data);
         setSavedGuilds((prev) => {
           const exists = prev.some((g) => g.id === loaded.id);
           return exists
@@ -408,6 +637,10 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
             : [...prev, loaded];
         });
         setDraft(loaded);
+        setGuildResources(resources);
+        setPendingNewbies(data.pendingNewbies ?? EMPTY_PENDING_NEWBIES);
+        setGuildMemos(Array.isArray(data.guildMemos) ? data.guildMemos : []);
+        setAiRuntime(data.aiRuntime ?? null);
         setSaveMessage(null);
         setConfigLoading(false);
       })
@@ -433,8 +666,54 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     if (!isLive) {
       setDraft(savedCurrent);
       setSaveMessage(null);
+      setLogsTestFeedback(null);
     }
   }, [savedCurrent, isLive]);
+
+  const activeResources = isLive ? guildResources : PREVIEW_RESOURCES;
+  const activeMemos = isLive ? guildMemos : previewMemos;
+  const activeAiRuntime = isLive ? aiRuntime : PREVIEW_AI_RUNTIME;
+  const activePendingNewbies = useMemo<PendingNewbiesInfo>(() => {
+    if (isLive) return pendingNewbies;
+    const now = Date.now();
+    return {
+      count: 2,
+      entries: [
+        { userId: "300300300300300301", roleId: "200200200200200204", expiresAt: now + 4 * 3_600_000 },
+        { userId: "300300300300300302", roleId: "200200200200200204", expiresAt: now + 18 * 3_600_000 },
+      ],
+    };
+  }, [isLive, pendingNewbies]);
+
+  const channelMap = useMemo(() => {
+    const map = new Map<string, GuildChannel>();
+    for (const ch of activeResources.channels) map.set(ch.id, ch);
+    return map;
+  }, [activeResources.channels]);
+
+  const roleMap = useMemo(() => {
+    const map = new Map<string, GuildRole>();
+    for (const role of activeResources.roles) map.set(role.id, role);
+    return map;
+  }, [activeResources.roles]);
+
+  const formatChannelLabel = useCallback(
+    (id: string): string => {
+      const found = channelMap.get(id);
+      if (found) return `#${found.name}`;
+      return id.startsWith("#") ? id : `#${id}`;
+    },
+    [channelMap],
+  );
+
+  const formatRoleLabel = useCallback(
+    (id: string): string => {
+      const found = roleMap.get(id);
+      if (found) return `@${found.name}`;
+      return id.startsWith("@") ? id : `@${id}`;
+    },
+    [roleMap],
+  );
 
   const liveGuildsWithBot = useMemo(
     () => auth.guilds.filter((g) => g.botPresent),
@@ -495,6 +774,22 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     setSaveMessage(null);
     if (isLive) {
       try {
+        const cleanLogChannelId = ID_RE.test(draft.logs.channelId.trim())
+          ? draft.logs.channelId.trim()
+          : undefined;
+        const cleanCategoryChannels: Partial<Record<LogCategory, string>> = {};
+        for (const cat of LOG_CATEGORIES) {
+          const cid = draft.logs.channels[cat.id]?.trim();
+          if (cid && ID_RE.test(cid)) cleanCategoryChannels[cat.id] = cid;
+        }
+        const cleanIgnored = draft.logs.ignoredChannels.filter((c) => ID_RE.test(c));
+        const hasLogsConfig =
+          Boolean(cleanLogChannelId) ||
+          Object.keys(cleanCategoryChannels).length > 0 ||
+          draft.logs.disabled.length > 0 ||
+          cleanIgnored.length > 0 ||
+          draft.logs.ignoreBots === false;
+
         const res = await fetch(`/api/guilds/${draft.id}/config`, {
           method: "PUT",
           credentials: "include",
@@ -508,37 +803,54 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
               canvas: draft.ai.canvas,
               web: draft.ai.web,
               memory: draft.ai.memory,
-              channels: draft.ai.channels.filter((c) => /^\d+$/.test(c)),
+              channels: draft.ai.channels.filter((c) => ID_RE.test(c)),
             },
             autorole: {
               user:
                 draft.autorole.user === "off"
                   ? "off"
-                  : draft.autorole.user.filter((r) => /^\d+$/.test(r)),
+                  : draft.autorole.user.filter((r) => ID_RE.test(r)),
               app:
                 draft.autorole.app === "off"
                   ? "off"
-                  : draft.autorole.app.filter((r) => /^\d+$/.test(r)),
+                  : draft.autorole.app.filter((r) => ID_RE.test(r)),
               all:
                 draft.autorole.all === "off"
                   ? "off"
-                  : draft.autorole.all.filter((r) => /^\d+$/.test(r)),
+                  : draft.autorole.all.filter((r) => ID_RE.test(r)),
             },
-            newbie:
-              draft.newbie.enabled && /^\d+$/.test(draft.newbie.role.trim())
-                ? {
-                    enabled: true,
-                    roleId: draft.newbie.role.trim(),
-                    durationMs: parseDurationToMs(draft.newbie.duration),
-                    target: draft.newbie.target,
-                  }
-                : null,
+            newbie: ID_RE.test(draft.newbie.role.trim())
+              ? {
+                  enabled: draft.newbie.enabled,
+                  roleId: draft.newbie.role.trim(),
+                  durationMs: parseDurationToMs(draft.newbie.duration),
+                  target: draft.newbie.target,
+                }
+              : null,
+            logs: hasLogsConfig
+              ? {
+                  enabled: draft.logs.enabled,
+                  ...(cleanLogChannelId ? { channelId: cleanLogChannelId } : {}),
+                  ...(Object.keys(cleanCategoryChannels).length > 0
+                    ? { channels: cleanCategoryChannels }
+                    : {}),
+                  ...(draft.logs.disabled.length > 0 ? { disabled: draft.logs.disabled } : {}),
+                  ...(cleanIgnored.length > 0 ? { ignoredChannels: cleanIgnored } : {}),
+                  ignoreBots: draft.logs.ignoreBots,
+                }
+              : null,
           }),
         });
         if (!res.ok) throw new Error("Save failed");
+        const updated = (await res.json()) as GuildConfigApiResponse;
+        const normalized = mapApiConfigToGuild({ id: draft.id, name: draft.name }, updated);
         setSavedGuilds((prev) =>
-          prev.map((item) => (item.id === draft.id ? draft : item)),
+          prev.map((item) => (item.id === normalized.id ? normalized : item)),
         );
+        setDraft(normalized);
+        if (updated.pendingNewbies) setPendingNewbies(updated.pendingNewbies);
+        if (Array.isArray(updated.guildMemos)) setGuildMemos(updated.guildMemos);
+        if (updated.aiRuntime) setAiRuntime(updated.aiRuntime);
         showToast("Alterações salvas no bot.", "ok");
       } catch {
         showToast("Erro ao salvar no servidor. Tente novamente.", "error");
@@ -564,18 +876,108 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const handleReset = () => {
     setDraft(savedCurrent);
     setSaveMessage(null);
+    setLogsTestFeedback(null);
   };
 
-  const toggleChannel = (channel: string) => {
+  const handleClearMemos = async () => {
+    setClearingMemos(true);
+    if (!isLive) {
+      setPreviewMemos([]);
+      setClearingMemos(false);
+      showToast("Memórias da prévia limpas.", "ok");
+      return;
+    }
+    try {
+      const res = await fetch(`/api/guilds/${draft.id}/memos`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Clear memos failed");
+      setGuildMemos([]);
+      showToast("Memórias do servidor limpas.", "ok");
+    } catch {
+      showToast("Não foi possível limpar as memórias.", "error");
+    } finally {
+      setClearingMemos(false);
+    }
+  };
+
+  const resolvedDraftLogChannel = useMemo(() => {
+    const cleanDefault = draft.logs.channelId.trim();
+    const pick = (cat: LogCategory): string | undefined => {
+      if (draft.logs.disabled.includes(cat)) return undefined;
+      const dedicated = draft.logs.channels[cat]?.trim();
+      return dedicated || (cleanDefault || undefined);
+    };
+    return (
+      pick("moderation") ??
+      pick("messages") ??
+      pick("members") ??
+      pick("server") ??
+      pick("voice") ??
+      (cleanDefault || undefined)
+    );
+  }, [draft.logs]);
+
+  const handleSendLogsTest = async () => {
+    setTestingLogs(true);
+    setLogsTestFeedback(null);
+    if (!isLive) {
+      const channelLabel = resolvedDraftLogChannel
+        ? formatChannelLabel(resolvedDraftLogChannel)
+        : "#logs";
+      setTestingLogs(false);
+      setLogsTestFeedback({
+        tone: "ok",
+        text: `Prévia: embed de teste simulado em ${channelLabel}.`,
+      });
+      return;
+    }
+    try {
+      const payload =
+        resolvedDraftLogChannel && ID_RE.test(resolvedDraftLogChannel)
+          ? { channelId: resolvedDraftLogChannel }
+          : {};
+      const res = await fetch(`/api/guilds/${draft.id}/logs/test`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        channelId?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        const message = data.error || "Não foi possível enviar o teste.";
+        setLogsTestFeedback({ tone: "error", text: message });
+        showToast(message, "error");
+        return;
+      }
+      const label = data.channelId ? formatChannelLabel(data.channelId) : "canal configurado";
+      const okMsg = `Embed de teste enviado em ${label}.`;
+      setLogsTestFeedback({ tone: "ok", text: okMsg });
+      showToast(okMsg, "ok");
+    } catch {
+      const errMsg = "Falha de rede ao enviar teste de logs.";
+      setLogsTestFeedback({ tone: "error", text: errMsg });
+      showToast(errMsg, "error");
+    } finally {
+      setTestingLogs(false);
+    }
+  };
+
+  const toggleAiChannel = (channelId: string) => {
     setDraft((prev) => {
-      const exists = prev.ai.channels.includes(channel);
+      const exists = prev.ai.channels.includes(channelId);
       return {
         ...prev,
         ai: {
           ...prev.ai,
           channels: exists
-            ? prev.ai.channels.filter((c) => c !== channel)
-            : [...prev.ai.channels, channel].slice(0, 20),
+            ? prev.ai.channels.filter((c) => c !== channelId)
+            : [...prev.ai.channels, channelId].slice(0, 20),
         },
       };
     });
@@ -584,15 +986,14 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const addCustomChannel = () => {
     const clean = customChannel.trim();
     if (!clean) return;
-    if (isLive && !/^\d+$/.test(clean)) {
-      setInputHint("No modo conectado ao Fluxer, informe o ID numérico do canal.");
+    if (isLive && !ID_RE.test(clean)) {
+      setInputHint("Informe o ID numérico do canal.");
       return;
     }
     setInputHint(null);
-    const formatted =
-      clean.startsWith("#") || /^\d+$/.test(clean) ? clean : `#${clean}`;
+    const formatted = clean.startsWith("#") || ID_RE.test(clean) ? clean : `#${clean}`;
     if (!draft.ai.channels.includes(formatted)) {
-      toggleChannel(formatted);
+      toggleAiChannel(formatted);
     }
     setCustomChannel("");
   };
@@ -603,25 +1004,22 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
       autorole: {
         ...prev.autorole,
         [category]: enabled
-          ? Array.isArray(prev.autorole[category]) &&
-            prev.autorole[category].length > 0
+          ? Array.isArray(prev.autorole[category]) && prev.autorole[category].length > 0
             ? prev.autorole[category]
-            : isLive
-              ? []
-              : [category === "app" ? "@Bot" : "@Membro"]
+            : []
           : "off",
       },
     }));
   };
 
-  const toggleAutoroleItem = (category: AutoroleCategory, role: string) => {
+  const toggleAutoroleItem = (category: AutoroleCategory, roleId: string) => {
     setDraft((prev) => {
       const current = prev.autorole[category];
       const list = Array.isArray(current) ? current : [];
-      const exists = list.includes(role);
+      const exists = list.includes(roleId);
       const next = exists
-        ? list.filter((item) => item !== role)
-        : [...list, role].slice(0, 15);
+        ? list.filter((item) => item !== roleId)
+        : [...list, roleId].slice(0, 15);
       return {
         ...prev,
         autorole: {
@@ -635,23 +1033,149 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const addCustomAutorole = (category: AutoroleCategory) => {
     const clean = customRole.trim();
     if (!clean) return;
-    if (isLive && !/^\d+$/.test(clean)) {
-      setInputHint("No modo conectado ao Fluxer, informe o ID numérico do cargo.");
+    if (isLive && !ID_RE.test(clean)) {
+      setInputHint("Informe o ID numérico do cargo.");
       return;
     }
     setInputHint(null);
-    const formatted =
-      clean.startsWith("@") || /^\d+$/.test(clean) ? clean : `@${clean}`;
+    const formatted = clean.startsWith("@") || ID_RE.test(clean) ? clean : `@${clean}`;
     toggleAutoroleItem(category, formatted);
     setCustomRole("");
   };
 
-  const allKnownChannels = useMemo(
-    () =>
-      isLive
-        ? [...draft.ai.channels]
-        : [...new Set([...DEFAULT_CHANNELS, ...draft.ai.channels])],
-    [draft.ai.channels, isLive],
+  const selectLogsDefaultChannel = (channelId: string) => {
+    setLogsTestFeedback(null);
+    setDraft((prev) => {
+      const nextChannel = prev.logs.channelId === channelId ? "" : channelId;
+      const shouldAutoEnable =
+        Boolean(nextChannel) &&
+        !prev.logs.enabled &&
+        !prev.logs.channelId &&
+        Object.keys(prev.logs.channels).length === 0;
+      return {
+        ...prev,
+        logs: {
+          ...prev.logs,
+          enabled: shouldAutoEnable ? true : prev.logs.enabled,
+          channelId: nextChannel,
+        },
+      };
+    });
+  };
+
+  const toggleLogCategory = (cat: LogCategory) => {
+    setDraft((prev) => {
+      const isDisabled = prev.logs.disabled.includes(cat);
+      return {
+        ...prev,
+        logs: {
+          ...prev.logs,
+          disabled: isDisabled
+            ? prev.logs.disabled.filter((item) => item !== cat)
+            : [...prev.logs.disabled, cat],
+        },
+      };
+    });
+  };
+
+  const setLogCategoryChannel = (cat: LogCategory, channelId: string) => {
+    setLogsTestFeedback(null);
+    setDraft((prev) => {
+      const nextChannels: Partial<Record<LogCategory, string>> = { ...prev.logs.channels };
+      if (!channelId || nextChannels[cat] === channelId) {
+        delete nextChannels[cat];
+      } else {
+        nextChannels[cat] = channelId;
+      }
+      const shouldAutoEnable =
+        Boolean(nextChannels[cat]) &&
+        !prev.logs.enabled &&
+        !prev.logs.channelId &&
+        Object.keys(prev.logs.channels).length === 0;
+      return {
+        ...prev,
+        logs: {
+          ...prev.logs,
+          enabled: shouldAutoEnable ? true : prev.logs.enabled,
+          channels: nextChannels,
+        },
+      };
+    });
+  };
+
+  const toggleIgnoredLogChannel = (channelId: string) => {
+    setDraft((prev) => {
+      const exists = prev.logs.ignoredChannels.includes(channelId);
+      return {
+        ...prev,
+        logs: {
+          ...prev.logs,
+          ignoredChannels: exists
+            ? prev.logs.ignoredChannels.filter((c) => c !== channelId)
+            : [...prev.logs.ignoredChannels, channelId].slice(0, 30),
+        },
+      };
+    });
+  };
+
+  const addCustomIgnoredChannel = () => {
+    const clean = customIgnoredChannel.trim();
+    if (!clean) return;
+    if (isLive && !ID_RE.test(clean)) {
+      setInputHint("Informe o ID numérico do canal a ignorar.");
+      return;
+    }
+    setInputHint(null);
+    const formatted = clean.startsWith("#") || ID_RE.test(clean) ? clean : `#${clean}`;
+    if (!draft.logs.ignoredChannels.includes(formatted)) {
+      toggleIgnoredLogChannel(formatted);
+    }
+    setCustomIgnoredChannel("");
+  };
+
+  const aiChannelIds = useMemo(
+    () => [
+      ...new Set([
+        ...activeResources.channels.map((c) => c.id),
+        ...draft.ai.channels,
+      ]),
+    ],
+    [activeResources.channels, draft.ai.channels],
+  );
+
+  const logsChannelIds = useMemo(
+    () => [
+      ...new Set([
+        ...activeResources.channels.map((c) => c.id),
+        ...(draft.logs.channelId ? [draft.logs.channelId] : []),
+      ]),
+    ],
+    [activeResources.channels, draft.logs.channelId],
+  );
+
+  const logsIgnoredIds = useMemo(
+    () => [
+      ...new Set([
+        ...activeResources.channels.map((c) => c.id),
+        ...draft.logs.ignoredChannels,
+      ]),
+    ],
+    [activeResources.channels, draft.logs.ignoredChannels],
+  );
+
+  const newbieRoleIds = useMemo(
+    () => [
+      ...new Set([
+        ...activeResources.roles.map((r) => r.id),
+        ...(draft.newbie.role.trim() ? [draft.newbie.role.trim()] : []),
+      ]),
+    ],
+    [activeResources.roles, draft.newbie.role],
+  );
+
+  const dedicatedOverridesCount = useMemo(
+    () => Object.values(draft.logs.channels).filter(Boolean).length,
+    [draft.logs.channels],
   );
 
   if (auth.loading && !previewMode) {
@@ -688,7 +1212,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
             </CardTitle>
             <CardDescription className="max-w-md text-base">
               Conecte sua conta do Fluxer para escolher um servidor e configurar
-              o agente, autorole, novato e prefixo do Ace.
+              o agente, autorole, novato, logs e prefixo do Ace.
             </CardDescription>
           </CardHeader>
 
@@ -896,6 +1420,12 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const sectionStatus = (id: DashboardSection): string => {
     if (id === "ai") return draft.ai.enabled ? "Ativo" : "Off";
     if (id === "newbie") return draft.newbie.enabled ? draft.newbie.duration : "Off";
+    if (id === "logs") {
+      if (!draft.logs.enabled) return "Off";
+      const hasChannel =
+        Boolean(draft.logs.channelId.trim()) || dedicatedOverridesCount > 0;
+      return hasChannel ? "Ativo" : "Sem canal";
+    }
     if (id === "general") return draft.prefix || "a.";
     const activeCount = (["user", "app", "all"] as const).filter(
       (k) => Array.isArray(draft.autorole[k]) && draft.autorole[k].length > 0,
@@ -969,7 +1499,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
         {!auth.user && (
           <div className="mt-auto pt-4">
             <Button
-              variant="primary"
+              variant="solid"
               size="sm"
               className="w-full"
               render={<a href="/api/auth/login" />}
@@ -996,7 +1526,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                 Carregando configurações de {activeLiveGuild?.name ?? activeGuildName}...
               </CardTitle>
               <CardDescription className="max-w-md">
-                Buscando prefixo, agente, autorole e cargo de novato direto no{" "}
+                Buscando prefixo, agente, autorole, novato, logs e canais direto no{" "}
                 {botLabel}.
               </CardDescription>
             </CardHeader>
@@ -1023,173 +1553,351 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
           <>
             {activeSection === "ai" && (
               <div className="flex flex-col gap-5">
-              <Card variant="outline" className="p-6">
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <CardTitle>Agente no servidor</CardTitle>
-                      <CardDescription>
-                        Controla se o Ace responde quando mencionado com @Ace.
-                      </CardDescription>
-                    </div>
-                    <Switch
-                      aria-label="Estado do agente no servidor"
-                      checked={draft.ai.enabled}
-                      onCheckedChange={(checked) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          ai: { ...prev.ai, enabled: checked },
-                        }))
-                      }
-                    />
-                  </div>
-                </CardHeader>
-
-                <Separator decorative />
-
-                <CardContent
-                  className={
-                    draft.ai.enabled
-                      ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
-                      : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
-                  }
-                >
-                  <div className="flex flex-col gap-2">
-                    <span className="text-sm font-medium text-fg">
-                      Estilo de resposta
-                    </span>
-                    <Segmented
-                      aria-label="Estilo de resposta do agente"
-                      value={draft.ai.style}
-                      onValueChange={(value) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          ai: { ...prev.ai, style: value as GuildAiStyle },
-                        }))
-                      }
-                      fill
-                    >
-                      <SegmentedItem value="padrao">Padrão</SegmentedItem>
-                      <SegmentedItem value="curto">Curto</SegmentedItem>
-                      <SegmentedItem value="tecnico">Técnico</SegmentedItem>
-                    </Segmented>
-                  </div>
-
-                  <div className="max-w-xs">
-                    <Field name="ai-cooldown">
-                      <FieldLabel>Cooldown por usuário (segundos)</FieldLabel>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={120}
-                        value={String(draft.ai.cooldownSec)}
-                        onValueChange={(raw) => {
-                          const parsed = Number.parseInt(raw, 10);
-                          const clamped = Number.isFinite(parsed)
-                            ? Math.min(120, Math.max(1, parsed))
-                            : 5;
+                <Card variant="outline" className="p-6">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <CardTitle>Agente no servidor</CardTitle>
+                        <CardDescription>
+                          Controla se o Ace responde quando mencionado com @Ace.
+                        </CardDescription>
+                      </div>
+                      <Switch
+                        aria-label="Estado do agente no servidor"
+                        checked={draft.ai.enabled}
+                        onCheckedChange={(checked) =>
                           setDraft((prev) => ({
                             ...prev,
-                            ai: { ...prev.ai, cooldownSec: clamped },
-                          }));
-                        }}
+                            ai: { ...prev.ai, enabled: checked },
+                          }))
+                        }
                       />
-                      <FieldDescription>
-                        Entre 1 e 120 segundos entre mensagens da mesma pessoa.
-                      </FieldDescription>
-                    </Field>
-                  </div>
-
-                  <div className="flex flex-col gap-2.5">
-                    <span className="text-sm font-medium text-fg">
-                      Recursos ativos
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Recursos do agente"
-                      className="flex flex-wrap gap-2"
-                    >
-                      <Chip
-                        pressed={draft.ai.canvas}
-                        onPressedChange={(pressed) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            ai: { ...prev.ai, canvas: pressed },
-                          }))
-                        }
-                      >
-                        Gráficos e imagens
-                      </Chip>
-                      <Chip
-                        pressed={draft.ai.web}
-                        onPressedChange={(pressed) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            ai: { ...prev.ai, web: pressed },
-                          }))
-                        }
-                      >
-                        Pesquisa na web
-                      </Chip>
-                      <Chip
-                        pressed={draft.ai.memory}
-                        onPressedChange={(pressed) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            ai: { ...prev.ai, memory: pressed },
-                          }))
-                        }
-                      >
-                        Memória do servidor
-                      </Chip>
                     </div>
-                  </div>
+                  </CardHeader>
 
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-0.5">
+                  <Separator decorative />
+
+                  <CardContent
+                    className={
+                      draft.ai.enabled
+                        ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                        : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                    }
+                  >
+                    <div className="flex flex-col gap-2">
                       <span className="text-sm font-medium text-fg">
-                        Canais permitidos
+                        Estilo de resposta
                       </span>
-                      <span className="text-xs text-fg-2">
-                        Deixe nenhum selecionado para permitir em todos os
-                        canais (máximo de 20).
-                      </span>
+                      <Segmented
+                        aria-label="Estilo de resposta do agente"
+                        value={draft.ai.style}
+                        onValueChange={(value) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            ai: { ...prev.ai, style: value as GuildAiStyle },
+                          }))
+                        }
+                        fill
+                      >
+                        <SegmentedItem value="padrao">Padrão</SegmentedItem>
+                        <SegmentedItem value="curto">Curto</SegmentedItem>
+                        <SegmentedItem value="tecnico">Técnico</SegmentedItem>
+                      </Segmented>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {allKnownChannels.map((channel) => (
+                    <div className="max-w-xs">
+                      <Field name="ai-cooldown">
+                        <FieldLabel>Cooldown por usuário (segundos)</FieldLabel>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={String(draft.ai.cooldownSec)}
+                          onValueChange={(raw) => {
+                            const parsed = Number.parseInt(raw, 10);
+                            const clamped = Number.isFinite(parsed)
+                              ? Math.min(120, Math.max(1, parsed))
+                              : 5;
+                            setDraft((prev) => ({
+                              ...prev,
+                              ai: { ...prev.ai, cooldownSec: clamped },
+                            }));
+                          }}
+                        />
+                        <FieldDescription>
+                          Entre 1 e 120 segundos entre mensagens da mesma pessoa.
+                        </FieldDescription>
+                      </Field>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5">
+                      <span className="text-sm font-medium text-fg">
+                        Recursos ativos
+                      </span>
+                      <div
+                        role="group"
+                        aria-label="Recursos do agente"
+                        className="flex flex-wrap gap-2"
+                      >
                         <Chip
-                          key={channel}
-                          pressed={draft.ai.channels.includes(channel)}
-                          onPressedChange={() => toggleChannel(channel)}
+                          pressed={draft.ai.canvas}
+                          onPressedChange={(pressed) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              ai: { ...prev.ai, canvas: pressed },
+                            }))
+                          }
                         >
-                          {channel}
+                          Gráficos e imagens
                         </Chip>
-                      ))}
+                        <Chip
+                          pressed={draft.ai.web}
+                          onPressedChange={(pressed) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              ai: { ...prev.ai, web: pressed },
+                            }))
+                          }
+                        >
+                          Pesquisa na web
+                        </Chip>
+                        <Chip
+                          pressed={draft.ai.memory}
+                          onPressedChange={(pressed) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              ai: { ...prev.ai, memory: pressed },
+                            }))
+                          }
+                        >
+                          Memória do servidor
+                        </Chip>
+                      </div>
                     </div>
 
-                    <div className="flex max-w-sm items-center gap-2">
-                      <Input
-                        aria-label={
-                          isLive
-                            ? "Adicionar canal por ID numérico"
-                            : "Adicionar canal por nome ou ID"
-                        }
-                        value={customChannel}
-                        onValueChange={(val) => {
-                          setCustomChannel(val);
-                          if (inputHint) setInputHint(null);
-                        }}
-                        placeholder={
-                          isLive ? "ID numérico do canal" : "#novo-canal ou ID"
-                        }
-                      />
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Canais permitidos
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          Deixe nenhum selecionado para permitir em todos os
+                          canais (máximo de 20).
+                        </span>
+                      </div>
+
+                      {aiChannelIds.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {aiChannelIds.map((channelId) => (
+                            <Chip
+                              key={channelId}
+                              pressed={draft.ai.channels.includes(channelId)}
+                              onPressedChange={() => toggleAiChannel(channelId)}
+                            >
+                              {formatChannelLabel(channelId)}
+                            </Chip>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-fg-3">
+                          Nenhum canal listado. Informe um ID numérico abaixo se quiser restringir.
+                        </p>
+                      )}
+
+                      <div className="flex max-w-sm items-center gap-2">
+                        <Input
+                          aria-label="Adicionar canal por ID numérico"
+                          value={customChannel}
+                          onValueChange={(val) => {
+                            setCustomChannel(val);
+                            if (inputHint) setInputHint(null);
+                          }}
+                          placeholder="Adicionar por ID do canal"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={addCustomChannel}
+                        >
+                          Adicionar
+                        </Button>
+                      </div>
+                      {inputHint && (
+                        <p role="alert" className="text-xs text-danger-text">
+                          {inputHint}
+                        </p>
+                      )}
+                    </div>
+                  </CardContent>
+
+                  {activeAiRuntime && (
+                    <>
+                      <Separator decorative />
+                      <CardFooter className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs text-fg-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={activeAiRuntime.enabled ? "success" : "neutral"}>
+                            {activeAiRuntime.enabled ? "IA online" : "IA desativada"}
+                          </Badge>
+                          {activeAiRuntime.enabled && (
+                            <span className="font-mono">
+                              {activeAiRuntime.accountsCount} conta
+                              {activeAiRuntime.accountsCount === 1 ? "" : "s"}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono">
+                          rápido: {activeAiRuntime.models.fast} · profundo:{" "}
+                          {activeAiRuntime.models.deep}
+                        </span>
+                      </CardFooter>
+                    </>
+                  )}
+                </Card>
+
+                <Card variant="outline" className="p-6">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <CardTitle>Memórias do servidor</CardTitle>
+                          <Badge variant="neutral">{activeMemos.length}</Badge>
+                        </div>
+                        <CardDescription>
+                          Fatos salvos pelo Ace para manter contexto nas conversas deste servidor.
+                        </CardDescription>
+                      </div>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={addCustomChannel}
+                        pending={clearingMemos}
+                        disabled={activeMemos.length === 0}
+                        icon={<Icon icon={Delete} size={16} />}
+                        onClick={() => void handleClearMemos()}
                       >
-                        Adicionar
+                        Limpar memórias
+                      </Button>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent>
+                    {activeMemos.length === 0 ? (
+                      <p className="text-sm text-fg-3">
+                        Nenhuma memória registrada para este servidor ainda.
+                      </p>
+                    ) : (
+                      <ul
+                        role="list"
+                        className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface"
+                      >
+                        {activeMemos.map((memo, index) => (
+                          <li
+                            key={`${index}-${memo.slice(0, 24)}`}
+                            className="px-4 py-3 text-sm text-fg"
+                          >
+                            {memo}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            {activeSection === "autorole" && (
+              <div className="flex flex-col gap-4">
+                {AUTOROLE_META.map((cat) => {
+                  const value = draft.autorole[cat.key];
+                  const enabled = Array.isArray(value);
+                  const activeRoles = Array.isArray(value) ? value : [];
+                  const roleChoices = [
+                    ...new Set([
+                      ...activeResources.roles.map((r) => r.id),
+                      ...activeRoles,
+                    ]),
+                  ];
+
+                  return (
+                    <Card key={cat.key} variant="outline" className="p-6">
+                      <CardHeader>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <CardTitle>{cat.title}</CardTitle>
+                            <CardDescription>{cat.description}</CardDescription>
+                          </div>
+                          <Switch
+                            aria-label={`Autorole para ${cat.title}`}
+                            checked={enabled}
+                            onCheckedChange={(checked) =>
+                              setAutoroleEnabled(cat.key, checked)
+                            }
+                          />
+                        </div>
+                      </CardHeader>
+
+                      {enabled && (
+                        <CardContent className="flex flex-col gap-3">
+                          {roleChoices.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {roleChoices.map((roleId) => (
+                                <Chip
+                                  key={roleId}
+                                  pressed={activeRoles.includes(roleId)}
+                                  onPressedChange={() =>
+                                    toggleAutoroleItem(cat.key, roleId)
+                                  }
+                                >
+                                  {formatRoleLabel(roleId)}
+                                </Chip>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-fg-3">
+                              Nenhum cargo carregado ainda. Informe o ID numérico abaixo.
+                            </p>
+                          )}
+                        </CardContent>
+                      )}
+                    </Card>
+                  );
+                })}
+
+                <Card variant="surface" className="p-5">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="min-w-0 flex-1 sm:max-w-xs">
+                        <Field name="custom-role">
+                          <FieldLabel>Adicionar cargo por ID numérico</FieldLabel>
+                          <Input
+                            value={customRole}
+                            onValueChange={(val) => {
+                              setCustomRole(val);
+                              if (inputHint) setInputHint(null);
+                            }}
+                            placeholder="ID numérico do cargo"
+                          />
+                        </Field>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => addCustomAutorole("user")}
+                      >
+                        + Pessoas
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => addCustomAutorole("app")}
+                      >
+                        + Bots
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => addCustomAutorole("all")}
+                      >
+                        + Todos
                       </Button>
                     </div>
                     {inputHint && (
@@ -1198,340 +1906,595 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       </p>
                     )}
                   </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
+                </Card>
+              </div>
+            )}
 
-          {activeSection === "autorole" && (
-            <div className="flex flex-col gap-4">
-              {AUTOROLE_META.map((cat) => {
-                const value = draft.autorole[cat.key];
-                const enabled = Array.isArray(value);
-                const activeRoles = Array.isArray(value) ? value : [];
-                const roleChoices = isLive
-                  ? activeRoles
-                  : [...new Set([...DEFAULT_ROLES, ...activeRoles])];
-
-                return (
-                  <Card key={cat.key} variant="outline" className="p-6">
-                    <CardHeader>
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <CardTitle>{cat.title}</CardTitle>
-                          <CardDescription>{cat.description}</CardDescription>
-                        </div>
-                        <Switch
-                          aria-label={`Autorole para ${cat.title}`}
-                          checked={enabled}
-                          onCheckedChange={(checked) =>
-                            setAutoroleEnabled(cat.key, checked)
-                          }
-                        />
+            {activeSection === "newbie" && (
+              <div className="flex flex-col gap-5">
+                <Card variant="outline" className="p-6">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <CardTitle>Cargo temporário de novato</CardTitle>
+                        <CardDescription>
+                          Entrega um cargo ao entrar e remove automaticamente
+                          depois do tempo definido (1m até 30d).
+                        </CardDescription>
                       </div>
-                    </CardHeader>
-
-                    {enabled && (
-                      <CardContent className="flex flex-col gap-3">
-                        {roleChoices.length > 0 ? (
-                          <div className="flex flex-wrap gap-2">
-                            {roleChoices.map((role) => (
-                              <Chip
-                                key={role}
-                                pressed={activeRoles.includes(role)}
-                                onPressedChange={() =>
-                                  toggleAutoroleItem(cat.key, role)
-                                }
-                              >
-                                {role}
-                              </Chip>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-fg-3">
-                            Nenhum cargo configurado ainda. Adicione o ID numérico abaixo.
-                          </p>
-                        )}
-                      </CardContent>
-                    )}
-                  </Card>
-                );
-              })}
-
-              <Card variant="surface" className="p-5">
-                <div className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-end gap-2">
-                    <div className="min-w-0 flex-1 sm:max-w-xs">
-                      <Field name="custom-role">
-                        <FieldLabel>
-                          {isLive
-                            ? "Adicionar cargo por ID numérico"
-                            : "Adicionar cargo personalizado"}
-                        </FieldLabel>
-                        <Input
-                          value={customRole}
-                          onValueChange={(val) => {
-                            setCustomRole(val);
-                            if (inputHint) setInputHint(null);
-                          }}
-                          placeholder={
-                            isLive
-                              ? "ID numérico do cargo"
-                              : "@Cargo ou ID do cargo"
-                          }
-                        />
-                      </Field>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => addCustomAutorole("user")}
-                    >
-                      + Pessoas
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => addCustomAutorole("app")}
-                    >
-                      + Bots
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => addCustomAutorole("all")}
-                    >
-                      + Todos
-                    </Button>
-                  </div>
-                  {inputHint && (
-                    <p role="alert" className="text-xs text-danger-text">
-                      {inputHint}
-                    </p>
-                  )}
-                </div>
-              </Card>
-            </div>
-          )}
-
-          {activeSection === "newbie" && (
-            <div className="flex flex-col gap-5">
-              <Card variant="outline" className="p-6">
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <CardTitle>Cargo temporário de novato</CardTitle>
-                      <CardDescription>
-                        Entrega um cargo ao entrar e remove automaticamente
-                        depois do tempo definido (1m até 30d).
-                      </CardDescription>
-                    </div>
-                    <Switch
-                      aria-label="Estado do cargo de novato"
-                      checked={draft.newbie.enabled}
-                      onCheckedChange={(checked) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          newbie: { ...prev.newbie, enabled: checked },
-                        }))
-                      }
-                    />
-                  </div>
-                </CardHeader>
-
-                <Separator decorative />
-
-                <CardContent
-                  className={
-                    draft.newbie.enabled
-                      ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
-                      : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
-                  }
-                >
-                  <div className="flex flex-col gap-2.5">
-                    <Field name="newbie-role">
-                      <FieldLabel>
-                        {isLive ? "ID do cargo de novato" : "Cargo de novato"}
-                      </FieldLabel>
-                      <Input
-                        value={draft.newbie.role}
-                        onValueChange={(value) =>
+                      <Switch
+                        aria-label="Estado do cargo de novato"
+                        checked={draft.newbie.enabled}
+                        onCheckedChange={(checked) =>
                           setDraft((prev) => ({
                             ...prev,
-                            newbie: { ...prev.newbie, role: value },
+                            newbie: { ...prev.newbie, enabled: checked },
                           }))
                         }
-                        placeholder={
-                          isLive
-                            ? "ID numérico do cargo"
-                            : "@Novato ou ID do cargo"
-                        }
                       />
-                    </Field>
-                    {!isLive && (
+                    </div>
+                  </CardHeader>
+
+                  <Separator decorative />
+
+                  <CardContent
+                    className={
+                      draft.newbie.enabled
+                        ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                        : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                    }
+                  >
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Cargo de novato
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          {draft.newbie.role.trim()
+                            ? `Selecionado: ${formatRoleLabel(draft.newbie.role.trim())}`
+                            : "Escolha um cargo abaixo ou informe o ID numérico."}
+                        </span>
+                      </div>
+
+                      {newbieRoleIds.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {newbieRoleIds.map((roleId) => (
+                            <Chip
+                              key={roleId}
+                              pressed={draft.newbie.role.trim() === roleId}
+                              onPressedChange={() =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  newbie: {
+                                    ...prev.newbie,
+                                    role:
+                                      prev.newbie.role.trim() === roleId
+                                        ? ""
+                                        : roleId,
+                                  },
+                                }))
+                              }
+                            >
+                              {formatRoleLabel(roleId)}
+                            </Chip>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="max-w-xs">
+                        <Field name="newbie-role">
+                          <FieldLabel>ID manual do cargo (opcional)</FieldLabel>
+                          <Input
+                            value={draft.newbie.role}
+                            onValueChange={(value) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                newbie: { ...prev.newbie, role: value },
+                              }))
+                            }
+                            placeholder="ID numérico do cargo"
+                          />
+                        </Field>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5">
+                      <Field name="newbie-duration">
+                        <FieldLabel>Duração até remover o cargo</FieldLabel>
+                        <Input
+                          value={draft.newbie.duration}
+                          onValueChange={(value) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              newbie: { ...prev.newbie, duration: value },
+                            }))
+                          }
+                          placeholder="Ex.: 24h, 3d, 7d"
+                        />
+                        <FieldDescription>
+                          Mínimo de 1 minuto (1m) e máximo de 30 dias (30d).
+                        </FieldDescription>
+                      </Field>
                       <div className="flex flex-wrap gap-2">
-                        {NEWBIE_ROLES.map((role) => (
+                        {DURATION_PRESETS.map((preset) => (
                           <Chip
-                            key={role}
-                            pressed={draft.newbie.role === role}
+                            key={preset}
+                            pressed={draft.newbie.duration === preset}
                             onPressedChange={() =>
                               setDraft((prev) => ({
                                 ...prev,
-                                newbie: { ...prev.newbie, role },
+                                newbie: { ...prev.newbie, duration: preset },
                               }))
                             }
                           >
-                            {role}
+                            {preset}
                           </Chip>
                         ))}
                       </div>
-                    )}
-                  </div>
+                    </div>
 
-                  <div className="flex flex-col gap-2.5">
-                    <Field name="newbie-duration">
-                      <FieldLabel>Duração até remover o cargo</FieldLabel>
-                      <Input
-                        value={draft.newbie.duration}
+                    <div className="flex flex-col gap-2">
+                      <span className="text-sm font-medium text-fg">
+                        Quem recebe o cargo
+                      </span>
+                      <Segmented
+                        aria-label="Público alvo do cargo de novato"
+                        value={draft.newbie.target}
                         onValueChange={(value) =>
                           setDraft((prev) => ({
                             ...prev,
-                            newbie: { ...prev.newbie, duration: value },
+                            newbie: {
+                              ...prev.newbie,
+                              target: value as NewbieTarget,
+                            },
                           }))
                         }
-                        placeholder="Ex.: 24h, 3d, 7d"
+                        fill
+                      >
+                        <SegmentedItem value="user">Pessoas</SegmentedItem>
+                        <SegmentedItem value="all">Todos</SegmentedItem>
+                        <SegmentedItem value="app">Apenas bots</SegmentedItem>
+                      </Segmented>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card variant="surface" className="p-5">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Fila de remoção automática
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          {activePendingNewbies.count === 0
+                            ? "Nenhum membro aguardando remoção do cargo de novato no momento."
+                            : `${activePendingNewbies.count} membro${activePendingNewbies.count === 1 ? "" : "s"} aguardando remoção automática.`}
+                        </span>
+                      </div>
+                      <Badge variant={activePendingNewbies.count > 0 ? "accent" : "neutral"}>
+                        {activePendingNewbies.count} pendente
+                        {activePendingNewbies.count === 1 ? "" : "s"}
+                      </Badge>
+                    </div>
+
+                    {activePendingNewbies.entries.length > 0 && (
+                      <ul
+                        role="list"
+                        className="flex flex-col divide-y divide-line rounded-panel border border-line bg-page"
+                      >
+                        {activePendingNewbies.entries.slice(0, 5).map((entry) => (
+                          <li
+                            key={`${entry.userId}:${entry.roleId}`}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                          >
+                            <span className="font-mono text-fg">
+                              ID {entry.userId} · {formatRoleLabel(entry.roleId)}
+                            </span>
+                            <span className="text-fg-3">
+                              {formatRemainingMs(entry.expiresAt)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {activeSection === "logs" && (
+              <div className="flex flex-col gap-5">
+                <Card variant="outline" className="p-6">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <CardTitle>Logs do servidor</CardTitle>
+                        <CardDescription>
+                          Registra eventos nos canais escolhidos. Mensagens dos
+                          próprios canais de log são ignoradas automaticamente.
+                        </CardDescription>
+                      </div>
+                      <Switch
+                        aria-label="Estado dos logs do servidor"
+                        checked={draft.logs.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            logs: { ...prev.logs, enabled: checked },
+                          }))
+                        }
                       />
-                      <FieldDescription>
-                        Mínimo de 1 minuto (1m) e máximo de 30 dias (30d).
-                      </FieldDescription>
-                    </Field>
-                    <div className="flex flex-wrap gap-2">
-                      {DURATION_PRESETS.map((preset) => (
-                        <Chip
-                          key={preset}
-                          pressed={draft.newbie.duration === preset}
-                          onPressedChange={() =>
+                    </div>
+                  </CardHeader>
+
+                  <Separator decorative />
+
+                  <CardContent
+                    className={
+                      draft.logs.enabled
+                        ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                        : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                    }
+                  >
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Canal padrão de logs
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          {draft.logs.channelId.trim()
+                            ? `Selecionado: ${formatChannelLabel(draft.logs.channelId.trim())}`
+                            : "Usado por todas as categorias ativas sem canal dedicado."}
+                        </span>
+                      </div>
+
+                      {logsChannelIds.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {logsChannelIds.map((channelId) => (
+                            <Chip
+                              key={channelId}
+                              pressed={draft.logs.channelId.trim() === channelId}
+                              onPressedChange={() =>
+                                selectLogsDefaultChannel(channelId)
+                              }
+                            >
+                              {formatChannelLabel(channelId)}
+                            </Chip>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="max-w-xs">
+                        <Field name="logs-default-channel">
+                          <FieldLabel>ID manual do canal (opcional)</FieldLabel>
+                          <Input
+                            value={draft.logs.channelId}
+                            onValueChange={(value) => {
+                              setLogsTestFeedback(null);
+                              setDraft((prev) => ({
+                                ...prev,
+                                logs: { ...prev.logs, channelId: value },
+                              }));
+                            }}
+                            placeholder="ID numérico do canal"
+                          />
+                        </Field>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Categorias monitoradas
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          Escolha quais eventos o Ace registra no servidor.
+                        </span>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="Categorias de logs"
+                        className="flex flex-wrap gap-2"
+                      >
+                        {LOG_CATEGORIES.map((cat) => (
+                          <Chip
+                            key={cat.id}
+                            pressed={!draft.logs.disabled.includes(cat.id)}
+                            onPressedChange={() => toggleLogCategory(cat.id)}
+                          >
+                            {cat.label}
+                          </Chip>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-panel border border-line bg-surface px-4">
+                      <Accordion>
+                        <AccordionItem value="dedicated-channels">
+                          <AccordionTrigger className="py-3 text-sm">
+                            <span className="flex items-center gap-2">
+                              <span>Canais dedicados por categoria</span>
+                              {dedicatedOverridesCount > 0 && (
+                                <Badge variant="accent">
+                                  {dedicatedOverridesCount} dedicado
+                                  {dedicatedOverridesCount === 1 ? "" : "s"}
+                                </Badge>
+                              )}
+                            </span>
+                          </AccordionTrigger>
+                          <AccordionContent>
+                            <div className="flex flex-col gap-4 pt-1">
+                              {LOG_CATEGORIES.map((cat) => {
+                                const currentOverride = draft.logs.channels[cat.id] ?? "";
+                                const categoryChannels = [
+                                  ...new Set([
+                                    ...activeResources.channels.map((c) => c.id),
+                                    ...(currentOverride ? [currentOverride] : []),
+                                  ]),
+                                ];
+                                return (
+                                  <div
+                                    key={cat.id}
+                                    className="flex flex-col gap-2 border-t border-line pt-3 first:border-t-0 first:pt-0"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-col">
+                                        <span className="text-sm font-medium text-fg">
+                                          {cat.label}
+                                        </span>
+                                        <span className="text-xs text-fg-3">
+                                          {cat.description}
+                                        </span>
+                                      </div>
+                                      <Badge variant={currentOverride ? "accent" : "neutral"}>
+                                        {currentOverride
+                                          ? formatChannelLabel(currentOverride)
+                                          : "Canal padrão"}
+                                      </Badge>
+                                    </div>
+
+                                    {categoryChannels.length > 0 ? (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        <Chip
+                                          pressed={!currentOverride}
+                                          onPressedChange={() =>
+                                            setLogCategoryChannel(cat.id, "")
+                                          }
+                                        >
+                                          Usar padrão
+                                        </Chip>
+                                        {categoryChannels.map((channelId) => (
+                                          <Chip
+                                            key={channelId}
+                                            pressed={currentOverride === channelId}
+                                            onPressedChange={() =>
+                                              setLogCategoryChannel(cat.id, channelId)
+                                            }
+                                          >
+                                            {formatChannelLabel(channelId)}
+                                          </Chip>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <div className="max-w-xs">
+                                        <Input
+                                          aria-label={`Canal dedicado para ${cat.label}`}
+                                          value={currentOverride}
+                                          onValueChange={(val) =>
+                                            setLogCategoryChannel(cat.id, val.trim())
+                                          }
+                                          placeholder="ID numérico do canal"
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
+                      </Accordion>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Canais ignorados (mensagens)
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          Edições e exclusões nestes canais não serão registradas
+                          (máximo de 30).
+                        </span>
+                      </div>
+
+                      {logsIgnoredIds.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {logsIgnoredIds.map((channelId) => (
+                            <Chip
+                              key={channelId}
+                              pressed={draft.logs.ignoredChannels.includes(channelId)}
+                              onPressedChange={() =>
+                                toggleIgnoredLogChannel(channelId)
+                              }
+                            >
+                              {formatChannelLabel(channelId)}
+                            </Chip>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex max-w-sm items-center gap-2">
+                        <Input
+                          aria-label="Adicionar canal ignorado por ID numérico"
+                          value={customIgnoredChannel}
+                          onValueChange={(val) => {
+                            setCustomIgnoredChannel(val);
+                            if (inputHint) setInputHint(null);
+                          }}
+                          placeholder="Ignorar por ID do canal"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={addCustomIgnoredChannel}
+                        >
+                          Adicionar
+                        </Button>
+                      </div>
+                      {inputHint && (
+                        <p role="alert" className="text-xs text-danger-text">
+                          {inputHint}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 rounded-panel border border-line bg-surface px-4 py-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Ignorar mensagens de bots
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          Evita ruído de mensagens editadas ou apagadas por outros bots.
+                        </span>
+                      </div>
+                      <Switch
+                        aria-label="Ignorar mensagens de bots nos logs"
+                        checked={draft.logs.ignoreBots}
+                        onCheckedChange={(checked) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            logs: { ...prev.logs, ignoreBots: checked },
+                          }))
+                        }
+                      />
+                    </div>
+                  </CardContent>
+
+                  <Separator decorative />
+
+                  <CardFooter className="flex flex-col items-stretch gap-3 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-fg">
+                          Testar envio de logs
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          {resolvedDraftLogChannel
+                            ? `Envia um embed de teste em ${formatChannelLabel(resolvedDraftLogChannel)}.`
+                            : "Selecione um canal padrão ou dedicado para habilitar o teste."}
+                        </span>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        pending={testingLogs}
+                        disabled={!resolvedDraftLogChannel}
+                        icon={<Icon icon={Send} size={16} />}
+                        onClick={() => void handleSendLogsTest()}
+                      >
+                        Enviar teste
+                      </Button>
+                    </div>
+
+                    {logsTestFeedback && (
+                      <div
+                        role={logsTestFeedback.tone === "error" ? "alert" : "status"}
+                        className={
+                          logsTestFeedback.tone === "error"
+                            ? "rounded-control border border-line bg-danger-tint px-3.5 py-2 text-xs text-danger-text"
+                            : "rounded-control border border-line bg-success-tint px-3.5 py-2 text-xs text-success-text"
+                        }
+                      >
+                        {logsTestFeedback.text}
+                      </div>
+                    )}
+                  </CardFooter>
+                </Card>
+              </div>
+            )}
+
+            {activeSection === "general" && (
+              <div className="flex flex-col gap-5">
+                <Card variant="outline" className="p-6">
+                  <CardHeader>
+                    <CardTitle>Prefixo do servidor</CardTitle>
+                    <CardDescription>
+                      Define o caractere usado antes dos comandos neste servidor.
+                    </CardDescription>
+                  </CardHeader>
+
+                  <CardContent className="flex flex-col gap-4">
+                    <div className="max-w-xs">
+                      <Field name="guild-prefix">
+                        <FieldLabel>Prefixo atual</FieldLabel>
+                        <Input
+                          value={draft.prefix}
+                          onValueChange={(value) =>
                             setDraft((prev) => ({
                               ...prev,
-                              newbie: { ...prev.newbie, duration: preset },
+                              prefix: value.replace(/\s+/g, ""),
                             }))
+                          }
+                          placeholder="a."
+                        />
+                        <FieldDescription>
+                          Não pode conter espaços. Padrão global: a.
+                        </FieldDescription>
+                      </Field>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {PREFIX_PRESETS.map((preset) => (
+                        <Chip
+                          key={preset}
+                          pressed={draft.prefix === preset}
+                          onPressedChange={() =>
+                            setDraft((prev) => ({ ...prev, prefix: preset }))
                           }
                         >
                           {preset}
                         </Chip>
                       ))}
                     </div>
-                  </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
 
-                  <div className="flex flex-col gap-2">
-                    <span className="text-sm font-medium text-fg">
-                      Quem recebe o cargo
-                    </span>
-                    <Segmented
-                      aria-label="Público alvo do cargo de novato"
-                      value={draft.newbie.target}
-                      onValueChange={(value) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          newbie: {
-                            ...prev.newbie,
-                            target: value as NewbieTarget,
-                          },
-                        }))
-                      }
-                      fill
-                    >
-                      <SegmentedItem value="user">Pessoas</SegmentedItem>
-                      <SegmentedItem value="all">Todos</SegmentedItem>
-                      <SegmentedItem value="app">Apenas bots</SegmentedItem>
-                    </Segmented>
-                  </div>
-                </CardContent>
-              </Card>
+            <div
+              className={
+                dirty
+                  ? "sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line-strong bg-page p-4 shadow-card transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
+                  : "flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4 transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
+              }
+            >
+              <span className="text-sm text-fg-2">
+                {dirty
+                  ? "Você tem alterações não salvas."
+                  : saveMessage ?? "Tudo sincronizado."}
+              </span>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!dirty || saving}
+                  onClick={handleReset}
+                >
+                  Descartar
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  pending={saving}
+                  disabled={!dirty}
+                  onClick={() => void handleSave()}
+                >
+                  Salvar alterações
+                </Button>
+              </div>
             </div>
-          )}
-
-          {activeSection === "general" && (
-            <div className="flex flex-col gap-5">
-              <Card variant="outline" className="p-6">
-                <CardHeader>
-                  <CardTitle>Prefixo do servidor</CardTitle>
-                  <CardDescription>
-                    Define o caractere usado antes dos comandos neste servidor.
-                  </CardDescription>
-                </CardHeader>
-
-                <CardContent className="flex flex-col gap-4">
-                  <div className="max-w-xs">
-                    <Field name="guild-prefix">
-                      <FieldLabel>Prefixo atual</FieldLabel>
-                      <Input
-                        value={draft.prefix}
-                        onValueChange={(value) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            prefix: value.replace(/\s+/g, ""),
-                          }))
-                        }
-                        placeholder="a."
-                      />
-                      <FieldDescription>
-                        Não pode conter espaços. Padrão global: a.
-                      </FieldDescription>
-                    </Field>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {PREFIX_PRESETS.map((preset) => (
-                      <Chip
-                        key={preset}
-                        pressed={draft.prefix === preset}
-                        onPressedChange={() =>
-                          setDraft((prev) => ({ ...prev, prefix: preset }))
-                        }
-                      >
-                        {preset}
-                      </Chip>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-
-          <div
-            className={
-              dirty
-                ? "sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line-strong bg-page p-4 shadow-card transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
-                : "flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4 transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
-            }
-          >
-            <span className="text-sm text-fg-2">
-              {dirty
-                ? "Você tem alterações não salvas."
-                : saveMessage ?? "Tudo sincronizado."}
-            </span>
-
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!dirty || saving}
-                onClick={handleReset}
-              >
-                Descartar
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                pending={saving}
-                disabled={!dirty}
-                onClick={() => void handleSave()}
-              >
-                Salvar alterações
-              </Button>
-            </div>
-          </div>
           </>
         )}
       </main>
