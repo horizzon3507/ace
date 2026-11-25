@@ -11,6 +11,8 @@
   "scripts": {
     "start": "tsx src/cli.ts start",
     "dev": "tsx src/cli.ts dev",
+    "status": "tsx src/cli.ts status",
+    "commands": "tsx src/cli.ts commands",
     "check": "yuzuha check",
     "doctor": "yuzuha doctor",
     "typecheck": "tsc --noEmit",

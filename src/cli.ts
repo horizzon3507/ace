@@ -2,18 +2,34 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { SDK, Yuzuha, YuzuhaError, type YuzuhaConfig } from 'yuzuha';
+import { loadCommands, SDK, Yuzuha, YuzuhaError, type YuzuhaConfig } from 'yuzuha';
+import { credentialConfigError, loadAiConfig } from './ai/config.js';
 import { colorEnabled, emit, explain, gatewayDetail, usage } from './cli-util.js';
-import { applyChanges, watchProject } from './dev-reload.js';
+import { stopDashboardApi } from './dashboard-api.js';
 import { watchDeploys } from './deploy-watch.js';
+import { applyChanges, watchProject } from './dev-reload.js';
 import { emoji } from './emoji.js';
 import { fillMissingEnv } from './env-file.js';
 import { prefix } from './live.js';
-import { consumeCommandMeasurement, createCommandMetricsMiddleware, logInteraction } from './metrics.js';
-import { formatBanner, formatConnecting, type Panel } from './term.js';
+import { consumeCommandMeasurement, createCommandMetricsMiddleware, logInteraction, shortModelName } from './metrics.js';
+import { stopNewbieRoleSweeper } from './newbie-role.js';
+import {
+  formatBanner,
+  formatCommandCatalog,
+  formatConnecting,
+  formatStatusReport,
+  groupCommandsByCategory,
+  type Panel,
+  type PanelAi,
+  type PanelCommand,
+  type PanelDashboard,
+  type StatusReport,
+} from './term.js';
 import { readPackageVersion } from './version.js';
 
 type Mode = 'dev' | 'start';
+
+const DEFAULT_DASHBOARD_PORT = 3480;
 
 const closeGloss: Record<number, string> = {
   1000: 'fechamento normal',
@@ -22,7 +38,25 @@ const closeGloss: Record<number, string> = {
   4004: 'token recusado',
 };
 
-async function readConfig(root: string): Promise<{ config: YuzuhaConfig; commandsPath: string }> {
+type LoadedConfig = {
+  config: YuzuhaConfig;
+  configFile: string;
+  commandsDir: string;
+  commandsPath: string;
+};
+
+async function loadDotEnv(root: string): Promise<{ loaded: boolean; error?: unknown }> {
+  try {
+    fillMissingEnv(await readFile(join(root, '.env'), 'utf8'), process.env);
+    return { loaded: true };
+  } catch (error) {
+    const code = typeof error === 'object' && error && 'code' in error ? error.code : undefined;
+    if (code === 'ENOENT') return { loaded: false };
+    return { loaded: false, error };
+  }
+}
+
+async function readConfig(root: string): Promise<LoadedConfig> {
   const file = ['yuzuha.config.ts', 'yuzuha.config.js', 'yuzuha.config.mjs'].find((name) => existsSync(join(root, name)));
   if (!file) throw new YuzuhaError('CONFIG_MISSING', 'arquivo de configuração não encontrado. Crie yuzuha.config.ts na raiz.');
   const imported = await import(pathToFileURL(join(root, file)).href) as { default?: unknown };
@@ -37,7 +71,39 @@ async function readConfig(root: string): Promise<{ config: YuzuhaConfig; command
   if (ace.setup !== undefined && typeof ace.setup !== 'function') {
     throw new YuzuhaError('CONFIG_INVALID', 'setup precisa ser uma função.');
   }
-  return { config: ace, commandsPath: resolve(root, ace.commands ?? 'commands') };
+  const commandsDir = ace.commands ?? 'commands';
+  return { config: ace, configFile: file, commandsDir, commandsPath: resolve(root, commandsDir) };
+}
+
+function readAiSummary(): PanelAi & {
+  gatewayConfigured: boolean;
+  brapiConfigured: boolean;
+  classifierEnabled: boolean;
+} {
+  const cfg = loadAiConfig(process.env);
+  const error = credentialConfigError(process.env);
+  return {
+    enabled: cfg.enabled && !error,
+    accounts: cfg.credentials.length,
+    models: {
+      ultraFast: shortModelName(cfg.models.ultra_fast),
+      fast: shortModelName(cfg.models.fast),
+      deep: shortModelName(cfg.models.deep),
+      ...(cfg.classifierEnabled ? { classifier: shortModelName(cfg.classifierModel) } : {}),
+    },
+    tavilyKeys: cfg.tavilyApiKeys.length,
+    ...(error ? { error } : {}),
+    gatewayConfigured: Boolean(cfg.gateway),
+    brapiConfigured: Boolean(cfg.brapiToken),
+    classifierEnabled: cfg.classifierEnabled,
+  };
+}
+
+function readDashboardSummary(): PanelDashboard {
+  const enabled = process.env.ACE_DASHBOARD_ENABLED !== '0';
+  const port = Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_DASHBOARD_PORT), 10) || DEFAULT_DASHBOARD_PORT;
+  const oauthConfigured = Boolean(process.env.FLUXER_CLIENT_SECRET?.trim());
+  return { enabled, port, oauthConfigured };
 }
 
 function banner(bot: Yuzuha, mode: Mode, cwd: string): string {
@@ -46,6 +112,7 @@ function banner(bot: Yuzuha, mode: Mode, cwd: string): string {
   const username = user?.username ?? 'ace';
   const discriminator = user?.discriminator && user.discriminator !== '0' ? `#${user.discriminator}` : '';
   const ping = bot.transport.ping;
+  const ai = readAiSummary();
   const panel: Panel = {
     mode,
     displayName: `${display}${discriminator}`,
@@ -63,8 +130,104 @@ function banner(bot: Yuzuha, mode: Mode, cwd: string): string {
     yuzuha: readPackageVersion('node_modules/yuzuha/package.json', 'unknown'),
     node: process.version,
     cwd,
+    ai: {
+      enabled: ai.enabled,
+      accounts: ai.accounts,
+      models: ai.models,
+      tavilyKeys: ai.tavilyKeys,
+      ...(ai.error ? { error: ai.error } : {}),
+    },
+    dashboard: readDashboardSummary(),
+    compactCommands: true,
   };
   return formatBanner(panel, colorEnabled());
+}
+
+async function runStatus(root: string): Promise<void> {
+  const envResult = await loadDotEnv(root);
+  if (envResult.error) {
+    emit('erro', `não deu para ler o .env: ${explain(envResult.error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  let configFile: string | null = null;
+  let configError: string | undefined;
+  let commandsDir = './commands';
+  let commandsPath = resolve(root, 'commands');
+
+  try {
+    const loaded = await readConfig(root);
+    configFile = loaded.configFile;
+    commandsDir = loaded.commandsDir;
+    commandsPath = loaded.commandsPath;
+  } catch (error) {
+    configError = explain(error);
+    process.exitCode = 1;
+  }
+
+  let visibleCount = 0;
+  let hiddenCount = 0;
+  let byCategory: { label: string; count: number }[] | undefined;
+  let commandsError: string | undefined;
+
+  try {
+    const commands = await loadCommands(commandsPath);
+    const visible = commands.filter((command) => !command.hidden);
+    visibleCount = visible.length;
+    hiddenCount = commands.length - visibleCount;
+    byCategory = groupCommandsByCategory(visible.map((command) => ({ name: command.name }))).map((group) => ({
+      label: group.label,
+      count: group.commands.length,
+    }));
+  } catch (error) {
+    commandsError = explain(error);
+    process.exitCode = 1;
+  }
+
+  const report: StatusReport = {
+    version: readPackageVersion('package.json', 'unknown'),
+    yuzuha: readPackageVersion('node_modules/yuzuha/package.json', 'unknown'),
+    node: process.version,
+    cwd: root,
+    envFile: envResult.loaded,
+    configFile,
+    ...(configError ? { configError } : {}),
+    prefix: prefix(),
+    botTokenConfigured: Boolean(process.env.FLUXER_BOT_TOKEN?.trim()),
+    commands: {
+      path: commandsDir,
+      total: visibleCount,
+      hidden: hiddenCount,
+      ...(byCategory ? { byCategory } : {}),
+      ...(commandsError ? { error: commandsError } : {}),
+    },
+    ai: readAiSummary(),
+    dashboard: readDashboardSummary(),
+  };
+
+  console.log(formatStatusReport(report, colorEnabled()));
+}
+
+async function runCommands(root: string): Promise<void> {
+  const envResult = await loadDotEnv(root);
+  if (envResult.error) {
+    emit('erro', `não deu para ler o .env: ${explain(envResult.error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const { commandsPath } = await readConfig(root);
+  const loaded = await loadCommands(commandsPath);
+  const catalog: PanelCommand[] = loaded
+    .filter((command) => !command.hidden)
+    .map((command) => ({
+      name: command.name,
+      ...(command.description ? { description: command.description } : {}),
+      ...(command.aliases && command.aliases.length > 0 ? { aliases: [...command.aliases] } : {}),
+    }));
+
+  console.log(formatCommandCatalog(catalog, prefix(), colorEnabled()));
 }
 
 async function main(): Promise<void> {
@@ -87,6 +250,15 @@ async function main(): Promise<void> {
     console.log(`ace ${readPackageVersion('package.json', 'unknown')}`);
     return;
   }
+  const root = process.cwd();
+  if (args.length === 1 && (mode === 'status' || mode === 'info')) {
+    await runStatus(root);
+    return;
+  }
+  if (args.length === 1 && (mode === 'commands' || mode === 'comandos')) {
+    await runCommands(root);
+    return;
+  }
   if (args.length !== 1 || (mode !== 'dev' && mode !== 'start')) {
     const flag = args.find((arg) => arg.startsWith('-'));
     if (flag) emit('erro', `flag desconhecida: ${flag}`);
@@ -95,17 +267,12 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const root = process.cwd();
   const shellEnv = new Set(Object.keys(process.env));
-  try {
-    fillMissingEnv(await readFile(join(root, '.env'), 'utf8'), process.env);
-  } catch (error) {
-    const code = typeof error === 'object' && error && 'code' in error ? error.code : undefined;
-    if (code !== 'ENOENT') {
-      emit('erro', `não deu para ler o .env: ${explain(error)}`);
-      process.exitCode = 1;
-      return;
-    }
+  const envResult = await loadDotEnv(root);
+  if (envResult.error) {
+    emit('erro', `não deu para ler o .env: ${explain(envResult.error)}`);
+    process.exitCode = 1;
+    return;
   }
   const { config, commandsPath } = await readConfig(root);
   let shown = false;
@@ -193,6 +360,8 @@ async function main(): Promise<void> {
       bot.off(SDK.Events.ShardDisconnect, onDisconnect);
       bot.off(SDK.Events.ShardResumed, onResume);
       emit('saindo', 'encerrando');
+      stopNewbieRoleSweeper();
+      stopDashboardApi();
       await watcher?.close();
       try {
         await bot.destroy({ timeoutMs: 5_000 });
@@ -235,6 +404,8 @@ async function main(): Promise<void> {
       await stop;
       return;
     }
+    stopNewbieRoleSweeper();
+    stopDashboardApi();
     await bot.destroy().catch(() => undefined);
     const detail = explain(error);
     // O await bot.destroy() drena os reports do gateway — é o que faz a identidade bater.

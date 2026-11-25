@@ -57,3 +57,52 @@ test('explain formata ConfigError, StoreError e TransportError da yuzuha 0.7.0 e
   assert.equal(explain(new TransportError('DISCONNECTED', 'sem gateway')), 'DISCONNECTED  sem gateway');
   assert.equal(redact(''), '');
 });
+
+test('usage inclui subcomandos status, commands e typecheck', () => {
+  const text = usage();
+  assert.match(text, /npm run status/);
+  assert.match(text, /npm run commands/);
+  assert.match(text, /npm run typecheck/);
+});
+
+test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora strings de 1 char', (t) => {
+  const keys = [
+    'FLUXER_BOT_TOKEN',
+    'FLUXER_CLIENT_SECRET',
+    'CF_API_TOKEN',
+    'CLOUDFLARE_API_TOKEN',
+    'TAVILY_API_KEY',
+    'BRAPI_TOKEN',
+  ] as const;
+  const saved = new Map<string, string | undefined>(keys.map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  process.env.FLUXER_BOT_TOKEN = 'bot-secret-999';
+  process.env.FLUXER_CLIENT_SECRET = 'oauth-secret-xyz';
+  process.env.CF_API_TOKEN = 'cf-tok-1, cf-tok-2 , x';
+  process.env.CLOUDFLARE_API_TOKEN = 'cf-alt-token';
+  process.env.TAVILY_API_KEY = 'tvly-a1,tvly-b2';
+  process.env.BRAPI_TOKEN = 'brapi-live-key';
+
+  const input = [
+    'bot=bot-secret-999',
+    'oauth=oauth-secret-xyz',
+    'cf1=cf-tok-1',
+    'cf2=cf-tok-2',
+    'cf3=cf-alt-token',
+    'tv1=tvly-a1',
+    'tv2=tvly-b2',
+    'brapi=brapi-live-key',
+    'keep=x',
+  ].join(' ');
+
+  assert.equal(
+    redact(input),
+    'bot=[token] oauth=[redacted] cf1=[redacted] cf2=[redacted] cf3=[redacted] tv1=[redacted] tv2=[redacted] brapi=[redacted] keep=x',
+  );
+});

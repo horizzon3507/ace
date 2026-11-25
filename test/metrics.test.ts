@@ -12,6 +12,7 @@ import {
   formatInteractionMetrics,
   logAiTurn,
   logInteraction,
+  payloadByteSize,
   setMetricsSink,
 } from '../src/metrics.js';
 
@@ -184,4 +185,30 @@ test('middleware de métricas mede input/output reais de comandos e setMetricsSi
   assert.equal(captured.length, 2);
   assert.equal(captured[0]!.label, 'ia');
   assert.equal(captured[1]!.label, 'mencao');
+});
+
+test('payloadByteSize acumula bytes de todos os arquivos em payload.files', () => {
+  const first = Buffer.from('primeiro-arquivo');
+  const second = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const third = Buffer.from('terceiro');
+  const content = 'olá';
+  const embeds = [{ title: 'Teste' }];
+
+  const result = payloadByteSize({
+    content,
+    embeds,
+    files: [
+      { name: 'a.txt', data: first },
+      { name: 'skip.txt', data: 'nao-binario' },
+      { name: 'b.bin', data: second },
+      { name: 'c.txt', data: third },
+    ],
+  });
+
+  const expectedText = `${content}${JSON.stringify(embeds)}`;
+  assert.equal(result.chars, expectedText.length);
+  assert.equal(
+    result.bytes,
+    Buffer.byteLength(expectedText, 'utf8') + first.byteLength + second.byteLength + third.byteLength,
+  );
 });

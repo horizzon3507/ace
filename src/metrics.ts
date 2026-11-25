@@ -95,20 +95,18 @@ export function payloadByteSize(payload: unknown): { bytes: number; chars: numbe
       // ignora estrutura não serializável
     }
   }
+  let fileBytes = 0;
   if (Array.isArray(obj.files) && obj.files.length > 0) {
     for (const file of obj.files) {
       if (file && typeof file === 'object' && 'data' in file) {
         const data = (file as { data?: unknown }).data;
         if (Buffer.isBuffer(data) || data instanceof Uint8Array) {
-          return {
-            bytes: Buffer.byteLength(text, 'utf8') + data.byteLength,
-            chars: text.length,
-          };
+          fileBytes += data.byteLength;
         }
       }
     }
   }
-  return { bytes: Buffer.byteLength(text, 'utf8'), chars: text.length };
+  return { bytes: Buffer.byteLength(text, 'utf8') + fileBytes, chars: text.length };
 }
 
 export function formatDuration(ms: number): string {
