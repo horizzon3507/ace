@@ -19,6 +19,7 @@ import {
   credentialConfigError,
   loadAiConfig,
 } from '../src/ai/config.js';
+import { runAgentLoop } from '../src/ai/loop.js';
 import {
   buildConversationMessages,
   readChannelSummary,
@@ -38,7 +39,7 @@ import {
   markAgentMessage,
   resetAiState,
 } from '../src/ai/state.js';
-import { executeToolCalls, parseToolArguments } from '../src/ai/tools/index.js';
+import { executeToolCalls, getToolSchemas, parseToolArguments } from '../src/ai/tools/index.js';
 import type {
   AiBotLike,
   AiConfig,
@@ -1549,6 +1550,333 @@ describe('agent.ts (end-to-end)', () => {
     if (typeof cPayload === 'string') assert.fail('esperava objeto com files');
     assert.equal(cPayload.content, 'tá na mão');
     assert.equal(cPayload.files?.length, 1);
+  });
+
+  it('quebra ciclo de tool-call duplicada sem reexecutar a ferramenta e força síntese final', async () => {
+    const bot = makeBot();
+    let tavilyCalls = 0;
+    let llmStep = 0;
+    const llmPayloads: ChatCompletionPayload[] = [];
+
+    const { fetchImpl } = createFetchRecorder((call) => {
+      if (call.url === 'https://api.tavily.com/search') {
+        tavilyCalls += 1;
+        return jsonResponse({
+          results: [
+            {
+              title: 'Node.js 22 Release',
+              url: 'https://nodejs.org/en/blog/announcements/v22-release-announce',
+              content: 'Node.js 22 traz suporte aprimorado a ESM e WebSocket nativo.',
+            },
+          ],
+        });
+      }
+
+      const payload = call.bodyJson as ChatCompletionPayload;
+      llmPayloads.push(payload);
+      llmStep += 1;
+
+      if (llmStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_dup_1',
+                type: 'function',
+                function: {
+                  name: 'web_search',
+                  arguments: JSON.stringify({ query: 'node 22 novidades', maxResults: 2 }),
+                },
+              },
+            ],
+          }),
+        );
+      }
+
+      if (llmStep === 2) {
+        // Repete exatamente a mesma chamada (com ordem de chaves diferente)
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_dup_2',
+                type: 'function',
+                function: {
+                  name: 'web_search',
+                  arguments: JSON.stringify({ maxResults: 2, query: 'node 22 novidades' }),
+                },
+              },
+            ],
+          }),
+        );
+      }
+
+      return jsonResponse(
+        completionJson({ content: 'o node 22 trouxe melhorias em ESM e WebSocket nativo.' }),
+      );
+    });
+
+    const msg = makeMessage({
+      content: `<@${BOT_ID}> pesquisa sobre node 22 novidades e cria um embed`,
+      authorId: 'u-dup-cycle',
+    });
+
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv({ TAVILY_API_KEY: 'tvly-test-dup' }),
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(tavilyCalls, 1, 'não deve reexecutar web_search na chamada duplicada');
+    assert.equal(llmStep, 3);
+    assert.equal(llmPayloads[2]?.tools, undefined, 'step final deve desabilitar tools após quebra de ciclo');
+
+    const dupToolMsg = llmPayloads[2]?.messages.find(
+      (m) => m.role === 'tool' && m.tool_call_id === 'tc_dup_2',
+    );
+    assert.ok(dupToolMsg?.content);
+    const dupBody = JSON.parse(dupToolMsg.content) as { ok?: boolean; cached?: boolean; note?: string };
+    assert.equal(dupBody.ok, true);
+    assert.equal(dupBody.cached, true);
+    assert.match(dupBody.note ?? '', /já retornado acima/i);
+
+    assert.equal(msg.replies.length, 1);
+    assert.match(String(msg.replies[0]?.payload), /node 22 trouxe melhorias/);
+  });
+
+  it('recupera resposta vazia após ferramentas: "tá na mão" com embed e fallback de fontes após web_search', async () => {
+    const bot = makeBot();
+
+    // 1) calculate + create_embed no step 0, depois step 1 retorna apenas <think> (result.content === null) -> recupera "tá na mão"
+    let embedStep = 0;
+    const embedRec = createFetchRecorder(() => {
+      embedStep += 1;
+      if (embedStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_calc_empty',
+                type: 'function',
+                function: { name: 'calculate', arguments: '{"expression":"7 * 6"}' },
+              },
+              {
+                id: 'tc_embed_empty',
+                type: 'function',
+                function: {
+                  name: 'create_embed',
+                  arguments: JSON.stringify({
+                    title: 'Cálculo',
+                    description: '7 * 6 = 42',
+                    color: 'primary',
+                  }),
+                },
+              },
+            ],
+          }),
+        );
+      }
+      return jsonResponse(completionJson({ content: '<think>só raciocínio interno</think>' }));
+    });
+
+    const embMsg = makeMessage({
+      content: `<@${BOT_ID}> calcula 7 * 6 e cria um embed`,
+      authorId: 'u-empty-embed',
+    });
+    assert.equal(
+      await handleAiMessage(embMsg.message, bot, {
+        env: makeEnv(),
+        fetchImpl: embedRec.fetchImpl,
+        commandPrefix: 'a.',
+      }),
+      true,
+    );
+    assert.equal(embedStep, 2);
+    const embPayload = embMsg.replies[0]?.payload;
+    assert.equal(typeof embPayload, 'object');
+    if (typeof embPayload === 'string') assert.fail('esperava objeto com embeds');
+    assert.equal(embPayload.content, 'tá na mão');
+    assert.equal(embPayload.embeds?.length, 1);
+
+    // 2) web_search no step 0, depois step 1 retorna apenas <think> (result.content === null) -> fallback estruturado de fontes
+    let searchStep = 0;
+    const searchRec = createFetchRecorder((call) => {
+      if (call.url === 'https://api.tavily.com/search') {
+        return jsonResponse({
+          results: [
+            {
+              title: 'TypeScript Docs',
+              url: 'https://www.typescriptlang.org/docs/',
+              content: 'Documentação oficial do TypeScript.',
+            },
+          ],
+        });
+      }
+      searchStep += 1;
+      if (searchStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_search_empty',
+                type: 'function',
+                function: { name: 'web_search', arguments: '{"query":"typescript docs"}' },
+              },
+            ],
+          }),
+        );
+      }
+      return jsonResponse(completionJson({ content: '<think>pensamento sem texto final</think>' }));
+    });
+
+    const searchMsg = makeMessage({
+      content: `<@${BOT_ID}> pesquisa sobre typescript docs`,
+      authorId: 'u-empty-search',
+    });
+    assert.equal(
+      await handleAiMessage(searchMsg.message, bot, {
+        env: makeEnv({ TAVILY_API_KEY: 'tvly-test-empty' }),
+        fetchImpl: searchRec.fetchImpl,
+        commandPrefix: 'a.',
+      }),
+      true,
+    );
+    assert.equal(searchStep, 2);
+    const searchReply = String(searchMsg.replies[0]?.payload);
+    assert.match(searchReply, /achei essas fontes sobre o assunto:/);
+    assert.match(searchReply, /\[TypeScript Docs\]\(https:\/\/www\.typescriptlang\.org\/docs\/\)/);
+    assert.equal(searchReply.includes('não consegui responder agora'), false);
+
+    // 3) web_search no step 0, depois step 1 retorna content: null em todos os modelos (completeChat falha) -> ainda recupera fontes!
+    let nullStep = 0;
+    const nullRec = createFetchRecorder((call) => {
+      if (call.url === 'https://api.tavily.com/search') {
+        return jsonResponse({
+          results: [
+            {
+              title: 'MDN Web Docs',
+              url: 'https://developer.mozilla.org/',
+              content: 'Referência web MDN.',
+            },
+          ],
+        });
+      }
+      nullStep += 1;
+      if (nullStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_search_null',
+                type: 'function',
+                function: { name: 'web_search', arguments: '{"query":"mdn web docs"}' },
+              },
+            ],
+          }),
+        );
+      }
+      return jsonResponse(completionJson({ content: null }));
+    });
+
+    const nullMsg = makeMessage({
+      content: `<@${BOT_ID}> pesquisa sobre mdn web docs`,
+      authorId: 'u-empty-null',
+    });
+    assert.equal(
+      await handleAiMessage(nullMsg.message, bot, {
+        env: makeEnv({ TAVILY_API_KEY: 'tvly-test-null' }),
+        fetchImpl: nullRec.fetchImpl,
+        commandPrefix: 'a.',
+      }),
+      true,
+    );
+    const nullReply = String(nullMsg.replies[0]?.payload);
+    assert.match(nullReply, /achei essas fontes sobre o assunto:/);
+    assert.match(nullReply, /\[MDN Web Docs\]\(https:\/\/developer\.mozilla\.org\/\)/);
+    assert.equal(nullReply.includes('não consegui responder agora'), false);
+  });
+
+  it('runAgentLoop aplica cutoff de tempo decorrido após tool step para sintetizar resposta imediatamente', async () => {
+    const config = loadAiConfig(
+      makeEnv({
+        TAVILY_API_KEY: 'tvly-test-cutoff',
+        ACE_AI_REQUEST_TIMEOUT_MS: '15000',
+        ACE_AI_MAX_TOOL_STEPS: '4',
+      }),
+    );
+
+    let fakePerfMs = 1_000;
+    let llmStep = 0;
+    const llmPayloads: ChatCompletionPayload[] = [];
+
+    const { fetchImpl } = createFetchRecorder((call) => {
+      if (call.url === 'https://api.tavily.com/search') {
+        // Simula passo demorado acima do cutoff (Math.max(15000 * 1.4, 22000) = 22000ms)
+        fakePerfMs += 23_500;
+        return jsonResponse({
+          results: [
+            {
+              title: 'Fonte Lenta',
+              url: 'https://example.org/lenta',
+              content: 'Conteúdo retornado após latência alta.',
+            },
+          ],
+        });
+      }
+
+      const payload = call.bodyJson as ChatCompletionPayload;
+      llmPayloads.push(payload);
+      llmStep += 1;
+      if (llmStep === 1) {
+        return jsonResponse(
+          completionJson({
+            content: null,
+            toolCalls: [
+              {
+                id: 'tc_slow_search',
+                type: 'function',
+                function: { name: 'web_search', arguments: '{"query":"latencia"}' },
+              },
+            ],
+          }),
+        );
+      }
+      return jsonResponse(completionJson({ content: 'síntese direta após cutoff.' }));
+    });
+
+    const pool = new AiPool(config, { fetchImpl, now: () => 1_700_000_000_000 });
+    const activeToolNames = ['web_search', 'fetch_page'] as const;
+    const loopResult = await runAgentLoop({
+      pool,
+      config,
+      decision: { profile: 'agent', tools: activeToolNames, disableThinking: true, reason: 'test' },
+      messages: [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'pesquisa algo lento' },
+      ],
+      activeToolNames,
+      tools: getToolSchemas(activeToolNames),
+      toolCtx: {
+        config,
+        channelId: 'ch-cutoff',
+        guildId: 'g-cutoff',
+        userId: 'u-cutoff',
+        fetchImpl,
+      },
+      turnStartedAt: 1_000,
+      perfNow: () => fakePerfMs,
+    });
+
+    assert.equal(llmStep, 2);
+    assert.equal(llmPayloads[1]?.tools, undefined, 'após cutoff, step seguinte não deve ofertar tools');
+    assert.equal(loopResult.finalText, 'síntese direta após cutoff.');
+    assert.equal(loopResult.hadToolExecution, true);
   });
 });
 

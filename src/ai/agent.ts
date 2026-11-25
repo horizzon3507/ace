@@ -1,12 +1,12 @@
-import { SDK, type Embed } from 'yuzuha';
-
 import { emoji } from '../emoji.js';
 import { guildAiConfig } from '../guild-ai.js';
 import { logAiTurn, logAiWarn } from '../metrics.js';
 import { prefix } from '../prefix.js';
 import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
-import { completeChat } from './client.js';
 import { loadAiConfig } from './config.js';
+import { formatSourcesFooter, safeReply, sendAgentReply } from './delivery.js';
+import { extractFirstUrl, tryFastCalculate } from './fast-path.js';
+import { runAgentLoop, type ToolTiming } from './loop.js';
 import {
   buildConversationMessages,
   parseMemos,
@@ -27,21 +27,20 @@ import {
   getSharedPool,
   isAgentMessage,
   isDuplicateMessage,
-  markAgentMessage,
 } from './state.js';
-import { convertUnit, evaluateMath } from './tools/calc.js';
-import { executeToolCalls, getToolSchemas } from './tools/index.js';
+import { getToolSchemas } from './tools/index.js';
 import { fetchPageTool } from './tools/web.js';
 import type {
-  AiAttachment,
   AiBotLike,
   AiMessageLike,
   AiToolName,
   ChatMessage,
   SourceLink,
-  ToolChoice,
   ToolExecutionContext,
 } from './types.js';
+
+export { splitReplyChunks } from './delivery.js';
+export { tryFastCalculate } from './fast-path.js';
 
 export type AiTrigger = 'mention' | 'reply' | 'dm';
 
@@ -57,104 +56,15 @@ export type HandleAiMessageOptions = {
   readonly now?: () => number;
 };
 
-const FLUXER_MESSAGE_CEILING = 2_000;
-const DEFAULT_CHUNK_LIMIT = 1_950;
 const TYPING_REFRESH_MS = 7_000;
-const MAX_EMBEDS_PER_REPLY = 4;
-const MAX_FILES_PER_REPLY = 4;
-const MAX_FOOTER_SOURCES = 3;
-const MAX_SOURCE_LABEL_CHARS = 48;
 const MAX_MENTION_REGEX_CACHE = 64;
 
 const BARE_MENTION_MARKER = 'Heey! Me chamo **Ace**';
 const UNKNOWN_COMMAND_MARKER = 'não consegui encontrar nenhum comando';
 const URL_PRESENCE_RE = /https?:\/\//i;
-const HTTP_URL_RE = /^https?:\/\//i;
-const EXTRACT_URL_RE = /\bhttps?:\/\/[a-z0-9.-]+[^\s<>]*/i;
-const TRAILING_URL_PUNCT_RE = /[.,);!?]+$/;
 const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
-
-const FORCE_SINGLE_STEP0_TOOLS = new Set<AiToolName>([
-  'render_canvas',
-  'create_embed',
-  'weather',
-  'market_quote',
-  'calculate',
-]);
-
-const LEAKED_TOOL_CHATTER_START_RE =
-  /^(?:\{|\[|```|<\/?tool_call\b|<function\b|(?:render_canvas|create_embed)\s*\()/i;
-const LEAKED_TOOL_CHATTER_BODY_RE =
-  /<\/?tool_call\b|"(?:tool_calls|arguments|mode|chartType|ops)"\s*:/i;
-
-function looksLikeLeakedToolChatter(text: string): boolean {
-  const trimmed = text.trim();
-  if (trimmed.length === 0) return true;
-  if (LEAKED_TOOL_CHATTER_START_RE.test(trimmed)) return true;
-  if (LEAKED_TOOL_CHATTER_BODY_RE.test(trimmed)) return true;
-  return false;
-}
-
-const FAST_CALC_PREFIX_RE =
-  /^(?:quanto\s+(?:e|é|da|dá)|calcula|calcule|calcular|converta|converte|converter)\s+/i;
-const FAST_CALC_TRAILING_RE = /[?!.\s]+$/;
-const FAST_CONVERT_RE =
-  /^([+-]?\d+(?:[.,]\d+)?)\s*(?:graus?\s+)?(°?[a-zA-ZçÇáàâãéêíóôõúü]+)\s+(?:para|pra|em|to|in)\s+(?:graus?\s+)?(°?[a-zA-ZçÇáàâãéêíóôõúü]+)$/i;
-const FAST_MATH_OPERATOR_RE =
-  /[+\-*×÷/^%!]|(?:\b(?:sqrt|cbrt|abs|sin|cos|tan|asin|acos|atan|log|ln|log2|exp|pow|min|max|round|floor|ceil)\s*\()/i;
-
-function formatFastNumberPtBr(value: number, formatted: string): string {
-  if (Number.isInteger(value) || Math.abs(value) >= 1e15 || (value !== 0 && Math.abs(value) < 1e-6)) {
-    return formatted;
-  }
-  const rounded = Number(value.toFixed(6));
-  return String(rounded).replace('.', ',');
-}
-
-export function tryFastCalculate(prompt: string): { readonly reply: string } | null {
-  const cleaned = prompt
-    .trim()
-    .replace(FAST_CALC_PREFIX_RE, '')
-    .replace(FAST_CALC_TRAILING_RE, '')
-    .trim();
-  if (!cleaned || cleaned.length > 160 || cleaned.includes('\n')) {
-    return null;
-  }
-
-  const convMatch = FAST_CONVERT_RE.exec(cleaned);
-  if (convMatch) {
-    const num = Number(convMatch[1]!.replace(',', '.'));
-    if (Number.isFinite(num)) {
-      try {
-        const res = convertUnit(num, convMatch[2]!, convMatch[3]!);
-        const spaceIdx = res.formatted.indexOf(' ');
-        const unitLabel = spaceIdx !== -1 ? res.formatted.slice(spaceIdx) : '';
-        const numberText = formatFastNumberPtBr(res.value, spaceIdx !== -1 ? res.formatted.slice(0, spaceIdx) : res.formatted);
-        return { reply: `dá ${numberText}${unitLabel}` };
-      } catch {
-        return null;
-      }
-    }
-  }
-
-  if (!FAST_MATH_OPERATOR_RE.test(cleaned)) {
-    return null;
-  }
-
-  try {
-    const res = evaluateMath(cleaned);
-    return { reply: `dá ${formatFastNumberPtBr(res.value, res.formatted)}` };
-  } catch {
-    return null;
-  }
-}
-
-function extractFirstUrl(text: string): string | null {
-  const match = EXTRACT_URL_RE.exec(text);
-  if (!match?.[0]) return null;
-  const cleaned = match[0].replace(TRAILING_URL_PUNCT_RE, '');
-  return HTTP_URL_RE.test(cleaned) ? cleaned : null;
-}
+const CANVAS_FAKE_SUCCESS_RE =
+  /^(?:t[aá]\s+na\s+m[aã]o|feito|pronto|aqui\s+est[aá]\s+a\s+imagem)[!.\s]*$/i;
 
 const mentionRegexCache = new Map<string, RegExp>();
 
@@ -173,71 +83,6 @@ function getMentionRegex(selfId: string): RegExp {
     mentionRegexCache.set(selfId, re);
   }
   return re;
-}
-
-function sliceSafeEnd(text: string, maxLen: number): number {
-  let end = Math.min(maxLen, text.length);
-  if (end > 1) {
-    const lastCode = text.charCodeAt(end - 1);
-    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
-      end -= 1;
-    }
-  }
-  return Math.max(1, end);
-}
-
-function extractSentMessageId(sent: unknown): string | null {
-  if (typeof sent !== 'object' || sent === null) return null;
-  const id = (sent as { id?: unknown }).id;
-  return typeof id === 'string' && id.trim().length > 0 ? id : null;
-}
-
-function formatSourceLabel(source: SourceLink): string {
-  const cleaned = source.title
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[[\]()]/g, '')
-    .trim();
-  if (cleaned.length > 0) {
-    return cleaned.length > MAX_SOURCE_LABEL_CHARS
-      ? `${cleaned.slice(0, MAX_SOURCE_LABEL_CHARS - 1).trimEnd()}…`
-      : cleaned;
-  }
-  try {
-    return new URL(source.url).hostname.replace(/^www\./i, '');
-  } catch {
-    return 'fonte';
-  }
-}
-
-function formatSourcesFooter(sources: readonly SourceLink[]): string {
-  const links: string[] = [];
-  for (const source of sources) {
-    const url = source.url.trim();
-    if (!HTTP_URL_RE.test(url)) continue;
-    const safeUrl = url.replace(/[)<>]/g, (ch) => encodeURIComponent(ch));
-    links.push(`[${formatSourceLabel(source)}](${safeUrl})`);
-    if (links.length >= MAX_FOOTER_SOURCES) break;
-  }
-  if (links.length === 0) return '';
-  return `-# Fontes: ${links.join(' · ')}`;
-}
-
-async function safeReply(
-  message: AiMessageLike,
-  payload:
-    | string
-    | {
-        content?: string;
-        embeds?: SDK.EmbedBuilder[];
-        files?: SDK.AttachmentBuilder[];
-        allowedMentions?: Record<string, unknown>;
-      },
-): Promise<unknown> {
-  try {
-    return await message.reply(payload, { ping: false });
-  } catch {
-    return undefined;
-  }
 }
 
 export function extractAiPrompt(
@@ -291,115 +136,6 @@ export function extractAiPrompt(
   }
 
   return null;
-}
-
-export function splitReplyChunks(text: string, limit = DEFAULT_CHUNK_LIMIT): string[] {
-  const normalized = text.trim();
-  if (normalized.length === 0) return [];
-
-  const safeLimit = Math.max(1, Math.min(FLUXER_MESSAGE_CEILING, Math.floor(limit)));
-  if (normalized.length <= safeLimit) {
-    return [normalized];
-  }
-
-  const chunks: string[] = [];
-  const minPreferredBreak = Math.floor(safeLimit * 0.3);
-  let remaining = normalized;
-
-  while (remaining.length > safeLimit) {
-    const maxEnd = sliceSafeEnd(remaining, safeLimit);
-    const window = remaining.slice(0, maxEnd);
-
-    let splitAt = -1;
-    let skipChars = 0;
-
-    const paraBreak = window.lastIndexOf('\n\n');
-    if (paraBreak >= minPreferredBreak) {
-      splitAt = paraBreak;
-      skipChars = 2;
-    } else {
-      const lineBreak = window.lastIndexOf('\n');
-      if (lineBreak >= minPreferredBreak) {
-        splitAt = lineBreak;
-        skipChars = 1;
-      } else {
-        const spaceBreak = window.lastIndexOf(' ');
-        if (spaceBreak >= minPreferredBreak) {
-          splitAt = spaceBreak;
-          skipChars = 1;
-        }
-      }
-    }
-
-    if (splitAt > 0) {
-      const piece = remaining.slice(0, splitAt).trimEnd();
-      if (piece.length > 0) {
-        chunks.push(piece);
-      }
-      remaining = remaining.slice(splitAt + skipChars).trimStart();
-    } else {
-      const piece = remaining.slice(0, maxEnd);
-      if (piece.length > 0) {
-        chunks.push(piece);
-      }
-      remaining = remaining.slice(maxEnd);
-    }
-  }
-
-  const tail = remaining.trim();
-  if (tail.length > 0) {
-    chunks.push(tail);
-  }
-
-  return chunks;
-}
-
-function toFluxerEmbed(item: Embed): SDK.EmbedBuilder {
-  const builder = new SDK.EmbedBuilder();
-  if (item.url !== undefined) builder.setURL(item.url);
-  if (item.title !== undefined) builder.setTitle(item.title);
-  if (item.description !== undefined) builder.setDescription(item.description);
-  if (item.color !== undefined) builder.setColor(item.color);
-  if (item.timestamp !== undefined) builder.setTimestamp(new Date(item.timestamp));
-  if (item.author) {
-    builder.setAuthor({
-      name: item.author.name,
-      ...(item.author.url === undefined ? {} : { url: item.author.url }),
-      ...(item.author.iconURL === undefined ? {} : { iconURL: item.author.iconURL }),
-    });
-  }
-  if (item.fields && item.fields.length > 0) builder.setFields(...item.fields);
-  if (item.footer) {
-    builder.setFooter({
-      text: item.footer.text,
-      ...(item.footer.iconURL === undefined ? {} : { iconURL: item.footer.iconURL }),
-    });
-  }
-  if (item.image) {
-    builder.setImage(item.image.description === undefined ? item.image.url : { url: item.image.url, description: item.image.description });
-  }
-  if (item.thumbnail) {
-    builder.setThumbnail(item.thumbnail.description === undefined ? item.thumbnail.url : { url: item.thumbnail.url, description: item.thumbnail.description });
-  }
-  return builder;
-}
-
-function toFluxerAttachment(file: AiAttachment): SDK.AttachmentBuilder {
-  return new SDK.AttachmentBuilder(Buffer.from(file.data), {
-    name: file.name,
-    ...(file.description ? { description: file.description } : {}),
-  });
-}
-
-function maxTokensForProfile(profile: string, cap: number, model = ''): number {
-  if (profile === 'ultra_fast') return Math.min(cap, 160);
-  if (profile === 'fast') return Math.min(cap, 420);
-  if (profile === 'agent') return Math.min(cap, 520);
-  if (profile === 'deep') {
-    // Modelos OpenAI GPT-OSS contam reasoning interno dentro de max_tokens.
-    return model.startsWith('@cf/openai/gpt-oss-') ? Math.max(cap, 1_500) : Math.min(cap, 650);
-  }
-  return cap;
 }
 
 export async function handleAiMessage(
@@ -529,9 +265,7 @@ export async function handleAiMessage(
       const fastCalc = tryFastCalculate(extracted.prompt);
       if (fastCalc) {
         const calcMs = Math.max(0.1, performance.now() - calcStart);
-        const sent = await message.reply(fastCalc.reply, { ping: false });
-        const sentId = extractSentMessageId(sent);
-        if (sentId) markAgentMessage(sentId);
+        await sendAgentReply(message, { text: fastCalc.reply });
 
         logAiTurn({
           profile: baseDecision.profile,
@@ -545,19 +279,21 @@ export async function handleAiMessage(
           streamed: false,
         });
 
-        try {
-          recordTurnAndMaybeCompact({
-            channelId,
-            authorName,
-            authorId: message.author.id,
-            userText: extracted.prompt,
-            assistantText: fastCalc.reply,
-            config,
-            pool,
-            now: nowFn(),
-          });
-        } catch {
-          // Memória é best-effort.
+        if (memoryEnabled) {
+          try {
+            recordTurnAndMaybeCompact({
+              channelId,
+              authorName,
+              authorId: message.author.id,
+              userText: extracted.prompt,
+              assistantText: fastCalc.reply,
+              config,
+              pool,
+              now: nowFn(),
+            });
+          } catch {
+            // Memória é best-effort.
+          }
         }
 
         return true;
@@ -573,11 +309,8 @@ export async function handleAiMessage(
       ...(options?.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
     };
 
-    const collectedEmbeds: Embed[] = [];
-    const collectedFiles: AiAttachment[] = [];
-    const collectedSources: SourceLink[] = [];
-    const seenSourceUrls = new Set<string>();
-    const toolTimings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
+    const preLoopTimings: ToolTiming[] = [];
+    const prefetchedSources: SourceLink[] = [];
 
     const prefetchUrl =
       webAllowed && baseDecision.tools.includes('fetch_page')
@@ -612,7 +345,7 @@ export async function handleAiMessage(
     ]);
 
     if (clefResult && !clefResult.cached) {
-      toolTimings.push({
+      preLoopTimings.push({
         name: 'clef',
         ms: Math.max(1, performance.now() - clefStartedAt),
         ok: true,
@@ -629,14 +362,9 @@ export async function handleAiMessage(
     });
     if (prefetchUrl && prefetchedPage?.ok) {
       const prefetchMs = Math.max(0.1, performance.now() - prefetchStartedAt);
-      toolTimings.push({ name: 'fetch_page', ms: prefetchMs, ok: true });
+      preLoopTimings.push({ name: 'fetch_page', ms: prefetchMs, ok: true });
       if (prefetchedPage.sources) {
-        for (const source of prefetchedPage.sources) {
-          const url = source.url.trim();
-          if (url.length === 0 || seenSourceUrls.has(url)) continue;
-          seenSourceUrls.add(url);
-          collectedSources.push(source);
-        }
+        prefetchedSources.push(...prefetchedPage.sources);
       }
       prefetchedContextMessage = {
         role: 'system',
@@ -647,6 +375,7 @@ export async function handleAiMessage(
 
     const tools = getToolSchemas(activeToolNames);
     const hasTools = tools.length > 0;
+    const canvasEnabled = activeToolNames.includes('render_canvas');
     const hasWebTools =
       webAllowed &&
       (activeToolNames.includes('web_search') ||
@@ -672,213 +401,45 @@ export async function handleAiMessage(
       ...conversation.historyMessages,
     ];
 
-    const maxToolSteps = Math.max(0, Math.floor(config.maxToolSteps));
+    const loopResult = await runAgentLoop({
+      pool,
+      config,
+      decision,
+      messages,
+      activeToolNames,
+      tools,
+      toolCtx,
+      turnStartedAt,
+      initialSources: prefetchedSources,
+    });
 
-    let finalText = '';
-    let lastModel = config.models[decision.profile];
-    let lastAccountIndex = 0;
-    let totalInputTokens = 0;
-    let totalOutputTokens = 0;
-    let totalNeurons = 0;
-    let hasUsage = false;
-    let firstTtftMs: number | undefined;
-    let totalGenMs = 0;
-    let hasStreamed = false;
+    const { collectedEmbeds, collectedFiles, collectedSources } = loopResult;
+    const allToolTimings = [...preLoopTimings, ...loopResult.toolTimings];
 
-    const stepMaxTokens = maxTokensForProfile(
-      decision.profile,
-      config.maxCompletionTokens,
-      primaryModel,
-    );
-    const canvasEnabled = activeToolNames.includes('render_canvas');
-    const isOpenAiReasoning = primaryModel.startsWith('@cf/openai/gpt-oss-');
-    let allowToolsNextStep = hasTools;
-    let calledCreateEmbed = false;
-    let calledRenderCanvas = false;
-    let forcedCanvasRetry = false;
-
-    for (let step = 0; step <= maxToolSteps; step += 1) {
-      const canUseTools = allowToolsNextStep && step < maxToolSteps;
-      const stepTemperature = canUseTools && (step === 0 || forcedCanvasRetry) ? 0.3 : 0.72;
-      const currentMaxTokens =
-        canUseTools && canvasEnabled
-          ? Math.max(stepMaxTokens, 1_300)
-          : canUseTools && !canvasEnabled && step === 0 && !isOpenAiReasoning
-            ? Math.min(stepMaxTokens, 320)
-            : stepMaxTokens;
-      const currentTimeoutMs =
-        canUseTools && canvasEnabled
-          ? Math.max(config.requestTimeoutMs, 25_000)
-          : decision.profile === 'deep'
-            ? Math.max(config.requestTimeoutMs, 28_000)
-            : config.requestTimeoutMs;
-      const effectiveDisableThinking =
-        config.models[decision.profile].startsWith('@cf/') ? true : decision.disableThinking;
-
-      let stepToolChoice: ToolChoice | undefined;
-      if (canUseTools) {
-        if (
-          step === 0 &&
-          activeToolNames.length === 1 &&
-          FORCE_SINGLE_STEP0_TOOLS.has(activeToolNames[0]!)
-        ) {
-          stepToolChoice = { type: 'function', function: { name: activeToolNames[0]! } };
-        } else if (
-          (step > 0 || forcedCanvasRetry) &&
-          canvasEnabled &&
-          !calledRenderCanvas &&
-          collectedFiles.length === 0
-        ) {
-          stepToolChoice = { type: 'function', function: { name: 'render_canvas' } };
-        } else if (
-          step > 0 &&
-          activeToolNames.includes('create_embed') &&
-          !calledCreateEmbed &&
-          collectedEmbeds.length === 0
-        ) {
-          stepToolChoice = { type: 'function', function: { name: 'create_embed' } };
-        } else {
-          stepToolChoice = 'auto';
-        }
-      }
-
-      const result = await completeChat(pool, config, {
-        profile: decision.profile,
-        messages,
-        ...(canUseTools ? { tools, toolChoice: stepToolChoice } : {}),
-        disableThinking: effectiveDisableThinking,
-        maxTokens: currentMaxTokens,
-        temperature: stepTemperature,
-        timeoutMs: currentTimeoutMs,
-        firstByteTimeoutMs: config.firstByteTimeoutMs,
-      });
-
-      lastModel = result.model;
-      lastAccountIndex = result.accountIndex;
-      if (result.usage?.promptTokens !== undefined) {
-        totalInputTokens += result.usage.promptTokens;
-        hasUsage = true;
-      }
-      if (result.usage?.completionTokens !== undefined) {
-        totalOutputTokens += result.usage.completionTokens;
-        hasUsage = true;
-      }
-      if (result.usage?.neurons !== undefined) {
-        totalNeurons += result.usage.neurons;
-      }
-      if (result.ttftMs !== undefined && firstTtftMs === undefined) {
-        firstTtftMs = result.ttftMs;
-      }
-      if (result.genMs !== undefined) {
-        totalGenMs += result.genMs;
-      }
-      if (result.streamed) {
-        hasStreamed = true;
-      }
-
-      if (result.toolCalls.length > 0 && canUseTools) {
-        messages.push({
-          role: 'assistant',
-          content: result.content ?? '',
-          tool_calls: result.toolCalls,
-        });
-
-        const executed = await executeToolCalls(result.toolCalls, activeToolNames, toolCtx);
-        messages.push(...executed.messages);
-        toolTimings.push(...executed.timings);
-
-        for (const item of executed.embeds) {
-          if (collectedEmbeds.length >= MAX_EMBEDS_PER_REPLY) break;
-          collectedEmbeds.push(item);
-        }
-
-        for (const file of executed.files) {
-          if (collectedFiles.length >= MAX_FILES_PER_REPLY) break;
-          collectedFiles.push(file);
-        }
-
-        for (const source of executed.sources) {
-          const url = source.url.trim();
-          if (url.length === 0 || seenSourceUrls.has(url)) continue;
-          seenSourceUrls.add(url);
-          collectedSources.push(source);
-        }
-
-        const executedNames = executed.timings.map((t) => t.name);
-        const allOk = executed.timings.every((t) => t.ok);
-        const onlyVisualTools =
-          executedNames.length > 0 &&
-          executedNames.every((name) => name === 'create_embed' || name === 'render_canvas');
-        if (onlyVisualTools && allOk && (collectedEmbeds.length > 0 || collectedFiles.length > 0)) {
-          const candidate = result.content?.trim() ?? '';
-          finalText =
-            candidate.length > 0 && !looksLikeLeakedToolChatter(candidate)
-              ? candidate
-              : 'tá na mão';
-          break;
-        }
-
-        if (executedNames.includes('create_embed')) {
-          calledCreateEmbed = true;
-        }
-        if (executedNames.includes('render_canvas')) {
-          calledRenderCanvas = true;
-        }
-        const calledWebSearch = executedNames.includes('web_search');
-        const calledSports = executedNames.includes('sports');
-        const pendingEmbed = activeToolNames.includes('create_embed') && !calledCreateEmbed;
-        const pendingCanvas = activeToolNames.includes('render_canvas') && !calledRenderCanvas;
-        const canFollowUpWeb =
-          (calledWebSearch && activeToolNames.includes('fetch_page')) ||
-          (calledSports && activeToolNames.includes('web_search') && !calledWebSearch);
-
-        allowToolsNextStep = !allOk || pendingEmbed || pendingCanvas || canFollowUpWeb;
-        continue;
-      }
-
-      // Anti-alucinação: se o turno pedia imagem via render_canvas e o modelo respondeu só texto
-      // sem chamar a ferramenta, força 1 retry exigindo render_canvas.
-      if (
-        canUseTools &&
-        canvasEnabled &&
-        !calledRenderCanvas &&
-        collectedFiles.length === 0 &&
-        !forcedCanvasRetry &&
-        step + 1 < maxToolSteps
-      ) {
-        forcedCanvasRetry = true;
-        messages.push({
-          role: 'assistant',
-          content: result.content ?? '',
-        });
-        messages.push({
-          role: 'user',
-          content:
-            'chame a ferramenta render_canvas agora com os dados ou primitivas para gerar o PNG real. não responda só texto.',
-        });
-        continue;
-      }
-
-      finalText = result.content ?? '';
-      break;
-    }
-
-    const parsedMemos = parseMemos(finalText);
+    const parsedMemos = parseMemos(loopResult.finalText);
     if (memoryEnabled && parsedMemos.memos.length > 0) {
       void saveParsedMemos(message.author.id, guildId, parsedMemos.memos).catch(() => {});
     }
 
     let cleanedText = sanitizeAssistantText(parsedMemos.cleanText, { lowercaseVoice: true });
+    const hasToolOrPrefetch = loopResult.hadToolExecution || Boolean(prefetchedContextMessage);
 
     if (
-      canvasEnabled &&
-      collectedFiles.length === 0 &&
-      /^(?:t[aá]\s+na\s+m[aã]o|feito|pronto|aqui\s+est[aá]\s+a\s+imagem)[!.\s]*$/i.test(cleanedText)
+      cleanedText.length === 0 &&
+      hasToolOrPrefetch &&
+      (collectedEmbeds.length > 0 || collectedFiles.length > 0)
     ) {
+      cleanedText = 'tá na mão';
+    }
+
+    if (canvasEnabled && collectedFiles.length === 0 && CANVAS_FAKE_SUCCESS_RE.test(cleanedText)) {
       cleanedText = `${emoji.unhappy} opa, não consegui renderizar a imagem agora — tenta de novo ou simplifica um pouco o pedido.`;
     }
 
-    if (collectedSources.length > 0 && claimsSearchUnavailable(cleanedText)) {
+    if (
+      collectedSources.length > 0 &&
+      (claimsSearchUnavailable(cleanedText) || (cleanedText.length === 0 && hasToolOrPrefetch))
+    ) {
       cleanedText = buildSearchFallbackAnswer(collectedSources);
     }
 
@@ -893,55 +454,31 @@ export async function handleAiMessage(
       cleanedText = `${emoji.unhappy} não consegui responder agora — tenta de novo em instantes.`;
     }
 
-    const fluxerEmbeds = collectedEmbeds.map(toFluxerEmbed);
-    const fluxerFiles = collectedFiles.map(toFluxerAttachment);
-    const hasAttachments = fluxerEmbeds.length > 0 || fluxerFiles.length > 0;
-
-    if (cleanedText.length === 0 && hasAttachments) {
-      const sent = await message.reply(
-        {
-          ...(fluxerEmbeds.length > 0 ? { embeds: fluxerEmbeds } : {}),
-          ...(fluxerFiles.length > 0 ? { files: fluxerFiles } : {}),
-        },
-        { ping: false },
-      );
-      const sentId = extractSentMessageId(sent);
-      if (sentId) markAgentMessage(sentId);
-    } else {
-      const chunks = splitReplyChunks(cleanedText);
-      for (let i = 0; i < chunks.length; i += 1) {
-        const chunk = chunks[i]!;
-        const sent =
-          i === 0 && hasAttachments
-            ? await message.reply(
-                {
-                  content: chunk,
-                  ...(fluxerEmbeds.length > 0 ? { embeds: fluxerEmbeds } : {}),
-                  ...(fluxerFiles.length > 0 ? { files: fluxerFiles } : {}),
-                },
-                { ping: false },
-              )
-            : await message.reply(chunk, { ping: false });
-        const sentId = extractSentMessageId(sent);
-        if (sentId) markAgentMessage(sentId);
-      }
-    }
+    await sendAgentReply(message, {
+      text: cleanedText,
+      embeds: collectedEmbeds,
+      files: collectedFiles,
+    });
 
     logAiTurn({
       profile: decision.profile,
-      model: lastModel,
-      accountIndex: lastAccountIndex,
-      ...(hasUsage && totalInputTokens > 0 ? { inputTokens: totalInputTokens } : {}),
-      ...(hasUsage && totalOutputTokens > 0 ? { outputTokens: totalOutputTokens } : {}),
-      ...(totalNeurons > 0 ? { neurons: totalNeurons } : {}),
+      model: loopResult.lastModel,
+      accountIndex: loopResult.lastAccountIndex,
+      ...(loopResult.hasUsage && loopResult.totalInputTokens > 0
+        ? { inputTokens: loopResult.totalInputTokens }
+        : {}),
+      ...(loopResult.hasUsage && loopResult.totalOutputTokens > 0
+        ? { outputTokens: loopResult.totalOutputTokens }
+        : {}),
+      ...(loopResult.totalNeurons > 0 ? { neurons: loopResult.totalNeurons } : {}),
       inputChars: extracted.prompt.length,
       outputChars: cleanedText.length,
-      ...(firstTtftMs !== undefined ? { ttftMs: firstTtftMs } : {}),
-      ...(totalGenMs > 0 ? { genMs: totalGenMs } : {}),
+      ...(loopResult.firstTtftMs !== undefined ? { ttftMs: loopResult.firstTtftMs } : {}),
+      ...(loopResult.totalGenMs > 0 ? { genMs: loopResult.totalGenMs } : {}),
       totalMs: Math.max(1, performance.now() - turnStartedAt),
-      ...(toolTimings.length > 0 ? { tools: toolTimings } : {}),
+      ...(allToolTimings.length > 0 ? { tools: allToolTimings } : {}),
       author: authorName,
-      streamed: hasStreamed,
+      streamed: loopResult.hasStreamed,
     });
 
     if (memoryEnabled) {
@@ -954,7 +491,7 @@ export async function handleAiMessage(
           assistantText:
             cleanedText.length > 0
               ? cleanedText
-              : fluxerFiles.length > 0
+              : collectedFiles.length > 0
                 ? '[imagem enviada]'
                 : '[embed enviado]',
           config,
@@ -969,7 +506,9 @@ export async function handleAiMessage(
     return true;
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    logAiWarn(`erro no turno (${Math.round(performance.now() - turnStartedAt)}ms): ${detail.slice(0, 180)}`);
+    logAiWarn(
+      `erro no turno (${Math.round(performance.now() - turnStartedAt)}ms): ${detail.slice(0, 180)}`,
+    );
     await safeReply(
       message,
       `${emoji.unhappy} não consegui responder agora — tenta de novo em instantes.`,
