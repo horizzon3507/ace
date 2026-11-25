@@ -43,7 +43,7 @@ export function ChangelogPage() {
         <Button
           variant="primary"
           render={
-            <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
+            <a href={ACE_META.repoUrl} target="_blank" rel="noopener noreferrer" />
           }
           nativeButton={false}
         >

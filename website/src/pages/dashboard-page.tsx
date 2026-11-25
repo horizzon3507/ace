@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Icon } from "@/components/lime/icon";
 import { Avatar } from "@/components/lime/ui/avatar";
 import { Badge } from "@/components/lime/ui/badge";
@@ -267,6 +267,30 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const [configReloadKey, setConfigReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastTone, setToastTone] = useState<"ok" | "error">("ok");
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (message: string, tone: "ok" | "error" = "ok") => {
+    setSaveMessage(message);
+    setToastTone(tone);
+    setToastOpen(true);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastOpen(false);
+      toastTimerRef.current = null;
+    }, 2200);
+  };
 
   useEffect(() => {
     let active = true;
@@ -515,9 +539,9 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
         setSavedGuilds((prev) =>
           prev.map((item) => (item.id === draft.id ? draft : item)),
         );
-        setSaveMessage("Salvo direto no bot.");
+        showToast("Alterações salvas no bot.", "ok");
       } catch {
-        setSaveMessage("Erro ao salvar no servidor. Tente novamente.");
+        showToast("Erro ao salvar no servidor. Tente novamente.", "error");
       } finally {
         setSaving(false);
       }
@@ -528,7 +552,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
       item.id === draft.id ? draft : item,
     );
     setSavedGuilds(nextGuilds);
-    setSaveMessage("Configurações salvas localmente.");
+    showToast("Configurações salvas localmente.", "ok");
     setSaving(false);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextGuilds));
@@ -782,7 +806,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
               <Card
                 key={guild.id}
                 variant="outline"
-                className="justify-between gap-5 p-5"
+                className="justify-between gap-5 p-5 transition-colors duration-(--dur-fast) ease-(--ease-out) hover:border-line-strong"
               >
                 <div className="flex items-center gap-3.5">
                   <Avatar
@@ -850,7 +874,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       <a
                         href={`${botInviteBase}&guild_id=${guild.id}`}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                       />
                     }
                     nativeButton={false}
@@ -878,6 +902,10 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     ).length;
     return activeCount > 0 ? `${activeCount} ativo${activeCount > 1 ? "s" : ""}` : "Off";
   };
+
+  const activeSectionMeta =
+    DASHBOARD_SECTIONS.find((sec) => sec.id === activeSection) ??
+    DASHBOARD_SECTIONS[0]!;
 
   return (
     <div className="flex w-full flex-1 flex-col lg:flex-row">
@@ -954,6 +982,13 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
       </aside>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
+        <header className="flex flex-col gap-1">
+          <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg">
+            {activeSectionMeta.label}
+          </h1>
+          <p className="text-sm text-fg-2">{activeSectionMeta.description}</p>
+        </header>
+
         {isLive && configLoading ? (
           <Card variant="outline" className="p-8 text-center">
             <CardHeader className="items-center">
@@ -1012,7 +1047,13 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
 
                 <Separator decorative />
 
-                <CardContent className="flex flex-col gap-6">
+                <CardContent
+                  className={
+                    draft.ai.enabled
+                      ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                      : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                  }
+                >
                   <div className="flex flex-col gap-2">
                     <span className="text-sm font-medium text-fg">
                       Estilo de resposta
@@ -1300,7 +1341,13 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
 
                 <Separator decorative />
 
-                <CardContent className="flex flex-col gap-6">
+                <CardContent
+                  className={
+                    draft.newbie.enabled
+                      ? "flex flex-col gap-6 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                      : "flex flex-col gap-6 opacity-55 transition-opacity duration-(--dur-fast) ease-(--ease-out)"
+                  }
+                >
                   <div className="flex flex-col gap-2.5">
                     <Field name="newbie-role">
                       <FieldLabel>
@@ -1452,7 +1499,13 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4">
+          <div
+            className={
+              dirty
+                ? "sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line-strong bg-page p-4 shadow-card transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
+                : "flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4 transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
+            }
+          >
             <span className="text-sm text-fg-2">
               {dirty
                 ? "Você tem alterações não salvas."
@@ -1482,6 +1535,20 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
           </>
         )}
       </main>
+
+      <div
+        role="status"
+        aria-live="polite"
+        aria-hidden={!toastOpen}
+        data-open={toastOpen ? "true" : "false"}
+        className={
+          toastTone === "error"
+            ? "pointer-events-none fixed top-20 right-4 z-(--z-toast) flex items-center gap-2 rounded-control border border-line bg-danger-tint px-3.5 py-2 text-sm text-danger-text shadow-overlay transition-[opacity,transform] duration-(--dur-base) ease-(--ease-out) data-[open=false]:-translate-y-2 data-[open=false]:scale-(--scale-enter) data-[open=false]:opacity-0 data-[open=true]:translate-y-0 data-[open=true]:scale-100 data-[open=true]:opacity-100 motion-reduce:translate-y-0 motion-reduce:scale-100"
+            : "pointer-events-none fixed top-20 right-4 z-(--z-toast) flex items-center gap-2 rounded-control border border-line bg-page px-3.5 py-2 text-sm text-fg shadow-overlay transition-[opacity,transform] duration-(--dur-base) ease-(--ease-out) data-[open=false]:-translate-y-2 data-[open=false]:scale-(--scale-enter) data-[open=false]:opacity-0 data-[open=true]:translate-y-0 data-[open=true]:scale-100 data-[open=true]:opacity-100 motion-reduce:translate-y-0 motion-reduce:scale-100"
+        }
+      >
+        {saveMessage}
+      </div>
     </div>
   );
 }

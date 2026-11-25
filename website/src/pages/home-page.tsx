@@ -431,7 +431,7 @@ export function HomePage() {
                 <a
                   href={ACE_META.inviteUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                 />
               }
               nativeButton={false}
@@ -898,7 +898,7 @@ export function HomePage() {
                   <a
                     href={ACE_META.inviteUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                   />
                 }
                 nativeButton={false}
@@ -945,7 +945,7 @@ export function HomePage() {
                 variant="ghost"
                 className="w-full sm:w-auto"
                 render={
-                  <a href={ACE_META.repoUrl} target="_blank" rel="noreferrer" />
+                  <a href={ACE_META.repoUrl} target="_blank" rel="noopener noreferrer" />
                 }
                 nativeButton={false}
               >

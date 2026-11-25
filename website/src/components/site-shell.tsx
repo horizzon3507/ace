@@ -244,7 +244,7 @@ export function SiteShell({
                     <a
                       href={dashboardSession.inviteUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                     />
                   }
                   nativeButton={false}
@@ -301,7 +301,7 @@ export function SiteShell({
                     <a
                       href={ACE_META.inviteUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                     />
                   }
                   nativeButton={false}
@@ -394,7 +394,7 @@ export function SiteShell({
                   <a
                     href={ACE_META.inviteUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                   />
                 }
                 nativeButton={false}

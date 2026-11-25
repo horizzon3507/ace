@@ -26,10 +26,61 @@ const DEFAULT_PORT = 3480;
 const SESSION_COOKIE = 'ace_session';
 const STATE_COOKIE = 'ace_oauth_state';
 const SESSION_TTL_MS = 24 * 60 * 60_000;
+const MAX_SESSIONS = 1_000;
+const MAX_PREFIX_LEN = 16;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 40;
 const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
 const ID_RE = /^\d+$/;
 const WHITESPACE_RE = /\s/;
+const SAFE_HOST_RE = /^[a-z0-9.\-:\[\]]+$/i;
+
+const SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'cross-origin-resource-policy': 'same-origin',
+});
+
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(req: IncomingMessage, bucketKey: string): boolean {
+  const now = Date.now();
+  const ip =
+    (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+    req.socket.remoteAddress ||
+    'unknown';
+  const key = `${bucketKey}:${ip}`;
+  const entry = rateBuckets.get(key);
+  if (!entry || entry.resetAt <= now) {
+    if (rateBuckets.size > 2_000) rateBuckets.clear();
+    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT_MAX) return false;
+  entry.count += 1;
+  return true;
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function pruneSessions(): void {
+  const now = Date.now();
+  for (const [sid, rec] of sessions) {
+    if (rec.expiresAt <= now) sessions.delete(sid);
+  }
+  while (sessions.size >= MAX_SESSIONS) {
+    const oldest = sessions.keys().next().value;
+    if (!oldest) break;
+    sessions.delete(oldest);
+  }
+}
 
 function getFluxerWebBase(): string {
   return (process.env.FLUXER_WEB_BASE || 'https://web.fluxer.app').replace(/\/+$/, '');
@@ -173,12 +224,25 @@ function getClientSecret(): string {
   return process.env.FLUXER_CLIENT_SECRET?.trim() || '';
 }
 
+function sanitizeProto(raw?: string): 'http' | 'https' {
+  const first = raw?.split(',')[0]?.trim().toLowerCase();
+  return first === 'https' ? 'https' : 'http';
+}
+
+function sanitizeHost(raw?: string): string | null {
+  const first = raw?.split(',')[0]?.trim();
+  if (!first || !SAFE_HOST_RE.test(first)) return null;
+  return first;
+}
+
 function getWebOrigin(req?: IncomingMessage): string {
   const configured = process.env.ACE_DASHBOARD_WEB_ORIGIN?.trim();
   if (configured) return configured.replace(/\/+$/, '');
   if (req) {
-    const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || 'http';
-    const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host;
+    const proto = sanitizeProto(req.headers['x-forwarded-proto'] as string | undefined);
+    const host =
+      sanitizeHost(req.headers['x-forwarded-host'] as string | undefined) ||
+      sanitizeHost(req.headers.host);
     if (host) return `${proto}://${host}`;
   }
   return 'http://localhost:5173';
@@ -187,11 +251,36 @@ function getWebOrigin(req?: IncomingMessage): string {
 function getRedirectUri(req: IncomingMessage): string {
   const configured = process.env.FLUXER_REDIRECT_URI?.trim();
   if (configured) return configured;
-  const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || 'http';
-  const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim()
-    || req.headers.host
-    || `localhost:${DEFAULT_PORT}`;
+  const proto = sanitizeProto(req.headers['x-forwarded-proto'] as string | undefined);
+  const host =
+    sanitizeHost(req.headers['x-forwarded-host'] as string | undefined) ||
+    sanitizeHost(req.headers.host) ||
+    `localhost:${DEFAULT_PORT}`;
   return `${proto}://${host}/api/auth/callback`;
+}
+
+function isSecureRequest(req: IncomingMessage): boolean {
+  if (sanitizeProto(req.headers['x-forwarded-proto'] as string | undefined) === 'https') {
+    return true;
+  }
+  return getWebOrigin(req).startsWith('https://');
+}
+
+function isSameOriginMutation(req: IncomingMessage): boolean {
+  const expected = getWebOrigin(req);
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim()) {
+    return origin.trim().replace(/\/+$/, '') === expected;
+  }
+  const referer = req.headers.referer;
+  if (typeof referer === 'string' && referer.trim()) {
+    try {
+      return new URL(referer).origin === expected;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function parseCookies(req: IncomingMessage): Record<string, string> {
@@ -203,7 +292,11 @@ function parseCookies(req: IncomingMessage): Record<string, string> {
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    out[key] = decodeURIComponent(val);
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      continue;
+    }
   }
   return out;
 }
@@ -211,6 +304,7 @@ function parseCookies(req: IncomingMessage): Record<string, string> {
 function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string | string[]>): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     ...extraHeaders,
@@ -220,6 +314,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown, extraHeade
 
 function sendRedirect(res: ServerResponse, location: string, cookies?: string[]): void {
   const headers: Record<string, string | string[]> = {
+    ...SECURITY_HEADERS,
     location,
     'cache-control': 'no-store',
   };
@@ -228,8 +323,9 @@ function sendRedirect(res: ServerResponse, location: string, cookies?: string[])
   res.end();
 }
 
-function cookieHeader(name: string, value: string, maxAgeSec: number): string {
-  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`;
+function cookieHeader(name: string, value: string, maxAgeSec: number, secure = false): string {
+  const securePart = secure ? '; Secure' : '';
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax${securePart}; Max-Age=${maxAgeSec}`;
 }
 
 function readSession(req: IncomingMessage): SessionRecord | null {
@@ -344,6 +440,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
   }
 
   if (method === 'GET' && pathname === '/api/auth/login') {
+    if (!checkRateLimit(req, 'auth')) {
+      sendJson(res, 429, { error: 'Muitas tentativas. Tente novamente em instantes.' });
+      return;
+    }
     const secret = getClientSecret();
     if (!secret) {
       sendRedirect(res, `${getWebOrigin(req)}/#/dashboard?auth_error=missing_secret`);
@@ -357,20 +457,28 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
     authorizeUrl.searchParams.set('response_type', 'code');
     authorizeUrl.searchParams.set('scope', 'identify guilds');
     authorizeUrl.searchParams.set('state', state);
-    sendRedirect(res, authorizeUrl.toString(), [cookieHeader(STATE_COOKIE, state, 600)]);
+    sendRedirect(res, authorizeUrl.toString(), [
+      cookieHeader(STATE_COOKIE, state, 600, isSecureRequest(req)),
+    ]);
     return;
   }
 
   if (method === 'GET' && pathname === '/api/auth/callback') {
+    if (!checkRateLimit(req, 'auth')) {
+      sendJson(res, 429, { error: 'Muitas tentativas. Tente novamente em instantes.' });
+      return;
+    }
     const secret = getClientSecret();
     const webOrigin = getWebOrigin(req);
     const fluxerApiBase = getFluxerApiBase();
+    const secure = isSecureRequest(req);
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     const cookies = parseCookies(req);
-    if (!secret || !code || !state || cookies[STATE_COOKIE] !== state) {
+    const savedState = cookies[STATE_COOKIE] || '';
+    if (!secret || !code || !state || !savedState || !timingSafeStringEqual(savedState, state)) {
       sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=invalid_state`, [
-        cookieHeader(STATE_COOKIE, '', 0),
+        cookieHeader(STATE_COOKIE, '', 0, secure),
       ]);
       return;
     }
@@ -462,6 +570,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         }));
       const guilds = await resolveBotPresence(bridge, rawManageable);
 
+      pruneSessions();
       const sid = crypto.randomBytes(32).toString('base64url');
       sessions.set(sid, {
         id: sid,
@@ -471,22 +580,31 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       });
 
       sendRedirect(res, `${webOrigin}/#/dashboard`, [
-        cookieHeader(STATE_COOKIE, '', 0),
-        cookieHeader(SESSION_COOKIE, sid, Math.floor(SESSION_TTL_MS / 1000)),
+        cookieHeader(STATE_COOKIE, '', 0, secure),
+        cookieHeader(SESSION_COOKIE, sid, Math.floor(SESSION_TTL_MS / 1000), secure),
       ]);
       return;
     } catch {
       sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=oauth_failed`, [
-        cookieHeader(STATE_COOKIE, '', 0),
+        cookieHeader(STATE_COOKIE, '', 0, secure),
       ]);
       return;
     }
   }
 
   if (method === 'POST' && pathname === '/api/auth/logout') {
+    if (!isSameOriginMutation(req)) {
+      sendJson(res, 403, { error: 'Origem inválida.' });
+      return;
+    }
     const session = readSession(req);
     if (session) sessions.delete(session.id);
-    sendJson(res, 200, { ok: true }, { 'set-cookie': cookieHeader(SESSION_COOKIE, '', 0) });
+    sendJson(
+      res,
+      200,
+      { ok: true },
+      { 'set-cookie': cookieHeader(SESSION_COOKIE, '', 0, isSecureRequest(req)) },
+    );
     return;
   }
 
@@ -522,6 +640,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
     }
 
     if (method === 'PUT') {
+      if (!isSameOriginMutation(req)) {
+        sendJson(res, 403, { error: 'Origem inválida.' });
+        return;
+      }
+      if (!checkRateLimit(req, 'config_write')) {
+        sendJson(res, 429, { error: 'Muitas alterações seguidas. Aguarde alguns segundos.' });
+        return;
+      }
       let body: Record<string, unknown>;
       try {
         const parsed = await readJsonBody(req);
@@ -536,7 +662,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       }
 
       if (typeof body.prefix === 'string') {
-        const trimmed = body.prefix.trim();
+        const trimmed = body.prefix.trim().slice(0, MAX_PREFIX_LEN);
         const nextPrefix = !trimmed || trimmed === 'a.' || WHITESPACE_RE.test(trimmed) ? undefined : trimmed;
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'prefix']), nextPrefix);
         setGuildPrefixCache(guildId, nextPrefix);
