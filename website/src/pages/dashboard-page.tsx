@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Delete, Icon, Send } from "@/components/lime/icon";
+import {
+  CheckmarkFilled,
+  ChevronLeft,
+  ChevronRight,
+  Delete,
+  Edit,
+  Icon,
+  Notification,
+  Screen,
+  Send,
+  Time,
+  type LimeIcon,
+} from "@/components/lime/icon";
 import {
   Accordion,
   AccordionContent,
@@ -30,23 +42,66 @@ type GuildAiStyle = "padrao" | "curto" | "tecnico";
 type NewbieTarget = "user" | "all" | "app";
 type AutoroleCategory = "user" | "app" | "all";
 type LogCategory = "messages" | "members" | "moderation" | "server" | "voice";
-type DashboardSection = "ai" | "autorole" | "newbie" | "logs" | "general";
+type DashboardSection = "overview" | "ai" | "autorole" | "newbie" | "logs" | "general";
 
 type DashboardPageProps = {
   readonly onSessionChange?: (session: DashboardHeaderSession | null) => void;
 };
 
+type DashboardNavGroup = "Painel" | "Módulos" | "Servidor";
+
 const DASHBOARD_SECTIONS: readonly {
   readonly id: DashboardSection;
+  readonly group: DashboardNavGroup;
   readonly label: string;
   readonly description: string;
+  readonly icon: LimeIcon;
 }[] = [
-  { id: "ai", label: "Agente", description: "Estilo, cooldown, recursos e memória" },
-  { id: "autorole", label: "Autorole", description: "Cargos ao entrar" },
-  { id: "newbie", label: "Novato", description: "Cargo temporário" },
-  { id: "logs", label: "Logs", description: "Auditoria de mensagens, membros, moderação e voz" },
-  { id: "general", label: "Geral", description: "Prefixo do servidor" },
+  {
+    id: "overview",
+    group: "Painel",
+    label: "Visão geral",
+    description: "Ative módulos rapidamente ou abra a configuração de cada recurso.",
+    icon: Screen,
+  },
+  {
+    id: "ai",
+    group: "Módulos",
+    label: "Agente",
+    description: "Estilo de resposta, cooldown, ferramentas e memória do servidor.",
+    icon: Send,
+  },
+  {
+    id: "autorole",
+    group: "Módulos",
+    label: "Autorole",
+    description: "Cargos entregues automaticamente quando alguém entra.",
+    icon: CheckmarkFilled,
+  },
+  {
+    id: "newbie",
+    group: "Módulos",
+    label: "Novato",
+    description: "Cargo temporário removido automaticamente após o prazo.",
+    icon: Time,
+  },
+  {
+    id: "logs",
+    group: "Módulos",
+    label: "Logs",
+    description: "Auditoria de mensagens, membros, moderação, servidor e voz.",
+    icon: Notification,
+  },
+  {
+    id: "general",
+    group: "Servidor",
+    label: "Geral",
+    description: "Prefixo dos comandos neste servidor.",
+    icon: Edit,
+  },
 ];
+
+const NAV_GROUPS: readonly DashboardNavGroup[] = ["Painel", "Módulos", "Servidor"];
 
 const LOG_CATEGORIES: readonly {
   readonly id: LogCategory;
@@ -502,7 +557,8 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     loadSavedGuilds(),
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<DashboardSection>("ai");
+  const [serverSearch, setServerSearch] = useState("");
+  const [activeSection, setActiveSection] = useState<DashboardSection>("overview");
   const [draft, setDraft] = useState<GuildSettings>(
     () => loadSavedGuilds()[0]!,
   );
@@ -1281,39 +1337,62 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
       }));
 
   if (!selectedId) {
+    const query = serverSearch.trim().toLowerCase();
+    const filteredSelectable = query
+      ? selectableGuilds.filter((g) => g.name.toLowerCase().includes(query))
+      : selectableGuilds;
+    const filteredWithoutBot = query
+      ? liveGuildsWithoutBot.filter((g) => g.name.toLowerCase().includes(query))
+      : liveGuildsWithoutBot;
+    const totalServersCount =
+      selectableGuilds.length + (isLive ? liveGuildsWithoutBot.length : 0);
+
     return (
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-14">
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex flex-col gap-2">
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 sm:py-12">
+        <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-                Escolha um servidor
+                Seus servidores
               </h1>
               {!isLive && <Badge variant="outline">Prévia local</Badge>}
             </div>
-            <p className="max-w-prose text-base text-fg-2">
+            <p className="max-w-prose text-sm text-fg-2 sm:text-base">
               {isLive
-                ? "Servidores em que o Ace está conectado e você tem permissão para configurar."
+                ? "Escolha um servidor para gerenciar módulos, permissões e respostas do Ace."
                 : "Modo prévia local. Selecione um servidor de exemplo ou entre com o Fluxer para gerenciar os seus."}
             </p>
           </div>
 
-          {!auth.user && (
-            <Button
-              variant="primary"
-              size="sm"
-              render={<a href="/api/auth/login" />}
-              nativeButton={false}
-            >
-              Entrar com Fluxer
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {totalServersCount >= 2 && (
+              <div className="w-full sm:w-64">
+                <Input
+                  type="search"
+                  aria-label="Buscar servidor"
+                  value={serverSearch}
+                  onValueChange={setServerSearch}
+                  placeholder="Buscar servidor..."
+                />
+              </div>
+            )}
+            {!auth.user && (
+              <Button
+                variant="primary"
+                size="sm"
+                render={<a href="/api/auth/login" />}
+                nativeButton={false}
+              >
+                Entrar com Fluxer
+              </Button>
+            )}
+          </div>
         </section>
 
         {selectableGuilds.length === 0 ? (
           <Card variant="outline" className="p-8 text-center">
             <CardHeader className="items-center">
-              <CardTitle>Nenhum servidor encontrado</CardTitle>
+              <CardTitle>Nenhum servidor pronto para configurar</CardTitle>
               <CardDescription className="max-w-md">
                 {auth.guilds.length === 0
                   ? "Você precisa ter permissão de Gerenciar Servidor em pelo menos um servidor no Fluxer."
@@ -1321,39 +1400,51 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
               </CardDescription>
             </CardHeader>
           </Card>
+        ) : filteredSelectable.length === 0 ? (
+          <Card variant="surface" className="p-6 text-center">
+            <p className="text-sm text-fg-2">
+              Nenhum servidor encontrado para &ldquo;{serverSearch.trim()}&rdquo;.
+            </p>
+          </Card>
         ) : (
           <section
             aria-label="Servidores com acesso de configuração"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
           >
-            {selectableGuilds.map((guild) => (
+            {filteredSelectable.map((guild) => (
               <Card
                 key={guild.id}
                 variant="outline"
-                className="justify-between gap-5 p-5 transition-colors duration-(--dur-fast) ease-(--ease-out) hover:border-line-strong"
+                className="justify-between gap-5 overflow-hidden p-0 transition-colors duration-(--dur-fast) ease-(--ease-out) hover:border-line-strong"
               >
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-3.5 border-b border-line bg-surface p-5">
                   <Avatar
                     src={guild.iconUrl ?? undefined}
                     name={guild.name}
-                    size="md"
+                    size="lg"
                   />
-                  <CardTitle className="min-w-0 flex-1 truncate text-base">
-                    {guild.name}
-                  </CardTitle>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <CardTitle className="truncate text-base">
+                      {guild.name}
+                    </CardTitle>
+                    <span className="text-xs text-fg-3">
+                      {isLive ? "Pronto para configurar" : "Servidor de exemplo"}
+                    </span>
+                  </div>
                 </div>
 
-                <CardFooter className="pt-0">
+                <CardFooter className="px-5 pt-0 pb-5">
                   <Button
                     variant="solid"
                     size="sm"
-                    className="w-full"
+                    className="w-full justify-between"
                     onClick={() => {
-                      setActiveSection("ai");
+                      setActiveSection("overview");
                       setSelectedId(guild.id);
                     }}
                   >
-                    Configurar servidor
+                    <span>Gerenciar</span>
+                    <Icon icon={ChevronRight} size={16} />
                   </Button>
                 </CardFooter>
               </Card>
@@ -1361,10 +1452,10 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
           </section>
         )}
 
-        {isLive && liveGuildsWithoutBot.length > 0 && (
+        {isLive && filteredWithoutBot.length > 0 && (
           <section className="flex flex-col gap-4 border-t border-line pt-8">
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-semibold text-fg">
+              <h2 className="text-base font-semibold text-fg">
                 Adicionar em outro servidor
               </h2>
               <p className="text-sm text-fg-2">
@@ -1374,7 +1465,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {liveGuildsWithoutBot.map((guild) => (
+              {filteredWithoutBot.map((guild) => (
                 <Card
                   key={guild.id}
                   variant="surface"
@@ -1384,11 +1475,14 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                     <Avatar
                       src={guild.iconUrl ?? undefined}
                       name={guild.name}
-                      size="sm"
+                      size="md"
                     />
-                    <span className="truncate text-sm font-medium text-fg">
-                      {guild.name}
-                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate text-sm font-medium text-fg">
+                        {guild.name}
+                      </span>
+                      <span className="text-xs text-fg-3">Não adicionado</span>
+                    </div>
                   </div>
                   <Button
                     variant="outline"
@@ -1403,7 +1497,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                     }
                     nativeButton={false}
                   >
-                    + Adicionar
+                    + Adicionar Ace
                   </Button>
                 </Card>
               ))}
@@ -1417,20 +1511,20 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
   const activeGuildMeta = selectableGuilds.find((g) => g.id === selectedId);
   const activeGuildName = activeGuildMeta?.name ?? draft.name;
 
-  const sectionStatus = (id: DashboardSection): string => {
-    if (id === "ai") return draft.ai.enabled ? "Ativo" : "Off";
-    if (id === "newbie") return draft.newbie.enabled ? draft.newbie.duration : "Off";
+  const autoroleActiveCount = (["user", "app", "all"] as const).filter(
+    (k) => Array.isArray(draft.autorole[k]) && draft.autorole[k].length > 0,
+  ).length;
+
+  const isSectionEnabled = (id: DashboardSection): boolean | null => {
+    if (id === "ai") return draft.ai.enabled;
+    if (id === "autorole") return autoroleActiveCount > 0;
+    if (id === "newbie") return draft.newbie.enabled;
     if (id === "logs") {
-      if (!draft.logs.enabled) return "Off";
       const hasChannel =
         Boolean(draft.logs.channelId.trim()) || dedicatedOverridesCount > 0;
-      return hasChannel ? "Ativo" : "Sem canal";
+      return draft.logs.enabled && hasChannel;
     }
-    if (id === "general") return draft.prefix || "a.";
-    const activeCount = (["user", "app", "all"] as const).filter(
-      (k) => Array.isArray(draft.autorole[k]) && draft.autorole[k].length > 0,
-    ).length;
-    return activeCount > 0 ? `${activeCount} ativo${activeCount > 1 ? "s" : ""}` : "Off";
+    return null;
   };
 
   const activeSectionMeta =
@@ -1441,19 +1535,20 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
     <div className="flex w-full flex-1 flex-col lg:flex-row">
       <aside
         aria-label="Opções de customização do servidor"
-        className="flex w-full shrink-0 flex-col gap-5 border-b border-line bg-surface p-4 lg:w-64 lg:border-e lg:border-b-0 lg:p-5"
+        className="flex w-full shrink-0 flex-col gap-5 border-b border-line bg-surface p-4 lg:w-68 lg:border-e lg:border-b-0 lg:p-5"
       >
-        <div className="flex flex-col items-start gap-3">
+        <div className="flex flex-col gap-3">
           <Button
             variant="ghost"
             size="sm"
+            className="self-start"
             onClick={() => setSelectedId(null)}
           >
             <Icon icon={ChevronLeft} size={16} />
-            Trocar servidor
+            Servidores
           </Button>
 
-          <div className="flex w-full items-center gap-3 px-2">
+          <div className="flex w-full items-center gap-3 rounded-panel border border-line bg-page p-2.5">
             <Avatar
               src={activeGuildMeta?.iconUrl ?? undefined}
               name={activeGuildName}
@@ -1463,37 +1558,54 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
               <span className="truncate text-sm font-semibold text-fg">
                 {activeGuildName}
               </span>
-              {!isLive && (
-                <span className="text-xs text-fg-3">Prévia local</span>
-              )}
+              <span className="font-mono text-xs text-fg-3">
+                {isLive ? `prefixo ${draft.prefix || "a."}` : "Prévia local"}
+              </span>
             </div>
           </div>
         </div>
 
-        <Separator decorative />
-
-        <nav className="flex flex-col gap-1">
-          <span className="px-3 pb-1 text-xs font-semibold text-fg-3">
-            Customizar
-          </span>
-          {DASHBOARD_SECTIONS.map((sec) => {
-            const active = activeSection === sec.id;
-            return (
-              <Button
-                key={sec.id}
-                variant={active ? "secondary" : "ghost"}
-                size="sm"
-                aria-current={active ? "page" : undefined}
-                className="w-full justify-between"
-                onClick={() => setActiveSection(sec.id)}
-              >
-                <span>{sec.label}</span>
-                <span className="font-mono text-xs text-fg-3">
-                  {sectionStatus(sec.id)}
-                </span>
-              </Button>
-            );
-          })}
+        <nav className="flex flex-col gap-5">
+          {NAV_GROUPS.map((group) => (
+            <div key={group} className="flex flex-col gap-1">
+              <span className="px-3 pb-1 text-xs font-semibold text-fg-3">
+                {group}
+              </span>
+              {DASHBOARD_SECTIONS.filter((s) => s.group === group).map((sec) => {
+                const active = activeSection === sec.id;
+                const enabled = isSectionEnabled(sec.id);
+                return (
+                  <Button
+                    key={sec.id}
+                    variant={active ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-current={active ? "page" : undefined}
+                    className="w-full justify-between"
+                    onClick={() => setActiveSection(sec.id)}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon icon={sec.icon} size={16} />
+                      <span>{sec.label}</span>
+                    </span>
+                    {enabled !== null ? (
+                      <span
+                        aria-label={enabled ? "Ativo" : "Desativado"}
+                        className={
+                          enabled
+                            ? "size-2 rounded-full bg-success"
+                            : "size-2 rounded-full bg-line-strong"
+                        }
+                      />
+                    ) : sec.id === "general" ? (
+                      <span className="font-mono text-xs text-fg-3">
+                        {draft.prefix || "a."}
+                      </span>
+                    ) : null}
+                  </Button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {!auth.user && (
@@ -1511,8 +1623,13 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
         )}
       </aside>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
-        <header className="flex flex-col gap-1">
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
+        <header className="flex flex-col gap-1.5 border-b border-line pb-5">
+          <div className="flex items-center gap-1.5 text-xs text-fg-3">
+            <span>{activeGuildName}</span>
+            <span>/</span>
+            <span className="text-fg-2">{activeSectionMeta.label}</span>
+          </div>
           <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg">
             {activeSectionMeta.label}
           </h1>
@@ -1551,6 +1668,178 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
           </Card>
         ) : (
           <>
+            {activeSection === "overview" && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Card variant="outline" className="justify-between gap-5 p-5">
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Icon icon={Send} size={20} className="text-fg-2" />
+                        <CardTitle className="text-base">Agente</CardTitle>
+                      </div>
+                      <Switch
+                        aria-label="Ativar agente"
+                        checked={draft.ai.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            ai: { ...prev.ai, enabled: checked },
+                          }))
+                        }
+                      />
+                    </div>
+                    <CardDescription>
+                      Estilo {draft.ai.style} · cooldown {draft.ai.cooldownSec}s
+                      {draft.ai.channels.length > 0
+                        ? ` · ${draft.ai.channels.length} canal${draft.ai.channels.length === 1 ? "" : "is"}`
+                        : " · todos os canais"}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className="pt-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      onClick={() => setActiveSection("ai")}
+                    >
+                      <span>Configurar agente</span>
+                      <Icon icon={ChevronRight} size={16} />
+                    </Button>
+                  </CardFooter>
+                </Card>
+
+                <Card variant="outline" className="justify-between gap-5 p-5">
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Icon icon={CheckmarkFilled} size={20} className="text-fg-2" />
+                        <CardTitle className="text-base">Autorole</CardTitle>
+                      </div>
+                      <Badge variant={autoroleActiveCount > 0 ? "success" : "neutral"}>
+                        {autoroleActiveCount > 0
+                          ? `${autoroleActiveCount} ativo${autoroleActiveCount === 1 ? "" : "s"}`
+                          : "Desligado"}
+                      </Badge>
+                    </div>
+                    <CardDescription>
+                      Cargos automáticos para pessoas, bots ou todos os membros ao entrar.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className="pt-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      onClick={() => setActiveSection("autorole")}
+                    >
+                      <span>Configurar autorole</span>
+                      <Icon icon={ChevronRight} size={16} />
+                    </Button>
+                  </CardFooter>
+                </Card>
+
+                <Card variant="outline" className="justify-between gap-5 p-5">
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Icon icon={Time} size={20} className="text-fg-2" />
+                        <CardTitle className="text-base">Novato</CardTitle>
+                      </div>
+                      <Switch
+                        aria-label="Ativar cargo de novato"
+                        checked={draft.newbie.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            newbie: { ...prev.newbie, enabled: checked },
+                          }))
+                        }
+                      />
+                    </div>
+                    <CardDescription>
+                      {draft.newbie.role.trim()
+                        ? `${formatRoleLabel(draft.newbie.role.trim())} por ${draft.newbie.duration}`
+                        : `Duração ${draft.newbie.duration} · nenhum cargo definido`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className="pt-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      onClick={() => setActiveSection("newbie")}
+                    >
+                      <span>Configurar novato</span>
+                      <Icon icon={ChevronRight} size={16} />
+                    </Button>
+                  </CardFooter>
+                </Card>
+
+                <Card variant="outline" className="justify-between gap-5 p-5">
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Icon icon={Notification} size={20} className="text-fg-2" />
+                        <CardTitle className="text-base">Logs</CardTitle>
+                      </div>
+                      <Switch
+                        aria-label="Ativar logs"
+                        checked={draft.logs.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            logs: { ...prev.logs, enabled: checked },
+                          }))
+                        }
+                      />
+                    </div>
+                    <CardDescription>
+                      {draft.logs.channelId.trim()
+                        ? `Canal padrão ${formatChannelLabel(draft.logs.channelId.trim())} · ${LOG_CATEGORIES.length - draft.logs.disabled.length} categorias`
+                        : "Defina um canal para registrar eventos do servidor."}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className="pt-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      onClick={() => setActiveSection("logs")}
+                    >
+                      <span>Configurar logs</span>
+                      <Icon icon={ChevronRight} size={16} />
+                    </Button>
+                  </CardFooter>
+                </Card>
+
+                <Card variant="surface" className="justify-between gap-4 p-5 sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <Icon icon={Edit} size={20} className="text-fg-2" />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-semibold text-fg">
+                          Prefixo do servidor
+                        </span>
+                        <span className="text-xs text-fg-2">
+                          Prefixo atual:{" "}
+                          <code className="font-mono font-medium text-fg">
+                            {draft.prefix || "a."}
+                          </code>
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setActiveSection("general")}
+                    >
+                      Alterar prefixo
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+            )}
+
             {activeSection === "ai" && (
               <div className="flex flex-col gap-5">
                 <Card variant="outline" className="p-6">
@@ -2463,16 +2752,12 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
             )}
 
             <div
-              className={
-                dirty
-                  ? "sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line-strong bg-page p-4 shadow-card transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
-                  : "flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface p-4 transition-[box-shadow,border-color,background-color] duration-(--dur-fast) ease-(--ease-out)"
-              }
+              aria-hidden={!dirty}
+              data-open={dirty ? "true" : "false"}
+              className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line-strong bg-page px-4 py-3 shadow-overlay transition-[opacity,transform] duration-(--dur-base) ease-(--ease-out) data-[open=false]:pointer-events-none data-[open=false]:translate-y-3 data-[open=false]:opacity-0 data-[open=true]:translate-y-0 data-[open=true]:opacity-100 motion-reduce:translate-y-0"
             >
-              <span className="text-sm text-fg-2">
-                {dirty
-                  ? "Você tem alterações não salvas."
-                  : saveMessage ?? "Tudo sincronizado."}
+              <span className="text-sm font-medium text-fg">
+                Alterações não salvas
               </span>
 
               <div className="flex items-center gap-2">

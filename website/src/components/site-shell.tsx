@@ -169,7 +169,7 @@ export function SiteShell({
     <div className="flex min-h-dvh flex-col bg-page text-fg">
       <header
         className={
-          scrolled
+          scrolled || route.page === "dashboard"
             ? "sticky top-0 z-10 flex h-16 w-full shrink-0 items-center border-b border-line bg-page"
             : "sticky top-0 z-10 flex h-16 w-full shrink-0 items-center bg-page"
         }
@@ -356,13 +356,8 @@ export function SiteShell({
 
       <div className="flex flex-1 flex-col">{children}</div>
 
-      <footer
-        className={
-          route.page === "dashboard"
-            ? "w-full border-t border-line bg-surface"
-            : "mt-24 w-full border-t border-line bg-surface"
-        }
-      >
+      {route.page !== "dashboard" && (
+      <footer className="mt-24 w-full border-t border-line bg-surface">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-8">
             <div className="flex flex-col items-start gap-4 md:col-span-5">
@@ -439,6 +434,7 @@ export function SiteShell({
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 }
