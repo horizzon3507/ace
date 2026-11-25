@@ -2180,7 +2180,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       {enabled && (
                         <CardContent className="flex flex-col gap-3">
                           {roleChoices.length > 0 ? (
-                            <div className="flex flex-wrap gap-2">
+                            <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-panel border border-line bg-surface p-3">
                               {roleChoices.map((roleId) => (
                                 <Chip
                                   key={roleId}
@@ -2299,7 +2299,7 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                       </div>
 
                       {newbieRoleIds.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-panel border border-line bg-surface p-3">
                           {newbieRoleIds.map((roleId) => (
                             <Chip
                               key={roleId}
