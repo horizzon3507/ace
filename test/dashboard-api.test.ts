@@ -1,23 +1,31 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import type { Payload } from 'yuzuha';
 import { createTestBot } from 'yuzuha/testing';
 import { readGuildMemos, saveParsedMemos } from '../src/ai/memory.js';
 import { bindAiStore } from '../src/ai/state.js';
+import { brand } from '../src/brand.js';
 import {
+  clearDashboardSessionsCache,
   createDashboardRequestHandler,
   getDashboardStatus,
   startDashboardApi,
   stopDashboardApi,
   type BotBridge,
+  type DashboardHandlerOptions,
 } from '../src/dashboard-api.js';
 import { bindGuildAi, clearGuildAiCache, guildAiConfig } from '../src/guild-ai.js';
 import { bindGuildAutoroles, clearGuildAutoroleCache, guildAutorole } from '../src/guild-autorole.js';
+import { bindLogTransport, resetGuildLogsRuntime } from '../src/guild-logs-engine.js';
 import { bindGuildLogs, clearGuildLogsCache, guildLogsConfig } from '../src/guild-logs.js';
 import { bindGuildNewbie, clearGuildNewbieCache, guildNewbieRole } from '../src/guild-newbie.js';
 import { bindGuildPrefixes, clearGuildPrefixCache, guildPrefix } from '../src/guild-prefix.js';
+import { logAiTurn, logInteraction, resetMetricsSnapshot } from '../src/metrics.js';
 import { bindNewbieStore, grantNewbieRole } from '../src/newbie-role.js';
 import { readPackageVersion } from '../src/version.js';
 
@@ -48,16 +56,21 @@ function restoreEnv(snap: Record<string, string | undefined>): void {
   }
 }
 
-async function startEphemeralServer(bridge: BotBridge): Promise<{
+async function startEphemeralServer(
+  bridge: BotBridge,
+  options?: DashboardHandlerOptions,
+): Promise<{
   baseUrl: string;
+  port: number;
   close: () => Promise<void>;
 }> {
-  const server = http.createServer(createDashboardRequestHandler(bridge));
+  const server = http.createServer(createDashboardRequestHandler(bridge, options));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${addr.port}`;
   return {
     baseUrl,
+    port: addr.port,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
@@ -783,4 +796,286 @@ test('startDashboardApi, getDashboardStatus e stopDashboardApi refletem estado r
 
   stopDashboardApi();
   assert.equal(getDashboardStatus().running, false);
+});
+
+test('sessões OAuth2 persistem no Store após limpar cache em RAM e logout remove do Store', async (t) => {
+  const envSnap = snapshotEnv();
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  const guildId = '550000000000000006';
+
+  const server1 = await startEphemeralServer({
+    store: fixture.store,
+    hasGuild: (id) => id === guildId,
+  });
+  let server2: Awaited<ReturnType<typeof startEphemeralServer>> | undefined;
+
+  t.after(async () => {
+    await server1.close();
+    if (server2) await server2.close();
+    clearDashboardSessionsCache();
+    restoreEnv(envSnap);
+    await unbind();
+  });
+
+  const cookie = await createAuthenticatedCookie({
+    baseUrl: server1.baseUrl,
+    userId: '777000000000000006',
+    username: 'persisted-user',
+    manageableGuildIds: [guildId],
+  });
+
+  // Simula reinício do processo: limpa cache de sessões em RAM e sobe novo handler com o mesmo Store
+  clearDashboardSessionsCache();
+  server2 = await startEphemeralServer({
+    store: fixture.store,
+    hasGuild: (id) => id === guildId,
+  });
+  process.env.ACE_DASHBOARD_WEB_ORIGIN = server2.baseUrl;
+
+  const meRes = await fetch(`${server2.baseUrl}/api/me`, { headers: { cookie } });
+  assert.equal(meRes.status, 200);
+  const meBody = (await meRes.json()) as {
+    authenticated: boolean;
+    user: { id: string; username: string } | null;
+    guilds: { id: string }[];
+  };
+  assert.equal(meBody.authenticated, true);
+  assert.equal(meBody.user?.id, '777000000000000006');
+  assert.equal(meBody.user?.username, 'persisted-user');
+  assert.equal(meBody.guilds[0]?.id, guildId);
+
+  // Logout apaga da RAM e do Store
+  const logoutRes = await fetch(`${server2.baseUrl}/api/auth/logout`, {
+    method: 'POST',
+    headers: { cookie, origin: server2.baseUrl },
+  });
+  assert.equal(logoutRes.status, 200);
+
+  clearDashboardSessionsCache();
+  const afterLogout = await fetch(`${server2.baseUrl}/api/me`, { headers: { cookie } });
+  assert.equal(afterLogout.status, 200);
+  const afterBody = (await afterLogout.json()) as { authenticated: boolean };
+  assert.equal(afterBody.authenticated, false);
+});
+
+test('GET /api/metrics exige autenticação e /api/status expõe resumo compacto sem PII', async (t) => {
+  const envSnap = snapshotEnv();
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  resetMetricsSnapshot();
+
+  const server = await startEphemeralServer({
+    store: fixture.store,
+    getStatus: () => ({ guilds: 3, ping: 19, commandsCount: 12 }),
+  });
+
+  t.after(async () => {
+    await server.close();
+    resetMetricsSnapshot();
+    clearDashboardSessionsCache();
+    restoreEnv(envSnap);
+    await unbind();
+  });
+
+  logInteraction({
+    label: 'comando',
+    name: 'a.status',
+    status: 'ok',
+    ms: 12,
+    inputBytes: 8,
+    outputBytes: 64,
+    author: 'SecretAuthorName',
+  });
+  logAiTurn({
+    profile: 'fast',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    accountIndex: 0,
+    inputTokens: 80,
+    outputTokens: 40,
+    neurons: 2.5,
+    inputChars: 120,
+    outputChars: 180,
+    ttftMs: 320,
+    totalMs: 900,
+    author: 'SecretAuthorName',
+    streamed: true,
+  });
+
+  // /api/metrics sem sessão -> 401
+  assert.equal((await fetch(`${server.baseUrl}/api/metrics`)).status, 401);
+
+  // /api/status inclui resumo compacto e zero PII
+  const statusRes = await fetch(`${server.baseUrl}/api/status`);
+  assert.equal(statusRes.status, 200);
+  const statusRaw = await statusRes.text();
+  assert.equal(statusRaw.includes('SecretAuthorName'), false);
+  const statusJson = JSON.parse(statusRaw) as {
+    metrics: { turnsTotal: number; commandsTotal: number; avgTtftMs: number | null; neuronsTotal: number };
+  };
+  assert.deepEqual(statusJson.metrics, {
+    turnsTotal: 1,
+    commandsTotal: 1,
+    avgTtftMs: 320,
+    neuronsTotal: 2.5,
+  });
+
+  // /api/metrics autenticado -> 200 com snapshot completo
+  const cookie = await createAuthenticatedCookie({
+    baseUrl: server.baseUrl,
+    userId: '777000000000000007',
+    username: 'metrics-viewer',
+    manageableGuildIds: ['560000000000000007'],
+  });
+
+  const metricsRes = await fetch(`${server.baseUrl}/api/metrics`, { headers: { cookie } });
+  assert.equal(metricsRes.status, 200);
+  const metricsJson = (await metricsRes.json()) as {
+    turnsTotal: number;
+    commandsTotal: number;
+    avgTtftMs: number | null;
+    neuronsTotal: number;
+    profiles: Record<string, number>;
+    recentTurns: { profile: string; ttftMs: number | null }[];
+  };
+  assert.equal(metricsJson.turnsTotal, 1);
+  assert.equal(metricsJson.commandsTotal, 1);
+  assert.equal(metricsJson.avgTtftMs, 320);
+  assert.equal(metricsJson.neuronsTotal, 2.5);
+  assert.equal(metricsJson.profiles.fast, 1);
+  assert.equal(metricsJson.recentTurns.length, 1);
+  assert.equal(metricsJson.recentTurns[0]?.profile, 'fast');
+});
+
+test('PUT /api/guilds/:id/config dispara audit log no canal de moderação com seções atualizadas', async (t) => {
+  const envSnap = snapshotEnv();
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  const guildId = '570000000000000008';
+  const dispatched: { channelId: string; payload: Payload }[] = [];
+
+  bindLogTransport({
+    async send(channelID, payload) {
+      dispatched.push({ channelId: channelID, payload });
+      return 'audit-msg-1';
+    },
+  });
+
+  const server = await startEphemeralServer({
+    store: fixture.store,
+    hasGuild: (id) => id === guildId,
+  });
+  process.env.ACE_DASHBOARD_WEB_ORIGIN = server.baseUrl;
+
+  t.after(async () => {
+    await server.close();
+    resetGuildLogsRuntime();
+    clearDashboardSessionsCache();
+    restoreEnv(envSnap);
+    await unbind();
+  });
+
+  const cookie = await createAuthenticatedCookie({
+    baseUrl: server.baseUrl,
+    userId: '777000000000000008',
+    username: 'auditor',
+    manageableGuildIds: [guildId],
+  });
+
+  const res = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
+    method: 'PUT',
+    headers: {
+      cookie,
+      origin: server.baseUrl,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      prefix: '?',
+      ai: { enabled: true, style: 'direto' },
+      logs: {
+        enabled: true,
+        channels: { moderation: '444444444444444499' },
+      },
+    }),
+  });
+  assert.equal(res.status, 200);
+
+  // Aguarda microtasks/promises do disparo assíncrono fire-and-forget
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  assert.equal(dispatched.length, 1);
+  assert.equal(dispatched[0]?.channelId, '444444444444444499');
+  const card = dispatched[0]?.payload.embeds?.[0];
+  assert.ok(card);
+  assert.equal(card.color, brand.primary);
+  assert.match(card.title ?? '', /Configuração atualizada pelo painel/);
+  assert.match(card.description ?? '', /777000000000000008/);
+  assert.match(card.description ?? '', /`prefixo`/);
+  assert.match(card.description ?? '', /`agente`/);
+  assert.match(card.description ?? '', /`logs`/);
+});
+
+test('serviço estático serve index.html, assets com cache immutable, SPA fallback e bloqueia path traversal', async (t) => {
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ace-dashboard-static-'));
+  await fs.mkdir(path.join(tmpDir, 'assets'), { recursive: true });
+  await fs.writeFile(path.join(tmpDir, 'index.html'), '<!doctype html><html><body>Ace Panel</body></html>');
+  await fs.writeFile(path.join(tmpDir, 'assets', 'app.js'), 'console.log("ace");');
+
+  const server = await startEphemeralServer({ store: fixture.store }, { staticDir: tmpDir });
+
+  t.after(async () => {
+    await server.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+    await unbind();
+  });
+
+  // GET / -> index.html
+  const indexRes = await fetch(`${server.baseUrl}/`);
+  assert.equal(indexRes.status, 200);
+  assert.equal(indexRes.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(indexRes.headers.get('cache-control'), 'no-cache');
+  assert.match(await indexRes.text(), /Ace Panel/);
+
+  // HEAD / -> 200 sem corpo
+  const headRes = await fetch(`${server.baseUrl}/`, { method: 'HEAD' });
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(await headRes.text(), '');
+
+  // GET /assets/app.js -> JS com cache immutable
+  const assetRes = await fetch(`${server.baseUrl}/assets/app.js`);
+  assert.equal(assetRes.status, 200);
+  assert.equal(assetRes.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  assert.equal(assetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(await assetRes.text(), 'console.log("ace");');
+
+  // SPA fallback em rota sem extensão
+  const spaRes = await fetch(`${server.baseUrl}/dashboard/servers/123`);
+  assert.equal(spaRes.status, 200);
+  assert.equal(spaRes.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.match(await spaRes.text(), /Ace Panel/);
+
+  // Asset inexistente -> 404 (não retorna HTML)
+  const missingAssetRes = await fetch(`${server.baseUrl}/assets/missing.js`);
+  assert.equal(missingAssetRes.status, 404);
+
+  // Path traversal via raw HTTP request (sem normalização do fetch) -> 403
+  const rawGet = (rawPath: string) =>
+    new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        { hostname: '127.0.0.1', port: server.port, path: rawPath, method: 'GET' },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+
+  assert.equal(await rawGet('/../package.json'), 403);
+  assert.equal(await rawGet('/%2e%2e/package.json'), 403);
+  assert.equal(await rawGet('/assets/../../package.json'), 403);
 });

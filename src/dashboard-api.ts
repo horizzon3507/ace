@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
+import fs from 'node:fs/promises';
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { embed, type JsonValue, type Payload, type Store } from 'yuzuha';
 import { loadAiConfig } from './ai/config.js';
 import { clearGuildMemos, readGuildMemos } from './ai/memory.js';
@@ -18,6 +21,7 @@ import {
   type AutoroleCategory,
   type AutoroleConfig,
 } from './guild-autorole.js';
+import { logDashboardConfigChange } from './guild-logs-engine.js';
 import {
   guildLogsConfig,
   normalizeGuildLogsConfig,
@@ -32,7 +36,7 @@ import {
   type NewbieRoleConfig,
 } from './guild-newbie.js';
 import { guildPrefix, setGuildPrefixCache } from './guild-prefix.js';
-import { shortModelName } from './metrics.js';
+import { getMetricsSnapshot, shortModelName } from './metrics.js';
 import { listGuildNewbieExpirations } from './newbie-role.js';
 import { readPackageVersion } from './version.js';
 
@@ -41,6 +45,7 @@ const DEFAULT_CLIENT_ID = '1565400101596172288';
 const DEFAULT_PORT = 3480;
 const SESSION_COOKIE = 'ace_session';
 const STATE_COOKIE = 'ace_oauth_state';
+const SESSIONS_STORE_KEY = JSON.stringify(['global', 'ace', 'dashboard_sessions']);
 const SESSION_TTL_MS = 24 * 60 * 60_000;
 const MAX_SESSIONS = 1_000;
 const MAX_PREFIX_LEN = 16;
@@ -53,6 +58,27 @@ const ADMINISTRATOR = 0x8n;
 const ID_RE = /^\d+$/;
 const WHITESPACE_RE = /\s/;
 const SAFE_HOST_RE = /^[a-z0-9.\-:\[\]]+$/i;
+
+const STATIC_MIME_TYPES: Readonly<Record<string, string>> = Object.freeze({
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+});
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'x-content-type-options': 'nosniff',
@@ -194,12 +220,23 @@ export type BotBridge = {
   readonly getStatus?: () => DashboardBotStatus;
 };
 
+export type DashboardHandlerOptions = {
+  readonly staticDir?: string | null;
+};
+
 const sessions = new Map<string, SessionRecord>();
+let hydratedStores = new WeakSet<Store>();
+const hydratingStores = new WeakMap<Store, Promise<void>>();
 let activeServer: Server | undefined;
 let activePort: number | undefined;
 let botGuildIdsCache: { ids: Set<string>; expiresAt: number } | undefined;
 let botInfoCache: { info: DashboardBotInfo | null; expiresAt: number } | undefined;
 const guildResourcesCache = new Map<string, { data: GuildResourcesResult; expiresAt: number }>();
+
+export function clearDashboardSessionsCache(): void {
+  sessions.clear();
+  hydratedStores = new WeakSet<Store>();
+}
 
 function buildAiRuntimeSummary() {
   const cfg = loadAiConfig();
@@ -574,14 +611,111 @@ function cookieHeader(name: string, value: string, maxAgeSec: number, secure = f
   return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax${securePart}; Max-Age=${maxAgeSec}`;
 }
 
-function readSession(req: IncomingMessage): SessionRecord | null {
+async function readVariable(store: Store, key: string): Promise<unknown> {
+  if (store.readVariable) {
+    return store.readVariable(key, Date.now);
+  }
+  return store.read((state) => state.variables[key]);
+}
+
+function normalizePersistedSession(raw: unknown, now: number): SessionRecord | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const id = typeof rec.id === 'string' ? rec.id : '';
+  const expiresAt = typeof rec.expiresAt === 'number' && Number.isFinite(rec.expiresAt) ? rec.expiresAt : 0;
+  if (!id || expiresAt <= now) return null;
+
+  const rawUser = rec.user;
+  if (!rawUser || typeof rawUser !== 'object' || Array.isArray(rawUser)) return null;
+  const u = rawUser as Record<string, unknown>;
+  if (typeof u.id !== 'string' || !u.id || typeof u.username !== 'string' || !u.username) return null;
+  const user: DashboardUser = {
+    id: u.id,
+    username: u.username,
+    discriminator: typeof u.discriminator === 'string' ? u.discriminator : null,
+    globalName: typeof u.globalName === 'string' ? u.globalName : null,
+    avatarUrl: typeof u.avatarUrl === 'string' ? u.avatarUrl : null,
+  };
+
+  const guilds: DashboardGuildSummary[] = [];
+  if (Array.isArray(rec.guilds)) {
+    for (const item of rec.guilds) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const g = item as Record<string, unknown>;
+      if (typeof g.id !== 'string' || !ID_RE.test(g.id) || typeof g.name !== 'string') continue;
+      guilds.push({
+        id: g.id,
+        name: g.name,
+        iconUrl: typeof g.iconUrl === 'string' ? g.iconUrl : null,
+        botPresent: Boolean(g.botPresent),
+      });
+    }
+  }
+
+  return { id, user, guilds, expiresAt };
+}
+
+async function ensureSessionsLoaded(store: Store): Promise<void> {
+  if (hydratedStores.has(store)) return;
+  const pending = hydratingStores.get(store);
+  if (pending) {
+    await pending;
+    return;
+  }
+
+  const task = (async () => {
+    try {
+      const stored = await readVariable(store, SESSIONS_STORE_KEY);
+      const now = Date.now();
+      const entries = Array.isArray(stored)
+        ? stored
+        : stored && typeof stored === 'object'
+          ? Object.values(stored as Record<string, unknown>)
+          : [];
+      for (const item of entries) {
+        const normalized = normalizePersistedSession(item, now);
+        if (!normalized) continue;
+        const existing = sessions.get(normalized.id);
+        if (!existing || existing.expiresAt < normalized.expiresAt) {
+          sessions.set(normalized.id, normalized);
+        }
+      }
+      pruneSessions();
+    } catch {
+      // Non-fatal: keep operating with in-memory sessions.
+    } finally {
+      hydratedStores.add(store);
+      hydratingStores.delete(store);
+    }
+  })();
+
+  hydratingStores.set(store, task);
+  await task;
+}
+
+async function persistSessions(store: Store): Promise<void> {
+  pruneSessions();
+  const payload = [...sessions.values()];
+  try {
+    await writeVariable(store, SESSIONS_STORE_KEY, payload.length > 0 ? payload : undefined);
+  } catch {
+    // Non-fatal: keep in-memory sessions intact if store write fails.
+  }
+}
+
+async function readSession(req: IncomingMessage, store: Store): Promise<SessionRecord | null> {
   const cookies = parseCookies(req);
   const sid = cookies[SESSION_COOKIE];
   if (!sid) return null;
-  const record = sessions.get(sid);
+  let record = sessions.get(sid);
+  if (!record && !hydratedStores.has(store)) {
+    await ensureSessionsLoaded(store);
+    record = sessions.get(sid);
+  }
   if (!record) return null;
   if (record.expiresAt <= Date.now()) {
     sessions.delete(sid);
+    void persistSessions(store);
     return null;
   }
   return record;
@@ -652,7 +786,101 @@ function normalizeAutoroleInput(raw: unknown): AutoroleConfig | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: BotBridge): Promise<void> {
+async function tryServeStatic(
+  req: IncomingMessage,
+  res: ServerResponse,
+  method: string,
+  pathname: string,
+  staticDir: string | null,
+): Promise<boolean> {
+  if (!staticDir || (method !== 'GET' && method !== 'HEAD')) return false;
+  if (pathname === '/api' || pathname.startsWith('/api/')) return false;
+
+  const indexFile = path.join(staticDir, 'index.html');
+  if (!existsSync(indexFile)) return false;
+
+  const rawUrl = req.url || '/';
+  const rawPath = rawUrl.split(/[?#]/, 1)[0] || '/';
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    sendJson(res, 400, { error: 'Caminho inválido.' });
+    return true;
+  }
+
+  if (
+    decodedPath.includes('\0') ||
+    decodedPath.includes('\\') ||
+    decodedPath.split('/').some((seg) => seg === '..') ||
+    /(?:^|\/)\.\.(?:\/|$)/.test(rawPath)
+  ) {
+    sendJson(res, 403, { error: 'Acesso negado.' });
+    return true;
+  }
+
+  const rootResolved = path.resolve(staticDir);
+  const rootPrefix = rootResolved.endsWith(path.sep) ? rootResolved : `${rootResolved}${path.sep}`;
+  const relPath = decodedPath.replace(/^\/+/, '');
+  const candidate = path.resolve(rootResolved, relPath || 'index.html');
+  if (candidate !== rootResolved && !candidate.startsWith(rootPrefix)) {
+    sendJson(res, 403, { error: 'Acesso negado.' });
+    return true;
+  }
+
+  const sendFile = async (filePath: string, cacheControl: string): Promise<boolean> => {
+    try {
+      const [realRoot, realFile] = await Promise.all([fs.realpath(rootResolved), fs.realpath(filePath)]);
+      const realPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
+      if (realFile !== realRoot && !realFile.startsWith(realPrefix)) {
+        sendJson(res, 403, { error: 'Acesso negado.' });
+        return true;
+      }
+      const stat = await fs.stat(realFile);
+      if (!stat.isFile()) return false;
+      const ext = path.extname(realFile).toLowerCase();
+      const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
+      const body = method === 'HEAD' ? null : await fs.readFile(realFile);
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'content-type': contentType,
+        'cache-control': cacheControl,
+        'content-length': String(stat.size),
+      });
+      res.end(body ?? undefined);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (relPath) {
+    const ext = path.extname(candidate).toLowerCase();
+    const isAssetPath = pathname.startsWith('/assets/');
+    const cacheControl =
+      isAssetPath && ext !== '.html'
+        ? 'public, max-age=31536000, immutable'
+        : ext === '.html'
+          ? 'no-cache'
+          : 'public, max-age=3600';
+    if (await sendFile(candidate, cacheControl)) {
+      return true;
+    }
+    if (isAssetPath || (ext !== '' && ext !== '.html')) {
+      sendJson(res, 404, { error: 'Arquivo não encontrado.' });
+      return true;
+    }
+  }
+
+  return sendFile(indexFile, 'no-cache');
+}
+
+async function handleRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  bridge: BotBridge,
+  staticDir: string | null,
+): Promise<void> {
   const url = new URL(req.url || '/', 'http://localhost');
   const pathname = url.pathname;
   const method = (req.method || 'GET').toUpperCase();
@@ -681,6 +909,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       // Keep zeroed fallback on unexpected hook failure.
     }
 
+    const snap = getMetricsSnapshot();
     sendJson(res, 200, {
       online: true,
       version: APP_VERSION,
@@ -689,13 +918,29 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       ping: status.ping,
       commandsCount: status.commandsCount,
       ai: buildAiRuntimeSummary(),
+      metrics: {
+        turnsTotal: snap.turnsTotal,
+        commandsTotal: snap.commandsTotal,
+        avgTtftMs: snap.avgTtftMs,
+        neuronsTotal: snap.neuronsTotal,
+      },
     });
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/api/metrics') {
+    const session = await readSession(req, bridge.store);
+    if (!session) {
+      sendJson(res, 401, { error: 'Não autenticado.' });
+      return;
+    }
+    sendJson(res, 200, getMetricsSnapshot());
     return;
   }
 
   if (method === 'GET' && pathname === '/api/me') {
     const configured = Boolean(getClientSecret());
-    const [session, bot] = [readSession(req), await fetchBotInfo(bridge)];
+    const [session, bot] = await Promise.all([readSession(req, bridge.store), fetchBotInfo(bridge)]);
     if (!session) {
       sendJson(res, 200, {
         configured,
@@ -852,6 +1097,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         }));
       const guilds = await resolveBotPresence(bridge, rawManageable);
 
+      await ensureSessionsLoaded(bridge.store);
       pruneSessions();
       const sid = crypto.randomBytes(32).toString('base64url');
       sessions.set(sid, {
@@ -860,6 +1106,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         guilds,
         expiresAt: Date.now() + SESSION_TTL_MS,
       });
+      await persistSessions(bridge.store);
 
       sendRedirect(res, `${webOrigin}/#/dashboard`, [
         cookieHeader(STATE_COOKIE, '', 0, secure),
@@ -879,8 +1126,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
       sendJson(res, 403, { error: 'Origem inválida.' });
       return;
     }
-    const session = readSession(req);
-    if (session) sessions.delete(session.id);
+    const session = await readSession(req, bridge.store);
+    if (session) {
+      sessions.delete(session.id);
+      await persistSessions(bridge.store);
+    }
     sendJson(
       res,
       200,
@@ -892,7 +1142,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
   const guildMatch = /^\/api\/guilds\/(\d+)\/config$/.exec(pathname);
   if (guildMatch) {
-    const session = readSession(req);
+    const session = await readSession(req, bridge.store);
     if (!session) {
       sendJson(res, 401, { error: 'Não autenticado.' });
       return;
@@ -931,23 +1181,28 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
         return;
       }
 
+      const updatedSections: string[] = [];
+
       if (typeof body.prefix === 'string') {
         const trimmed = body.prefix.trim().slice(0, MAX_PREFIX_LEN);
         const nextPrefix = !trimmed || trimmed === 'a.' || WHITESPACE_RE.test(trimmed) ? undefined : trimmed;
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'prefix']), nextPrefix);
         setGuildPrefixCache(guildId, nextPrefix);
+        updatedSections.push('prefixo');
       }
 
       if ('ai' in body) {
         const nextAi: GuildAiConfig | undefined = normalizeGuildAiConfig(body.ai);
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'ai_config']), nextAi);
         setGuildAiCache(guildId, nextAi);
+        updatedSections.push('agente');
       }
 
       if ('autorole' in body) {
         const nextAutorole = normalizeAutoroleInput(body.autorole);
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'autorole']), nextAutorole);
         setGuildAutoroleCache(guildId, nextAutorole);
+        updatedSections.push('autorole');
       }
 
       if ('newbie' in body) {
@@ -955,6 +1210,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
           body.newbie === null ? undefined : normalizeNewbieRoleConfig(body.newbie);
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'newbie_role']), nextNewbie);
         setGuildNewbieCache(guildId, nextNewbie);
+        updatedSections.push('novato');
       }
 
       if ('logs' in body) {
@@ -962,6 +1218,16 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
           body.logs === null ? undefined : normalizeGuildLogsConfig(body.logs);
         await writeVariable(bridge.store, JSON.stringify(['guild', guildId, 'logs']), nextLogs);
         setGuildLogsCache(guildId, nextLogs);
+        updatedSections.push('logs');
+      }
+
+      if (updatedSections.length > 0) {
+        void logDashboardConfigChange({
+          guildId,
+          userId: session.user.id,
+          username: session.user.globalName || session.user.username,
+          sections: updatedSections,
+        });
       }
 
       sendJson(res, 200, {
@@ -974,7 +1240,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
   const resourcesMatch = /^\/api\/guilds\/(\d+)\/resources$/.exec(pathname);
   if (resourcesMatch && method === 'GET') {
-    const session = readSession(req);
+    const session = await readSession(req, bridge.store);
     if (!session) {
       sendJson(res, 401, { error: 'Não autenticado.' });
       return;
@@ -991,7 +1257,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
   const logsTestMatch = /^\/api\/guilds\/(\d+)\/logs\/test$/.exec(pathname);
   if (logsTestMatch && method === 'POST') {
-    const session = readSession(req);
+    const session = await readSession(req, bridge.store);
     if (!session) {
       sendJson(res, 401, { error: 'Não autenticado.' });
       return;
@@ -1080,7 +1346,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
 
   const memosMatch = /^\/api\/guilds\/(\d+)\/memos$/.exec(pathname);
   if (memosMatch && method === 'DELETE') {
-    const session = readSession(req);
+    const session = await readSession(req, bridge.store);
     if (!session) {
       sendJson(res, 401, { error: 'Não autenticado.' });
       return;
@@ -1103,14 +1369,23 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, bridge: 
     return;
   }
 
+  if (await tryServeStatic(req, res, method, pathname, staticDir)) {
+    return;
+  }
+
   sendJson(res, 404, { error: 'Rota não encontrada.' });
 }
 
 export function createDashboardRequestHandler(
   bridge: BotBridge,
+  options?: DashboardHandlerOptions,
 ): (req: IncomingMessage, res: ServerResponse) => void {
+  const staticDir =
+    options?.staticDir === null
+      ? null
+      : path.resolve(options?.staticDir ?? path.resolve(process.cwd(), 'website/dist'));
   return (req, res) => {
-    void handleRequest(req, res, bridge).catch(() => {
+    void handleRequest(req, res, bridge, staticDir).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'Erro interno na API do painel.' });
     });
   };
@@ -1136,7 +1411,7 @@ export function getDashboardStatus(): DashboardApiStatus {
 
 export function startDashboardApi(
   bridge: BotBridge,
-  options?: { readonly port?: number; readonly host?: string },
+  options?: { readonly port?: number; readonly host?: string; readonly staticDir?: string | null },
 ): Server | undefined {
   if (activeServer) return activeServer;
   if (process.env.ACE_DASHBOARD_ENABLED === '0') return undefined;
@@ -1146,7 +1421,12 @@ export function startDashboardApi(
       ? options.port
       : Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
   const host = options?.host ?? '127.0.0.1';
-  const server = http.createServer(createDashboardRequestHandler(bridge));
+  const server = http.createServer(
+    createDashboardRequestHandler(
+      bridge,
+      options?.staticDir !== undefined ? { staticDir: options.staticDir } : undefined,
+    ),
+  );
 
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE' && activeServer === server) {

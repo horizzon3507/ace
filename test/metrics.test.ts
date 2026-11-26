@@ -10,9 +10,12 @@ import {
   formatAiToolMetrics,
   formatAiTurnMetrics,
   formatInteractionMetrics,
+  getMetricsSnapshot,
+  logAiTool,
   logAiTurn,
   logInteraction,
   payloadByteSize,
+  resetMetricsSnapshot,
   setMetricsSink,
 } from '../src/metrics.js';
 
@@ -211,4 +214,74 @@ test('payloadByteSize acumula bytes de todos os arquivos em payload.files', () =
     result.bytes,
     Buffer.byteLength(expectedText, 'utf8') + first.byteLength + second.byteLength + third.byteLength,
   );
+});
+
+test('getMetricsSnapshot acumula contadores, médias, tools e ring-buffer de 50 turnos sem PII', (t) => {
+  resetMetricsSnapshot();
+  t.after(() => resetMetricsSnapshot());
+
+  const initial = getMetricsSnapshot();
+  assert.equal(initial.turnsTotal, 0);
+  assert.equal(initial.commandsTotal, 0);
+  assert.equal(initial.avgTtftMs, null);
+  assert.equal(initial.neuronsTotal, 0);
+  assert.deepEqual(initial.recentTurns, []);
+
+  logInteraction({
+    label: 'comando',
+    name: 'a.ping',
+    status: 'ok',
+    ms: 10,
+    inputBytes: 6,
+    outputBytes: 12,
+    author: 'Gabriel',
+  });
+  logInteraction({
+    label: 'mencao',
+    name: '@Ace',
+    status: 'ok',
+    ms: 15,
+    inputBytes: 8,
+    outputBytes: 30,
+  });
+  logAiTool({ name: 'weather', ok: true, ms: 120, inputBytes: 20, outputBytes: 100 });
+  logAiTool({ name: 'web_search', ok: false, ms: 300, inputBytes: 40, outputBytes: 10 });
+
+  const profiles = ['ultra_fast', 'fast', 'agent', 'deep'] as const;
+  for (let i = 0; i < 55; i += 1) {
+    logAiTurn({
+      profile: profiles[i % profiles.length]!,
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      accountIndex: i % 2,
+      inputTokens: 100,
+      outputTokens: 50,
+      neurons: 1.5,
+      inputChars: 200,
+      outputChars: 100,
+      ttftMs: 200 + i * 2,
+      totalMs: 1_000,
+      author: 'UsuarioPrivado',
+      streamed: true,
+    });
+  }
+
+  const snap = getMetricsSnapshot();
+  assert.equal(snap.commandsTotal, 1);
+  assert.equal(snap.interactionsTotal, 2);
+  assert.equal(snap.turnsTotal, 55);
+  assert.equal(snap.profiles.ultra_fast, 14);
+  assert.equal(snap.profiles.fast, 14);
+  assert.equal(snap.profiles.agent, 14);
+  assert.equal(snap.profiles.deep, 13);
+  assert.equal(snap.profiles.other, 0);
+  assert.equal(snap.avgTtftMs, 254);
+  assert.equal(snap.avgTurnMs, 1000);
+  assert.equal(snap.neuronsTotal, 82.5);
+  assert.deepEqual(snap.tools, { total: 2, ok: 1, error: 1 });
+  assert.equal(snap.recentTurns.length, 50);
+  // First 5 turns (i = 0..4) evicted; oldest kept is i = 5 -> ttftMs = 210
+  assert.equal(snap.recentTurns[0]?.ttftMs, 210);
+  assert.equal(snap.recentTurns[49]?.ttftMs, 308);
+  assert.equal(snap.recentTurns[0]?.model, 'llama-3.3-70b-fp8');
+  assert.equal(JSON.stringify(snap).includes('UsuarioPrivado'), false);
 });

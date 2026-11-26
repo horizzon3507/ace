@@ -49,7 +49,106 @@ type CommandMeasurement = {
 };
 
 const MAX_PENDING_MEASUREMENTS = 512;
+const MAX_RECENT_TURNS = 50;
 const commandMeasurements = new Map<string, CommandMeasurement>();
+
+export type AiTurnMetricEntry = {
+  readonly at: number;
+  readonly profile: string;
+  readonly model: string;
+  readonly accountIndex: number;
+  readonly ttftMs: number | null;
+  readonly totalMs: number;
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly neurons: number;
+  readonly toolsCount: number;
+  readonly streamed: boolean;
+};
+
+export type MetricsSnapshot = {
+  readonly startedAt: number;
+  readonly commandsTotal: number;
+  readonly interactionsTotal: number;
+  readonly turnsTotal: number;
+  readonly profiles: {
+    readonly ultra_fast: number;
+    readonly fast: number;
+    readonly agent: number;
+    readonly deep: number;
+    readonly other: number;
+  };
+  readonly avgTtftMs: number | null;
+  readonly avgTurnMs: number | null;
+  readonly neuronsTotal: number;
+  readonly tools: {
+    readonly total: number;
+    readonly ok: number;
+    readonly error: number;
+  };
+  readonly recentTurns: readonly AiTurnMetricEntry[];
+};
+
+let metricsStartedAt = Date.now();
+let commandsTotal = 0;
+let interactionsTotal = 0;
+let turnsTotal = 0;
+let profileCounts = {
+  ultra_fast: 0,
+  fast: 0,
+  agent: 0,
+  deep: 0,
+  other: 0,
+};
+let ttftSumMs = 0;
+let ttftCount = 0;
+let turnMsSum = 0;
+let neuronsTotal = 0;
+let toolsTotal = 0;
+let toolsOk = 0;
+let toolsError = 0;
+const recentTurns: AiTurnMetricEntry[] = [];
+
+export function resetMetricsSnapshot(): void {
+  metricsStartedAt = Date.now();
+  commandsTotal = 0;
+  interactionsTotal = 0;
+  turnsTotal = 0;
+  profileCounts = {
+    ultra_fast: 0,
+    fast: 0,
+    agent: 0,
+    deep: 0,
+    other: 0,
+  };
+  ttftSumMs = 0;
+  ttftCount = 0;
+  turnMsSum = 0;
+  neuronsTotal = 0;
+  toolsTotal = 0;
+  toolsOk = 0;
+  toolsError = 0;
+  recentTurns.length = 0;
+}
+
+export function getMetricsSnapshot(): MetricsSnapshot {
+  return {
+    startedAt: metricsStartedAt,
+    commandsTotal,
+    interactionsTotal,
+    turnsTotal,
+    profiles: { ...profileCounts },
+    avgTtftMs: ttftCount > 0 ? Math.round(ttftSumMs / ttftCount) : null,
+    avgTurnMs: turnsTotal > 0 ? Math.round(turnMsSum / turnsTotal) : null,
+    neuronsTotal: Math.round(neuronsTotal * 100) / 100,
+    tools: {
+      total: toolsTotal,
+      ok: toolsOk,
+      error: toolsError,
+    },
+    recentTurns: recentTurns.slice(),
+  };
+}
 
 let sinkOverride: MetricsSinkFn | null = null;
 
@@ -211,10 +310,60 @@ export function formatInteractionMetrics(stats: InteractionLogStats): string {
 }
 
 export function logAiTurn(stats: AiTurnLogStats): void {
+  turnsTotal += 1;
+  if (
+    stats.profile === 'ultra_fast' ||
+    stats.profile === 'fast' ||
+    stats.profile === 'agent' ||
+    stats.profile === 'deep'
+  ) {
+    profileCounts[stats.profile] += 1;
+  } else {
+    profileCounts.other += 1;
+  }
+
+  const ttftMs =
+    stats.ttftMs !== undefined && Number.isFinite(stats.ttftMs) && stats.ttftMs > 0
+      ? Math.round(stats.ttftMs)
+      : null;
+  if (ttftMs !== null) {
+    ttftSumMs += ttftMs;
+    ttftCount += 1;
+  }
+
+  const totalMs = Number.isFinite(stats.totalMs) && stats.totalMs >= 0 ? Math.round(stats.totalMs) : 0;
+  turnMsSum += totalMs;
+
+  const neurons =
+    stats.neurons !== undefined && Number.isFinite(stats.neurons) && stats.neurons > 0 ? stats.neurons : 0;
+  neuronsTotal += neurons;
+
+  if (recentTurns.length >= MAX_RECENT_TURNS) {
+    recentTurns.shift();
+  }
+  recentTurns.push({
+    at: Date.now(),
+    profile: stats.profile,
+    model: shortModelName(stats.model),
+    accountIndex: stats.accountIndex,
+    ttftMs,
+    totalMs,
+    inputTokens:
+      stats.inputTokens !== undefined && Number.isFinite(stats.inputTokens) ? stats.inputTokens : null,
+    outputTokens:
+      stats.outputTokens !== undefined && Number.isFinite(stats.outputTokens) ? stats.outputTokens : null,
+    neurons: Math.round(neurons * 100) / 100,
+    toolsCount: stats.tools?.length ?? 0,
+    streamed: Boolean(stats.streamed),
+  });
+
   emitMetric('ia', formatAiTurnMetrics(stats));
 }
 
 export function logAiTool(stats: AiToolLogStats): void {
+  toolsTotal += 1;
+  if (stats.ok) toolsOk += 1;
+  else toolsError += 1;
   emitMetric('ia:tool', formatAiToolMetrics(stats));
 }
 
@@ -223,6 +372,10 @@ export function logAiWarn(detail: string): void {
 }
 
 export function logInteraction(stats: InteractionLogStats): void {
+  interactionsTotal += 1;
+  if (stats.label === 'comando') {
+    commandsTotal += 1;
+  }
   emitMetric(stats.label, formatInteractionMetrics(stats));
 }
 

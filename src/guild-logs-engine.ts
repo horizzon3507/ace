@@ -693,3 +693,32 @@ export async function logVoiceState(data: VoiceStateLikeForLog): Promise<boolean
   });
   return dispatchLog(guildId, 'voice', card);
 }
+
+export type DashboardConfigChangeLogEntry = {
+  readonly guildId: string;
+  readonly userId: string;
+  readonly username?: string;
+  readonly sections: readonly string[];
+};
+
+export async function logDashboardConfigChange(entry: DashboardConfigChangeLogEntry): Promise<boolean> {
+  if (!entry.guildId || !entry.userId) return false;
+  const cleanedSections = entry.sections
+    .map((section) => section.trim())
+    .filter((section, idx, arr) => section.length > 0 && arr.indexOf(section) === idx);
+  if (cleanedSections.length === 0) return false;
+
+  const actor = formatUserLabel({ id: entry.userId, username: entry.username });
+  const sectionsText = cleanedSections.map((section) => `\`${sanitizeText(section)}\``).join(', ');
+  const card = embed({
+    color: brand.primary,
+    title: `${emoji.settings} Configuração atualizada pelo painel`,
+    description: `${emoji.dot} **Responsável**: ${actor}\n${emoji.dot} **Seções**: ${sectionsText}`,
+    timestamp: new Date().toISOString(),
+  });
+
+  if (await dispatchLog(entry.guildId, 'moderation', card)) {
+    return true;
+  }
+  return dispatchLog(entry.guildId, 'server', card);
+}
