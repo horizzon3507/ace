@@ -19,6 +19,11 @@ import {
   credentialConfigError,
   loadAiConfig,
 } from '../src/ai/config.js';
+import {
+  extractFirstUrl,
+  extractSimpleMarketSymbol,
+  extractSimpleWeatherLocation,
+} from '../src/ai/fast-path.js';
 import { runAgentLoop } from '../src/ai/loop.js';
 import {
   buildConversationMessages,
@@ -1877,6 +1882,170 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(llmPayloads[1]?.tools, undefined, 'após cutoff, step seguinte não deve ofertar tools');
     assert.equal(loopResult.finalText, 'síntese direta após cutoff.');
     assert.equal(loopResult.hadToolExecution, true);
+  });
+
+  it('prefetch especulativo de weather e market_quote resolve em 1 única chamada ao LLM e faz fallback seguro se o prefetch falhar', async () => {
+    // 1) Testes unitários dos extratores conservadores
+    assert.equal(extractFirstUrl('lê https://example.com/abc.'), 'https://example.com/abc');
+    assert.equal(extractSimpleWeatherLocation('clima em curitiba'), 'curitiba');
+    assert.equal(extractSimpleWeatherLocation('tempo em são paulo agora'), 'são paulo');
+    assert.equal(extractSimpleWeatherLocation('previsão do tempo em rio de janeiro'), 'rio de janeiro');
+    assert.equal(extractSimpleWeatherLocation('qual a temperatura em bh?'), 'bh');
+    assert.equal(extractSimpleWeatherLocation('clima em curitiba e são paulo'), null);
+    assert.equal(extractSimpleWeatherLocation('compare o clima em sp vs rj'), null);
+    assert.equal(extractSimpleWeatherLocation('faz um gráfico do clima em curitiba'), null);
+    assert.equal(extractSimpleWeatherLocation(`clima em ${'a'.repeat(100)}`), null);
+
+    assert.equal(extractSimpleMarketSymbol('quanto tá o dólar?'), 'USD-BRL');
+    assert.equal(extractSimpleMarketSymbol('cotação do bitcoin'), 'BTC-BRL');
+    assert.equal(extractSimpleMarketSymbol('preço da PETR4'), 'PETR4');
+    assert.equal(extractSimpleMarketSymbol('como está o ibovespa hoje?'), '^BVSP');
+    assert.equal(extractSimpleMarketSymbol('euro hoje'), 'EUR-BRL');
+    assert.equal(extractSimpleMarketSymbol('quanto tá o dólar e o euro?'), null);
+    assert.equal(extractSimpleMarketSymbol('PETR4 e VALE3 hoje'), null);
+    assert.equal(extractSimpleMarketSymbol('faz um gráfico do bitcoin'), null);
+    assert.equal(extractSimpleMarketSymbol(`quanto tá o dólar ${'a'.repeat(100)}`), null);
+
+    const bot = makeBot();
+
+    // 2) Speculative prefetch de weather -> 1 única chamada ao LLM, sem schema weather, com fonte no rodapé
+    const weatherLlmPayloads: ChatCompletionPayload[] = [];
+    const weatherRec = createFetchRecorder((call) => {
+      if (call.url.startsWith('https://geocoding-api.open-meteo.com/')) {
+        return jsonResponse({
+          results: [
+            {
+              name: 'Curitiba',
+              latitude: -25.43,
+              longitude: -49.27,
+              country: 'Brasil',
+              admin1: 'Paraná',
+              timezone: 'America/Sao_Paulo',
+            },
+          ],
+        });
+      }
+      if (call.url.startsWith('https://api.open-meteo.com/v1/forecast')) {
+        return jsonResponse({
+          timezone: 'America/Sao_Paulo',
+          current: {
+            time: '2026-11-19T12:00',
+            temperature_2m: 19.5,
+            apparent_temperature: 19.0,
+            relative_humidity_2m: 62,
+            precipitation: 0,
+            weather_code: 0,
+            wind_speed_10m: 9.2,
+          },
+          daily: {
+            time: ['2026-11-19'],
+            weather_code: [0],
+            temperature_2m_max: [23],
+            temperature_2m_min: [13],
+            precipitation_probability_max: [5],
+          },
+        });
+      }
+      const payload = call.bodyJson as ChatCompletionPayload;
+      weatherLlmPayloads.push(payload);
+      return jsonResponse(completionJson({ content: 'Em Curitiba faz 19,5 °C com céu limpo.' }));
+    });
+
+    const wMsg = makeMessage({
+      content: `<@${BOT_ID}> clima em curitiba`,
+      authorId: 'u-spec-weather',
+    });
+    assert.equal(
+      await handleAiMessage(wMsg.message, bot, {
+        env: makeEnv(),
+        fetchImpl: weatherRec.fetchImpl,
+        commandPrefix: 'a.',
+        speculativePrefetch: true,
+      }),
+      true,
+    );
+    assert.equal(weatherLlmPayloads.length, 1);
+    assert.equal(weatherLlmPayloads[0]?.tools, undefined);
+    const weatherSystemData = weatherLlmPayloads[0]?.messages.find(
+      (m) => m.role === 'system' && m.content?.includes('external_tool_data'),
+    );
+    assert.ok(weatherSystemData?.content?.includes('"tool":"weather"'));
+    const wReply = String(wMsg.replies[0]?.payload);
+    assert.match(wReply, /em Curitiba faz 19,5 °C/);
+    assert.match(wReply, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
+
+    // 3) Speculative prefetch de market_quote -> 1 única chamada ao LLM, sem schema market_quote
+    const marketLlmPayloads: ChatCompletionPayload[] = [];
+    const marketRec = createFetchRecorder((call) => {
+      if (call.url.includes('economia.awesomeapi.com.br')) {
+        return jsonResponse({
+          USDBRL: {
+            code: 'USD',
+            codein: 'BRL',
+            name: 'Dólar Americano/Real Brasileiro',
+            bid: '5.81',
+            pctChange: '0.25',
+            high: '5.84',
+            low: '5.77',
+          },
+        });
+      }
+      const payload = call.bodyJson as ChatCompletionPayload;
+      marketLlmPayloads.push(payload);
+      return jsonResponse(completionJson({ content: 'O dólar está em R$ 5,81 hoje.' }));
+    });
+
+    const mMsg = makeMessage({
+      content: `<@${BOT_ID}> quanto tá o dólar?`,
+      authorId: 'u-spec-market',
+    });
+    assert.equal(
+      await handleAiMessage(mMsg.message, bot, {
+        env: makeEnv(),
+        fetchImpl: marketRec.fetchImpl,
+        commandPrefix: 'a.',
+        speculativePrefetch: true,
+      }),
+      true,
+    );
+    assert.equal(marketLlmPayloads.length, 1);
+    assert.equal(marketLlmPayloads[0]?.tools, undefined);
+    const marketSystemData = marketLlmPayloads[0]?.messages.find(
+      (m) => m.role === 'system' && m.content?.includes('external_tool_data'),
+    );
+    assert.ok(marketSystemData?.content?.includes('"tool":"market_quote"'));
+    const mReply = String(mMsg.replies[0]?.payload);
+    assert.match(mReply, /o dólar está em R\$ 5,81 hoje\./);
+    assert.match(mReply, /-# Fontes: \[AwesomeAPI USD\/BRL\]\(https:\/\/economia\.awesomeapi\.com\.br\/\)/);
+
+    // 4) Quando o prefetch falha, mantém a ferramenta em activeToolNames sem quebrar o turno
+    const failLlmPayloads: ChatCompletionPayload[] = [];
+    const failRec = createFetchRecorder((call) => {
+      if (call.url.includes('economia.awesomeapi.com.br')) {
+        return jsonResponse({ error: 'down' }, 503);
+      }
+      const payload = call.bodyJson as ChatCompletionPayload;
+      failLlmPayloads.push(payload);
+      return jsonResponse(completionJson({ content: 'não consegui consultar o euro agora.' }));
+    });
+    const fMsg = makeMessage({
+      content: `<@${BOT_ID}> euro hoje`,
+      authorId: 'u-spec-fail',
+    });
+    assert.equal(
+      await handleAiMessage(fMsg.message, bot, {
+        env: makeEnv(),
+        fetchImpl: failRec.fetchImpl,
+        commandPrefix: 'a.',
+        speculativePrefetch: true,
+      }),
+      true,
+    );
+    assert.equal(failLlmPayloads.length, 1);
+    assert.deepEqual(
+      failLlmPayloads[0]?.tools?.map((t) => t.function.name),
+      ['market_quote'],
+    );
   });
 });
 

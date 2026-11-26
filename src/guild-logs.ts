@@ -1,7 +1,6 @@
 import type { Store } from 'yuzuha';
+import { createGuildVariableStore } from './guild-store.js';
 
-const NAME = 'logs';
-const MAX_CACHE = 2_000;
 const ID_RE = /^\d+$/;
 
 export const MAX_IGNORED_LOG_CHANNELS = 30;
@@ -27,28 +26,6 @@ export type GuildLogsConfig = {
 };
 
 const CATEGORY_SET = new Set<string>(LOG_CATEGORIES);
-
-// Store e cache ficam fora de RUNTIME_FILES para sobreviver ao hot-reload em dev.
-let store: Store | undefined;
-let epoch = 0;
-const cache = new Map<string, GuildLogsConfig | null>();
-const inFlight = new Map<string, Promise<GuildLogsConfig | undefined>>();
-
-function writeCache(guildID: string, config: GuildLogsConfig | null): void {
-  if (cache.has(guildID)) {
-    cache.delete(guildID);
-  } else if (cache.size >= MAX_CACHE) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
-  cache.set(guildID, config);
-}
-
-export function bindGuildLogs(next: Store | undefined): void {
-  store = next;
-}
-
-const variableKey = (guildID: string): string => JSON.stringify(['guild', guildID, NAME]);
 
 export function normalizeGuildLogsConfig(raw: unknown): GuildLogsConfig | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -135,42 +112,25 @@ export function isLogChannel(config: GuildLogsConfig | undefined, channelId: str
   return false;
 }
 
+const logsStore = createGuildVariableStore<GuildLogsConfig>({
+  name: 'logs',
+  normalize: normalizeGuildLogsConfig,
+});
+
+export function bindGuildLogs(next: Store | undefined): void {
+  logsStore.bind(next);
+}
+
 export async function guildLogsConfig(
   guildID: string | null | undefined,
 ): Promise<GuildLogsConfig | undefined> {
-  if (!guildID) return undefined;
-  if (cache.has(guildID)) {
-    const hit = cache.get(guildID)!;
-    cache.delete(guildID);
-    cache.set(guildID, hit);
-    return hit ?? undefined;
-  }
-  const active = store;
-  if (!active) return undefined;
-  const pending = inFlight.get(guildID);
-  if (pending) return pending;
-
-  const lookupEpoch = epoch;
-  const task = (async () => {
-    const stored = active.readVariable
-      ? await active.readVariable(variableKey(guildID), Date.now)
-      : await active.read((state) => state.variables[variableKey(guildID)]);
-    const resolved = normalizeGuildLogsConfig(stored);
-    if (epoch === lookupEpoch) writeCache(guildID, resolved ?? null);
-    return resolved;
-  })().finally(() => {
-    if (inFlight.get(guildID) === task) inFlight.delete(guildID);
-  });
-  inFlight.set(guildID, task);
-  return task;
+  return logsStore.read(guildID);
 }
 
 export function setGuildLogsCache(guildID: string, config: GuildLogsConfig | undefined): void {
-  epoch += 1;
-  writeCache(guildID, config ? (normalizeGuildLogsConfig(config) ?? null) : null);
+  logsStore.setCache(guildID, config ? normalizeGuildLogsConfig(config) : undefined);
 }
 
 export function clearGuildLogsCache(): void {
-  epoch += 1;
-  cache.clear();
+  logsStore.clearCache();
 }
