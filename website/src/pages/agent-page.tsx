@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AgentPreview } from "@/components/agent-preview";
+import { Badge } from "@/components/lime/ui/badge";
 import { Button } from "@/components/lime/ui/button";
 import {
   Card,
@@ -9,6 +10,7 @@ import {
 } from "@/components/lime/ui/card";
 import { List, ListItem } from "@/components/lime/ui/list";
 import { Segmented, SegmentedItem } from "@/components/lime/ui/segmented";
+import { useLiveBotStatus } from "@/lib/live-status";
 import { routeHref } from "@/lib/router";
 
 type AgentCapability = {
@@ -58,18 +60,60 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
 
 export function AgentPage() {
   const [demoId, setDemoId] = useState("canvas");
+  const liveStatus = useLiveBotStatus();
+  const aiRuntime = liveStatus?.ai;
+
+  const runtimeModels = aiRuntime
+    ? ([
+        { id: "ultraFast", label: "Ultra-rápido", value: aiRuntime.models.ultraFast },
+        { id: "fast", label: "Rápido", value: aiRuntime.models.fast },
+        { id: "deep", label: "Profundo", value: aiRuntime.models.deep },
+        {
+          id: "classifier",
+          label: "Classificador",
+          value: aiRuntime.models.classifier,
+        },
+      ] as const)
+    : null;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 sm:py-14">
-      <section className="flex flex-col gap-3">
-        <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
-          Converse com o Ace
-        </h1>
-        <p className="max-w-prose text-base text-fg-2">
-          Chame <span className="font-mono">@Ace</span> em qualquer canal,
-          responda uma mensagem dele ou mande uma DM. Ele conversa no ritmo do
-          seu servidor e ajuda com pesquisas, clima, placares e gráficos.
-        </p>
+      <section className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
+          <h1 className="text-balance text-2xl leading-tight font-semibold tracking-tight text-fg sm:text-3xl">
+            Converse com o Ace
+          </h1>
+          <p className="max-w-prose text-base text-fg-2">
+            Chame <span className="font-mono">@Ace</span> em qualquer canal,
+            responda uma mensagem dele ou mande uma DM. Ele conversa no ritmo do
+            seu servidor e ajuda com pesquisas, clima, placares e gráficos.
+          </p>
+        </div>
+
+        {aiRuntime && runtimeModels && (
+          <div
+            aria-live="polite"
+            className="flex flex-col gap-3 rounded-panel border border-line bg-surface px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-medium text-fg-2">
+                Runtime da IA
+              </span>
+              <Badge variant={aiRuntime.enabled ? "success" : "neutral"}>
+                {aiRuntime.enabled ? "ativo" : "indisponível"}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+              {runtimeModels.map((entry) => (
+                <div key={entry.id} className="flex items-baseline gap-1.5">
+                  <span className="text-fg-3">{entry.label}</span>
+                  <span className="font-mono text-fg">{entry.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="flex flex-col gap-5">

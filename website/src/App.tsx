@@ -1,16 +1,48 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import {
   SiteShell,
   type DashboardHeaderSession,
   type ThemeMode,
 } from "@/components/site-shell";
 import { useRoute } from "@/lib/router";
-import { AgentPage } from "@/pages/agent-page";
-import { ChangelogPage } from "@/pages/changelog-page";
-import { CommandsPage } from "@/pages/commands-page";
-import { DashboardPage } from "@/pages/dashboard-page";
-import { DocsPage } from "@/pages/docs-page";
 import { HomePage } from "@/pages/home-page";
+
+const AgentPage = lazy(() =>
+  import("@/pages/agent-page").then((mod) => ({ default: mod.AgentPage })),
+);
+const ChangelogPage = lazy(() =>
+  import("@/pages/changelog-page").then((mod) => ({
+    default: mod.ChangelogPage,
+  })),
+);
+const CommandsPage = lazy(() =>
+  import("@/pages/commands-page").then((mod) => ({
+    default: mod.CommandsPage,
+  })),
+);
+const DashboardPage = lazy(() =>
+  import("@/pages/dashboard-page").then((mod) => ({
+    default: mod.DashboardPage,
+  })),
+);
+const DocsPage = lazy(() =>
+  import("@/pages/docs-page").then((mod) => ({ default: mod.DocsPage })),
+);
+
+function PageFallback() {
+  return (
+    <main
+      aria-busy="true"
+      className="mx-auto flex min-h-96 w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14"
+    >
+      <div className="flex flex-col gap-3">
+        <div className="h-7 w-48 rounded-control bg-surface-2" />
+        <div className="h-4 w-80 max-w-full rounded-control bg-surface-2" />
+      </div>
+      <div className="h-64 w-full rounded-sheet border border-line bg-surface" />
+    </main>
+  );
+}
 
 const STORAGE_KEY = "color-scheme";
 
@@ -101,14 +133,16 @@ export function App() {
       onCycleTheme={handleCycleTheme}
       dashboardSession={dashboardSession}
     >
-      {route.page === "home" && <HomePage />}
-      {route.page === "commands" && <CommandsPage />}
-      {route.page === "agent" && <AgentPage />}
-      {route.page === "dashboard" && (
-        <DashboardPage onSessionChange={setDashboardSession} />
-      )}
-      {route.page === "docs" && <DocsPage slug={route.docSlug} />}
-      {route.page === "changelog" && <ChangelogPage />}
+      <Suspense fallback={<PageFallback />}>
+        {route.page === "home" && <HomePage />}
+        {route.page === "commands" && <CommandsPage />}
+        {route.page === "agent" && <AgentPage />}
+        {route.page === "dashboard" && (
+          <DashboardPage onSessionChange={setDashboardSession} />
+        )}
+        {route.page === "docs" && <DocsPage slug={route.docSlug} />}
+        {route.page === "changelog" && <ChangelogPage />}
+      </Suspense>
     </SiteShell>
   );
 }

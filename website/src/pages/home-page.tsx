@@ -25,6 +25,7 @@ import {
 import { List, ListItem } from "@/components/lime/ui/list";
 import { ACE_META } from "@/data/ace";
 import { CHANGELOG_RELEASES } from "@/data/docs";
+import { useLiveBotStatus } from "@/lib/live-status";
 import { routeHref } from "@/lib/router";
 
 type MemberEntry = {
@@ -377,6 +378,7 @@ const HOME_FAQS: readonly FaqItem[] = [
 
 export function HomePage() {
   const [channelId, setChannelId] = useState("papo-ia");
+  const liveStatus = useLiveBotStatus();
 
   const scene =
     CHANNEL_SCENES.find((item) => item.id === channelId) ?? CHANNEL_SCENES[0]!;
@@ -449,6 +451,46 @@ export function HomePage() {
               Ver comandos
             </Button>
           </div>
+
+          {liveStatus?.online && (
+            <div
+              aria-live="polite"
+              className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-panel border border-line bg-surface px-3.5 py-1.5 text-xs text-fg-2"
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-success"
+                />
+                Online
+              </span>
+              <span aria-hidden="true" className="text-fg-3">
+                ·
+              </span>
+              <span className="font-mono">
+                {liveStatus.guilds}{" "}
+                {liveStatus.guilds === 1 ? "servidor" : "servidores"}
+              </span>
+              {liveStatus.ping !== null && (
+                <>
+                  <span aria-hidden="true" className="text-fg-3">
+                    ·
+                  </span>
+                  <span className="font-mono">{liveStatus.ping}ms</span>
+                </>
+              )}
+              {liveStatus.commandsCount > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-fg-3">
+                    ·
+                  </span>
+                  <span className="font-mono">
+                    {liveStatus.commandsCount} comandos
+                  </span>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 overflow-hidden rounded-sheet border border-line bg-surface md:grid-cols-12">
