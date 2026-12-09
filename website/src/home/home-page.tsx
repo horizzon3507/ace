@@ -98,6 +98,102 @@ const FALLBACK_STATUS = {
   commands: 30,
 };
 
+/* Atmosfera de céu inspirada nas referências: wash aéreo, nuvens em halftone
+   (grade de bolinhas mascarada por formas suaves) e mosaico pixel-grid.
+   Tudo decorativo e estático por padrão; o SVG usa IDs únicos por instância. */
+function SkyAtmosphere({ id }: { readonly id: string }) {
+  const fineDots = `${id}-fine`;
+  const denseDots = `${id}-dense`;
+  const cloudMask = `${id}-cloud-mask`;
+  const coreMask = `${id}-core-mask`;
+  const softBlur = `${id}-soft-blur`;
+  const tightBlur = `${id}-tight-blur`;
+
+  return (
+    <div className="sky" aria-hidden="true">
+      <div className="sky-wash" />
+      <div className="sky-grid" />
+      <svg
+        className="sky-clouds"
+        viewBox="0 0 1200 620"
+        preserveAspectRatio="xMidYMid slice"
+        focusable="false"
+      >
+        <defs>
+          <pattern id={fineDots} width="11" height="11" patternUnits="userSpaceOnUse">
+            <circle className="sky-dot" cx="5.5" cy="5.5" r="2.25" />
+          </pattern>
+          <pattern id={denseDots} width="11" height="11" patternUnits="userSpaceOnUse">
+            <circle className="sky-dot sky-dot-dense" cx="5.5" cy="5.5" r="3.05" />
+          </pattern>
+          <filter id={softBlur} x="-45%" y="-90%" width="190%" height="280%">
+            <feGaussianBlur stdDeviation="22" />
+          </filter>
+          <filter id={tightBlur} x="-45%" y="-90%" width="190%" height="280%">
+            <feGaussianBlur stdDeviation="7" />
+          </filter>
+          <mask
+            id={cloudMask}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="1200"
+            height="620"
+          >
+            <rect width="1200" height="620" fill="#000" />
+            <g fill="#fff" filter={`url(#${softBlur})`}>
+              <ellipse cx="110" cy="90" rx="100" ry="24" />
+              <ellipse cx="215" cy="74" rx="72" ry="17" />
+              <ellipse cx="300" cy="110" rx="55" ry="13" />
+              <ellipse cx="430" cy="150" rx="64" ry="14" />
+              <ellipse cx="590" cy="120" rx="100" ry="24" />
+              <ellipse cx="700" cy="98" rx="72" ry="18" />
+              <ellipse cx="880" cy="104" rx="130" ry="32" />
+              <ellipse cx="1005" cy="80" rx="100" ry="22" />
+              <ellipse cx="1090" cy="120" rx="62" ry="14" />
+              <ellipse cx="520" cy="190" rx="52" ry="10" />
+              <ellipse cx="950" cy="182" rx="60" ry="11" />
+            </g>
+          </mask>
+          <mask
+            id={coreMask}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="1200"
+            height="620"
+          >
+            <rect width="1200" height="620" fill="#000" />
+            <g fill="#fff" filter={`url(#${tightBlur})`}>
+              <ellipse cx="110" cy="90" rx="62" ry="14" />
+              <ellipse cx="215" cy="74" rx="45" ry="10" />
+              <ellipse cx="300" cy="110" rx="34" ry="8" />
+              <ellipse cx="430" cy="150" rx="40" ry="8" />
+              <ellipse cx="590" cy="120" rx="62" ry="14" />
+              <ellipse cx="700" cy="98" rx="45" ry="10" />
+              <ellipse cx="880" cy="104" rx="80" ry="19" />
+              <ellipse cx="1005" cy="80" rx="62" ry="13" />
+              <ellipse cx="1090" cy="120" rx="38" ry="8" />
+            </g>
+          </mask>
+        </defs>
+        <rect
+          width="1200"
+          height="620"
+          fill={`url(#${fineDots})`}
+          mask={`url(#${cloudMask})`}
+        />
+        <rect
+          width="1200"
+          height="620"
+          fill={`url(#${denseDots})`}
+          mask={`url(#${coreMask})`}
+        />
+      </svg>
+    </div>
+  );
+}
+
 function CheckIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -213,6 +309,8 @@ export function HomePage() {
   return (
     <main>
       <section className="hero">
+        <SkyAtmosphere id="hero-sky" />
+
         <div className="faces">
           {HERO_FACES.map((face) => (
             <img
@@ -392,20 +490,24 @@ export function HomePage() {
       </section>
 
       <section className="cta">
-        <h2>Coloque o Ace no seu servidor</h2>
-        <p>
-          Leve o Ace para a sua comunidade e comece a usar na hora para
-          conversar no chat, gerar imagens e organizar o servidor.
-        </p>
+        <div className="cta-band">
+          <SkyAtmosphere id="cta-sky" />
 
-        <div className="invite-wrap">
-          <InvitePill />
+          <h2>Coloque o Ace no seu servidor</h2>
+          <p>
+            Leve o Ace para a sua comunidade e comece a usar na hora para
+            conversar no chat, gerar imagens e organizar o servidor.
+          </p>
+
+          <div className="invite-wrap">
+            <InvitePill />
+          </div>
+
+          <small>
+            O projeto é aberto e gratuito, sob {ACE_META.licenseName}. Rode o seu
+            próprio Ace seguindo o passo a passo.
+          </small>
         </div>
-
-        <small>
-          O projeto é aberto e gratuito, sob {ACE_META.licenseName}. Rode o seu
-          próprio Ace seguindo o passo a passo.
-        </small>
       </section>
     </main>
   );

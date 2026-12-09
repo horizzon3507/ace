@@ -18,12 +18,27 @@
   --color-line-strong: #d0d0cb;
   --color-accent: #456ed0;
   --color-accent-hover: #3a5fb8;
+  --color-accent-ink: #3c62c2;
   --color-accent-wash: #e8eefb;
   --color-on-accent: #ffffff;
   --color-success: #1f9e60;
   --color-danger: #e53e3e;
   --color-unstable: #8c919a;
   --color-eye: #f1f1f1;
+
+  /* Atmosfera de céu (referências sky-vibe). */
+  --sky-top: #9cc7ef;
+  --sky-mid: #d3e8fa;
+  --sky-dot: rgba(255, 255, 255, 0.85);
+  --sky-dot-core: rgba(255, 255, 255, 0.96);
+  --sky-tile-strong: rgba(79, 143, 206, 0.12);
+  --sky-tile-soft: rgba(133, 181, 228, 0.08);
+  --sky-grout: rgba(255, 255, 255, 0.26);
+  --sky-glow: rgba(255, 255, 255, 0.62);
+  --sky-glow-fade: rgba(255, 255, 255, 0);
+  --sky-fade: rgba(211, 232, 250, 0);
+  --sky-band: #e9f4fd;
+  --sky-band-edge: #d7e9fa;
 
   --radius-sm: 6px;
   --radius-md: 12px;
@@ -69,22 +84,37 @@
 }
 
 html[data-theme="dark"] .ace-home {
-  --color-ground: #0e0e0c;
-  --color-surface: #1a1a17;
-  --color-surface-2: #262622;
-  --color-ink: #f4f3ee;
-  --color-ink-2: #c9c7be;
-  --color-ink-3: #9a9890;
-  --color-line: #2e2e29;
-  --color-line-strong: #3f3f39;
-  --color-accent: #7ba0ec;
-  --color-accent-hover: #8fb0f2;
-  --color-accent-wash: #17223b;
-  --color-on-accent: #0f0f0d;
+  --color-ground: #060b14;
+  --color-surface: #0a1320;
+  --color-surface-2: #0f1c2e;
+  --color-ink: #eaf2fd;
+  --color-ink-2: #b8c8de;
+  --color-ink-3: #8fa3bd;
+  --color-line: #1a2a40;
+  --color-line-strong: #28405f;
+  --color-accent: #7db9ff;
+  --color-accent-hover: #9cccff;
+  --color-accent-ink: #7db9ff;
+  --color-accent-wash: #102743;
+  --color-on-accent: #04101d;
   --color-success: #4ade80;
-  --color-danger: #e5484d;
-  --color-unstable: #8a8880;
-  --color-eye: #f1f1f1;
+  --color-danger: #ff7b7b;
+  --color-unstable: #7f8ea4;
+  --color-eye: #eaf2fd;
+
+  /* Céu noturno: azul profundo, nuvens de luar e mosaico discreto. */
+  --sky-top: #0d2a4d;
+  --sky-mid: #0a1a30;
+  --sky-dot: rgba(160, 202, 255, 0.4);
+  --sky-dot-core: rgba(196, 224, 255, 0.55);
+  --sky-tile-strong: rgba(112, 168, 235, 0.08);
+  --sky-tile-soft: rgba(72, 126, 194, 0.05);
+  --sky-grout: rgba(158, 201, 255, 0.05);
+  --sky-glow: rgba(126, 180, 255, 0.2);
+  --sky-glow-fade: rgba(126, 180, 255, 0);
+  --sky-fade: rgba(10, 26, 48, 0);
+  --sky-band: #091728;
+  --sky-band-edge: #10253e;
 }
 
 /* O fundo do documento precisa dos tokens fora de .ace-home (o shell fica dentro). */
@@ -94,8 +124,92 @@ html[data-theme="dark"] .ace-home {
 }
 
 html[data-theme="dark"] {
-  --color-ground: #0e0e0c;
-  --color-ink: #f4f3ee;
+  --color-ground: #060b14;
+  --color-ink: #eaf2fd;
+}
+
+/* -------------------------------------------------------------------------------------------------
+   Atmosfera de céu — wash aéreo, nuvens em halftone e mosaico pixel-grid.
+   ------------------------------------------------------------------------------------------------ */
+
+.ace-home .sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 92%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 92%);
+}
+
+.ace-home .sky-wash {
+  position: absolute;
+  inset: -1px -1px 0;
+  background:
+    radial-gradient(58% 64% at 50% -6%, var(--sky-glow), var(--sky-glow-fade) 72%),
+    linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 38%, var(--sky-fade) 78%);
+}
+
+.ace-home .sky-grid {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64%;
+  opacity: 0.58;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 17px, var(--sky-grout) 17px 18px),
+    repeating-linear-gradient(0deg, transparent 0 17px, var(--sky-grout) 17px 18px),
+    repeating-conic-gradient(var(--sky-tile-strong) 0% 25%, transparent 0% 50%),
+    repeating-conic-gradient(var(--sky-tile-soft) 0% 25%, transparent 0% 50%);
+  background-size:
+    auto,
+    auto,
+    36px 36px,
+    36px 36px;
+  background-position:
+    0 0,
+    0 0,
+    0 0,
+    18px 18px;
+  -webkit-mask-image:
+    radial-gradient(88% 120% at 50% 0%, transparent 46%, #000 82%),
+    linear-gradient(180deg, #000 0%, #000 38%, transparent 76%);
+  mask-image:
+    radial-gradient(88% 120% at 50% 0%, transparent 46%, #000 82%),
+    linear-gradient(180deg, #000 0%, #000 38%, transparent 76%);
+  mask-composite: intersect;
+}
+
+.ace-home .sky-clouds {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 26%, transparent 56%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 26%, transparent 56%);
+}
+
+.ace-home .sky-dot {
+  fill: var(--sky-dot);
+}
+
+.ace-home .sky-dot-dense {
+  fill: var(--sky-dot-core);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ace-home .sky-clouds {
+    animation: ace-sky-drift 52s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+  }
+}
+
+@keyframes ace-sky-drift {
+  from {
+    transform: translate3d(-9px, 0, 0);
+  }
+  to {
+    transform: translate3d(9px, 2px, 0);
+  }
 }
 
 /* -------------------------------------------------------------------------------------------------
@@ -163,7 +277,9 @@ body.ace-home-body {
   padding: 6px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
-  background: var(--color-surface-2);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
+  backdrop-filter: blur(14px) saturate(1.05);
 }
 
 .ace-home .capsule a {
@@ -200,7 +316,9 @@ body.ace-home-body {
   place-items: center;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
-  background: var(--color-surface-2);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
+  backdrop-filter: blur(14px) saturate(1.05);
   color: var(--color-ink-2);
   font: inherit;
   cursor: pointer;
@@ -326,11 +444,22 @@ html.theming * {
    ------------------------------------------------------------------------------------------------ */
 
 .ace-home .hero {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
+  overflow: hidden;
   padding: 136px 80px 96px;
   text-align: center;
+}
+
+.ace-home .hero > :not(.sky) {
+  position: relative;
+  z-index: 1;
+}
+
+.ace-home .hero > .sky {
+  animation: none;
 }
 
 .ace-home .faces {
@@ -364,7 +493,7 @@ html.theming * {
 }
 
 .ace-home .mention {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   font-weight: 500;
 }
 
@@ -566,7 +695,7 @@ html.theming * {
   padding: 2px 5px;
   border-radius: var(--radius-sm);
   background: var(--color-accent-wash);
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1;
@@ -875,7 +1004,7 @@ html.theming * {
 
 .ace-home .badge[data-tone="accent"] {
   background: var(--color-accent-wash);
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 .ace-home .badge[data-tone="success"] {
@@ -910,7 +1039,7 @@ html.theming * {
 .ace-home .link-arrow {
   display: inline-block;
   margin-top: 24px;
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   font-size: var(--text-sm);
   font-weight: 500;
   text-decoration: none;
@@ -929,6 +1058,39 @@ html.theming * {
   margin-top: 200px;
   padding: 0 80px 120px;
   text-align: center;
+}
+
+.ace-home .cta-band {
+  position: relative;
+  isolation: isolate;
+  max-width: 1040px;
+  margin: 0 auto;
+  overflow: hidden;
+  padding: 96px 56px 80px;
+  border: 1px solid var(--sky-band-edge);
+  border-radius: var(--radius-xl);
+  background: var(--sky-band);
+  text-align: center;
+}
+
+.ace-home .cta-band > :not(.sky) {
+  position: relative;
+  z-index: 1;
+}
+
+.ace-home .cta-band .sky {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
+}
+
+.ace-home .cta-band .sky-grid {
+  height: 62%;
+}
+
+.ace-home .cta-band .sky-clouds {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 12%, transparent 44%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 12%, transparent 44%);
+  opacity: 0.65;
 }
 
 .ace-home .cta h2 {
@@ -1155,6 +1317,10 @@ html.theming * {
     padding-left: 48px;
   }
 
+  .ace-home .cta-band {
+    padding: 88px 48px 72px;
+  }
+
   .ace-home footer {
     padding: 56px 32px 0;
   }
@@ -1194,6 +1360,16 @@ html.theming * {
     padding: 16px;
   }
 
+  .ace-home .sky-grid {
+    height: 56%;
+    -webkit-mask-image:
+      radial-gradient(110% 100% at 50% 0%, transparent 40%, #000 78%),
+      linear-gradient(180deg, #000 0%, #000 30%, transparent 64%);
+    mask-image:
+      radial-gradient(110% 100% at 50% 0%, transparent 40%, #000 78%),
+      linear-gradient(180deg, #000 0%, #000 30%, transparent 64%);
+  }
+
   .ace-home .shell {
     border-radius: 28px;
   }
@@ -1206,6 +1382,11 @@ html.theming * {
   .ace-home .cta {
     padding-right: 32px;
     padding-left: 32px;
+  }
+
+  .ace-home .cta-band {
+    padding: 76px 32px 64px;
+    border-radius: 24px;
   }
 
   .ace-home .chat-section {
@@ -1276,6 +1457,10 @@ html.theming * {
   .ace-home .cta {
     padding-right: 24px;
     padding-left: 24px;
+  }
+
+  .ace-home .cta-band {
+    padding: 68px 22px 58px;
   }
 
   .ace-home .demo {
