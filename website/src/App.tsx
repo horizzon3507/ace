@@ -4,6 +4,7 @@ import {
   type DashboardHeaderSession,
   type ThemeMode,
 } from "@/components/site-shell";
+import { HomeShell } from "@/home/home-shell";
 import { useRoute } from "@/lib/router";
 import { HomePage } from "@/pages/home-page";
 
@@ -126,6 +127,36 @@ export function App() {
     }
   };
 
+  const handleSetTheme = (next: "light" | "dark") => {
+    setThemeMode(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      return;
+    }
+  };
+
+  const page = (
+    <Suspense fallback={<PageFallback />}>
+      {route.page === "home" && <HomePage />}
+      {route.page === "commands" && <CommandsPage />}
+      {route.page === "agent" && <AgentPage />}
+      {route.page === "dashboard" && (
+        <DashboardPage onSessionChange={setDashboardSession} />
+      )}
+      {route.page === "docs" && <DocsPage slug={route.docSlug} />}
+      {route.page === "changelog" && <ChangelogPage />}
+    </Suspense>
+  );
+
+  if (route.page === "home") {
+    return (
+      <HomeShell dark={dark} onSetTheme={handleSetTheme}>
+        {page}
+      </HomeShell>
+    );
+  }
+
   return (
     <SiteShell
       route={route}
@@ -133,16 +164,7 @@ export function App() {
       onCycleTheme={handleCycleTheme}
       dashboardSession={dashboardSession}
     >
-      <Suspense fallback={<PageFallback />}>
-        {route.page === "home" && <HomePage />}
-        {route.page === "commands" && <CommandsPage />}
-        {route.page === "agent" && <AgentPage />}
-        {route.page === "dashboard" && (
-          <DashboardPage onSessionChange={setDashboardSession} />
-        )}
-        {route.page === "docs" && <DocsPage slug={route.docSlug} />}
-        {route.page === "changelog" && <ChangelogPage />}
-      </Suspense>
+      {page}
     </SiteShell>
   );
 }

@@ -31,8 +31,10 @@ const lime = (await import(pathToFileURL(plugin).href)).default;
 // The paths every system's lint skips (build output, shadcn's own components/ui), from the shared file beside the plugin.
 const {LINT_IGNORES} = await import(pathToFileURL(join(dirname(plugin), 'value-rules.mjs')).href);
 
+// src/home is the landing page's own design system (the Doop "minimal/Cirenic" direction). It deliberately
+// does not use Lime, so Lime's lint rules do not apply to it.
 export default [
-  {ignores: [...LINT_IGNORES, '**/lib/lime/lint/**', '**/.agents/**', '**/.claude/**']},
+  {ignores: [...LINT_IGNORES, '**/lib/lime/lint/**', '**/.agents/**', '**/.claude/**', 'src/home/**']},
   {
     files: ['**/*.{js,jsx,ts,tsx}'],
     languageOptions: {parser: tsParser, parserOptions: {ecmaFeatures: {jsx: true}}},
