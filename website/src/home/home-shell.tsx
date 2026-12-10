@@ -151,7 +151,6 @@ function MenuIcon({ open }: { readonly open: boolean }) {
 }
 
 export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
-  const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -160,15 +159,6 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
     return () => {
       document.body.classList.remove("ace-home-body");
     };
-  }, []);
-
-  useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 28);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
@@ -223,7 +213,6 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
 
         <header
           className="site-header"
-          data-scrolled={scrolled ? "true" : "false"}
           data-open={menuOpen ? "true" : "false"}
         >
           <div className="wrap nav-row">
@@ -377,7 +366,7 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                   · {ACE_META.framework} · {ACE_META.runtime}
                 </p>
                 <p className="footer-legal-sub">
-                  © 2026 Ace · Mantido por horizzon3507
+                  © 2026 horyworks
                 </p>
               </div>
               <button

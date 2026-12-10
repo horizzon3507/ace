@@ -437,6 +437,8 @@ function Features() {
 }
 
 function Questions() {
+  const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0]!.id);
+
   return (
     <section
       className="chapter questions-chapter"
@@ -481,15 +483,46 @@ function Questions() {
           </header>
 
           <div className="faq-list">
-            {FAQ_ITEMS.map((faq) => (
-              <details className="faq-item" key={faq.id}>
-                <summary>
-                  <span>{faq.question}</span>
-                  <span className="faq-plus" aria-hidden="true" />
-                </summary>
-                <p>{faq.answer}</p>
-              </details>
-            ))}
+            {FAQ_ITEMS.map((faq) => {
+              const isOpen = openId === faq.id;
+              const panelId = `faq-panel-${faq.id}`;
+              const triggerId = `faq-trigger-${faq.id}`;
+
+              return (
+                <div
+                  className="faq-item"
+                  key={faq.id}
+                  data-open={isOpen ? "true" : "false"}
+                >
+                  <button
+                    id={triggerId}
+                    type="button"
+                    className="faq-trigger"
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                    onClick={() =>
+                      setOpenId((current) =>
+                        current === faq.id ? null : faq.id,
+                      )
+                    }
+                  >
+                    <span>{faq.question}</span>
+                    <span className="faq-plus" aria-hidden="true" />
+                  </button>
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={triggerId}
+                    className="faq-panel"
+                    aria-hidden={!isOpen}
+                  >
+                    <div className="faq-panel-inner">
+                      <p>{faq.answer}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -1,5 +1,4 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { moodById } from "./expressions";
 
 type ChartBar = {
   readonly label: string;
@@ -26,7 +25,6 @@ type DemoLine = {
 type DemoScene = {
   readonly id: string;
   readonly label: string;
-  readonly mood: string;
   readonly note: string;
   readonly lines: readonly DemoLine[];
 };
@@ -35,7 +33,6 @@ const SCENES: readonly DemoScene[] = [
   {
     id: "conversa",
     label: "Conversa",
-    mood: "feliz",
     note: "Resumo do canal em uma resposta",
     lines: [
       {
@@ -75,7 +72,6 @@ const SCENES: readonly DemoScene[] = [
   {
     id: "moderacao",
     label: "Moderação",
-    mood: "pensativo",
     note: "Timeout e limpeza no mesmo pedido",
     lines: [
       {
@@ -111,7 +107,6 @@ const SCENES: readonly DemoScene[] = [
   {
     id: "graficos",
     label: "Gráficos",
-    mood: "empolgado",
     note: "Gráfico renderizado direto no canal",
     lines: [
       {
@@ -156,7 +151,6 @@ const SCENES: readonly DemoScene[] = [
   {
     id: "cargos",
     label: "Cargos",
-    mood: "encantado",
     note: "Autorole e lista de emojis pelo chat",
     lines: [
       {
@@ -304,7 +298,6 @@ export function ChatDemo() {
   const [activeId, setActiveId] = useState(SCENES[0]!.id);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scene = SCENES.find((item) => item.id === activeId) ?? SCENES[0]!;
-  const mood = moodById(scene.mood);
 
   const select = (id: string) => setActiveId(id);
 
@@ -357,20 +350,6 @@ export function ChatDemo() {
               {item.label}
             </button>
           ))}
-        </div>
-
-        <div className="scene-mood" aria-live="polite">
-          <img
-            src={mood.src}
-            alt=""
-            width={24}
-            height={24}
-            loading="eager"
-            decoding="async"
-          />
-          <span>
-            Ace está <b>{mood.label.toLowerCase()}</b>
-          </span>
         </div>
       </div>
 
