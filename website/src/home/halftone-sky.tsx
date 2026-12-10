@@ -4,6 +4,7 @@ import {
   bayerThreshold,
   blueNoiseThreshold,
   fbm2,
+  sampleCumulusField,
   smoothstep,
   srgbToLinear,
   type SkyPreset,
@@ -96,6 +97,9 @@ export function HalftoneSky({
     let pixelBuffer32: Uint32Array | null = null;
     let waveAGrid = new Float32Array(0);
     let waveBGrid = new Float32Array(0);
+    let cloudDensityGrid = new Float32Array(0);
+    let cloudHighlightGrid = new Float32Array(0);
+    let cloudMistGrid = new Float32Array(0);
 
     let time = 0;
     let lastRenderTs = 0;
@@ -127,6 +131,9 @@ export function HalftoneSky({
       const coarseCount = coarseCols * coarseRows;
       waveAGrid = new Float32Array(coarseCount);
       waveBGrid = new Float32Array(coarseCount);
+      cloudDensityGrid = new Float32Array(coarseCount);
+      cloudHighlightGrid = new Float32Array(coarseCount);
+      cloudMistGrid = new Float32Array(coarseCount);
       return true;
     };
 
@@ -144,6 +151,7 @@ export function HalftoneSky({
 
       /* Evaluate the two low-frequency atmospheric drift waves on a 4-cell
          coarse grid and bilinearly interpolate per cell (<1e-4 error, 16x faster). */
+      const aspect = cols / rows;
       for (let gy = 0; gy < coarseRows; gy += 1) {
         const cv = (gy * COARSE_STRIDE + 0.5) * invRows;
         const rowBase = gy * coarseCols;
@@ -155,6 +163,19 @@ export function HalftoneSky({
           const idx = rowBase + gx;
           waveAGrid[idx] = fbm2(cu * 1.45 + driftX, yA, seed, 2);
           waveBGrid[idx] = fbm2(cu * 2.6 - driftX * 0.6, yB, seedB, 2);
+
+          /* Cumulus volume, sampled coarse and interpolated per cell. */
+          const cloud = sampleCumulusField(
+            cu,
+            cv,
+            aspect,
+            currentTime,
+            seed,
+            preset,
+          );
+          cloudDensityGrid[idx] = cloud.density;
+          cloudHighlightGrid[idx] = cloud.highlight;
+          cloudMistGrid[idx] = cloud.mist;
         }
       }
 
@@ -198,6 +219,26 @@ export function HalftoneSky({
             const wB1 = waveBGrid[i01] * oneMinusFx + waveBGrid[i11] * fx;
             const waveB = wB0 * oneMinusFy + wB1 * fy;
 
+            const cD0 =
+              cloudDensityGrid[i00] * oneMinusFx + cloudDensityGrid[i10] * fx;
+            const cD1 =
+              cloudDensityGrid[i01] * oneMinusFx + cloudDensityGrid[i11] * fx;
+            const cloudDensity = cD0 * oneMinusFy + cD1 * fy;
+
+            const cH0 =
+              cloudHighlightGrid[i00] * oneMinusFx +
+              cloudHighlightGrid[i10] * fx;
+            const cH1 =
+              cloudHighlightGrid[i01] * oneMinusFx +
+              cloudHighlightGrid[i11] * fx;
+            const cloudHighlight = cH0 * oneMinusFy + cH1 * fy;
+
+            const cM0 =
+              cloudMistGrid[i00] * oneMinusFx + cloudMistGrid[i10] * fx;
+            const cM1 =
+              cloudMistGrid[i01] * oneMinusFx + cloudMistGrid[i11] * fx;
+            const cloudMist = cM0 * oneMinusFy + cM1 * fy;
+
             const t8 = bayerThreshold(col, row, 8);
             const pIdx = (pixelRowOffset + col) * 4;
 
@@ -231,8 +272,11 @@ export function HalftoneSky({
 
             /* Layer 1: All-over spread atmospheric sky stipple. */
             const waveNorm = smoothstep(0.22, 0.78, 0.7 * waveA + 0.3 * waveB);
+            const skyTone = verticalBase * (0.66 + 0.68 * waveNorm);
+            const cloudTone =
+              cloudDensity * (0.5 + 0.5 * cloudHighlight) + cloudMist * 0.12;
             const rawTone = clamp01(
-              verticalBase * (0.66 + 0.68 * waveNorm) * centerCalm,
+              (skyTone * 0.92 + cloudTone * 0.26) * centerCalm,
             );
             const perceptualTone =
               rawTone * 0.48 + srgbToLinear(rawTone) * 0.52;
@@ -312,6 +356,26 @@ export function HalftoneSky({
             const wB1 = waveBGrid[i01] * oneMinusFx + waveBGrid[i11] * fx;
             const waveB = wB0 * oneMinusFy + wB1 * fy;
 
+            const cD0 =
+              cloudDensityGrid[i00] * oneMinusFx + cloudDensityGrid[i10] * fx;
+            const cD1 =
+              cloudDensityGrid[i01] * oneMinusFx + cloudDensityGrid[i11] * fx;
+            const cloudDensity = cD0 * oneMinusFy + cD1 * fy;
+
+            const cH0 =
+              cloudHighlightGrid[i00] * oneMinusFx +
+              cloudHighlightGrid[i10] * fx;
+            const cH1 =
+              cloudHighlightGrid[i01] * oneMinusFx +
+              cloudHighlightGrid[i11] * fx;
+            const cloudHighlight = cH0 * oneMinusFy + cH1 * fy;
+
+            const cM0 =
+              cloudMistGrid[i00] * oneMinusFx + cloudMistGrid[i10] * fx;
+            const cM1 =
+              cloudMistGrid[i01] * oneMinusFx + cloudMistGrid[i11] * fx;
+            const cloudMist = cM0 * oneMinusFy + cM1 * fy;
+
             const dxCenter = (u - 0.5) / 0.36;
             const centerCalm =
               1 - 0.58 * Math.exp(-(dxCenter * dxCenter + dyCenterSq));
@@ -320,10 +384,12 @@ export function HalftoneSky({
             const diagSweep =
               0.5 + 0.5 * Math.sin(u * 0.4 * TAU * 1.15 + vDiag);
 
+            const skyTone =
+              edgeGradient * (0.58 + 0.52 * waveNorm + 0.26 * diagSweep);
+            const cloudTone =
+              cloudDensity * (0.5 + 0.5 * cloudHighlight) + cloudMist * 0.12;
             const rawTone = clamp01(
-              edgeGradient *
-                (0.58 + 0.52 * waveNorm + 0.26 * diagSweep) *
-                centerCalm,
+              (skyTone * 0.9 + cloudTone * 0.22) * centerCalm,
             );
             const perceptualTone =
               rawTone * 0.48 + srgbToLinear(rawTone) * 0.52;
