@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
 import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 import { ChatDemo } from "./chat-demo";
 import { DitherBand } from "./dither-band";
-import { ACE_MOODS } from "./expressions";
+import { DEFAULT_MOOD } from "./expressions";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
 import { PixelMosaic } from "./pixel-mosaic";
@@ -77,48 +77,17 @@ const CHANNEL_LABEL: Record<ChangelogRelease["channel"], string> = {
 };
 
 function HeroAce() {
-  const [index, setIndex] = useState(0);
-  const [tipOpen, setTipOpen] = useState(false);
-  const timer = useRef<number | null>(null);
-  const mood = ACE_MOODS[index]!;
-
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  const cycle = () => {
-    setIndex((current) => (current + 1) % ACE_MOODS.length);
-    setTipOpen(true);
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setTipOpen(false), 1900);
-  };
-
   return (
-    <span className="hero-ace-wrap">
-      <button
-        type="button"
-        className="hero-ace"
-        onClick={cycle}
-        aria-label={`Trocar a expressão do Ace. Expressão atual: ${mood.label}`}
-      >
+    <span className="hero-ace-wrap" aria-hidden="true">
+      <span className="hero-ace">
         <img
-          src={mood.src}
+          src={DEFAULT_MOOD.src}
           alt=""
           width={512}
           height={512}
           fetchPriority="high"
           draggable={false}
         />
-      </button>
-      <span
-        className="hero-ace-tip"
-        data-open={tipOpen ? "true" : "false"}
-        aria-hidden="true"
-      >
-        {mood.label}
       </span>
     </span>
   );

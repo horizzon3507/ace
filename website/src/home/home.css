@@ -571,12 +571,6 @@ html[data-theme="dark"] .ace-home .mobile-invite:hover {
   height: 0.9em;
   display: inline-grid;
   place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  cursor: pointer;
-  transition: transform 0.18s var(--ease);
 }
 
 .ace-home .hero-ace img {
@@ -586,49 +580,8 @@ html[data-theme="dark"] .ace-home .mobile-invite:hover {
   filter: drop-shadow(0 6px 14px rgba(2, 8, 28, 0.22));
 }
 
-.ace-home .hero-ace:hover {
-  transform: scale(1.04);
-}
-
-.ace-home .hero-ace:active {
-  transform: scale(0.96);
-}
-
 .ace-home .hero :focus-visible {
   outline-color: #ffffff;
-}
-
-.ace-home .hero-ace-tip {
-  position: absolute;
-  bottom: calc(100% + 12px);
-  left: 50%;
-  z-index: 3;
-  padding: 4px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: var(--radius-pill);
-  background: rgba(4, 12, 34, 0.56);
-  color: #ffffff;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.33;
-  letter-spacing: 0;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 0.18s var(--ease),
-    transform 0.18s var(--ease);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
-.ace-home .hero-ace-wrap:hover .hero-ace-tip,
-.ace-home .hero-ace-wrap:focus-within .hero-ace-tip,
-.ace-home .hero-ace-tip[data-open="true"] {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 .ace-home .hero-lede {
