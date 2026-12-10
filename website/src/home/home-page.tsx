@@ -1,13 +1,35 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
 import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/docs";
-import { useLiveBotStatus } from "@/lib/live-status";
 import { routeHref } from "@/lib/router";
 import { ChatDemo } from "./chat-demo";
-import { ACE_MOODS, DEFAULT_MOOD, moodById } from "./expressions";
+import { DitherBand } from "./dither-band";
+import { ACE_MOODS } from "./expressions";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
 import { PixelMosaic } from "./pixel-mosaic";
+
+type BandVariant = "fade-down" | "fade-up" | "ridge";
+
+function ArrowUpRightIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3.5 10.5 10.5 3.5M10.5 3.5H4.75M10.5 3.5v5.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 type FaqItem = {
   readonly id: string;
@@ -54,99 +76,51 @@ const CHANNEL_LABEL: Record<ChangelogRelease["channel"], string> = {
   alpha: "alpha",
 };
 
-const FEATURE_COMMANDS = {
-  moderation: ["a.timeout", "a.lock", "a.clear", "a.purge"],
-  identity: ["a.setprefix", "a.autorole", "a.novato", "a.emojidump"],
-} as const;
+function HeroAce() {
+  const [index, setIndex] = useState(0);
+  const [tipOpen, setTipOpen] = useState(false);
+  const timer = useRef<number | null>(null);
+  const mood = ACE_MOODS[index]!;
 
-function LiveStatus() {
-  const live = useLiveBotStatus();
-  const commands = live?.commandsCount || ACE_COMMANDS.length;
-
-  return (
-    <div className="live-status" aria-live="polite">
-      {live && (
-        <span
-          className="live-dot"
-          data-state={live.online ? "online" : "offline"}
-          aria-hidden="true"
-        />
-      )}
-      <span className="live-strong">
-        {live ? (live.online ? "Online agora" : "Fora do ar") : "Código aberto"}
-      </span>
-      {live && (
-        <>
-          <span className="live-sep" aria-hidden="true">
-            ·
-          </span>
-          <span>
-            {live.guilds} {live.guilds === 1 ? "servidor" : "servidores"}
-          </span>
-          {live.ping !== null && (
-            <>
-              <span className="live-sep" aria-hidden="true">
-                ·
-              </span>
-              <span>{live.ping} ms</span>
-            </>
-          )}
-        </>
-      )}
-      <span className="live-sep" aria-hidden="true">
-        ·
-      </span>
-      <span>{commands} comandos</span>
-    </div>
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
   );
-}
 
-function HeroStage() {
-  const [moodId, setMoodId] = useState(DEFAULT_MOOD.id);
-  const mood = moodById(moodId);
+  const cycle = () => {
+    setIndex((current) => (current + 1) % ACE_MOODS.length);
+    setTipOpen(true);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setTipOpen(false), 1900);
+  };
 
   return (
-    <div className="ace-stage">
-      <div className="stage-visual">
-        <div className="stage-halo" aria-hidden="true" />
-        <div className="stage-orbit" aria-hidden="true" />
+    <span className="hero-ace-wrap">
+      <button
+        type="button"
+        className="hero-ace"
+        onClick={cycle}
+        aria-label={`Trocar a expressão do Ace. Expressão atual: ${mood.label}`}
+      >
         <img
-          className="ace-orb"
           src={mood.src}
-          alt={`Ace com expressão ${mood.label.toLowerCase()}`}
+          alt=""
           width={512}
           height={512}
           fetchPriority="high"
+          draggable={false}
         />
-      </div>
-
-      <div className="stage-base">
-        <div className="stage-caption" aria-live="polite">
-          <span className="stage-mood">Agora · {mood.label}</span>
-          <p>{mood.line}</p>
-        </div>
-
-        <div
-          className="mood-dock"
-          role="group"
-          aria-label="Escolher a expressão do Ace"
-        >
-          {ACE_MOODS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="mood-button"
-              aria-label={`Expressão ${item.label}`}
-              aria-pressed={item.id === mood.id}
-              title={item.label}
-              onClick={() => setMoodId(item.id)}
-            >
-              <img src={item.src} alt="" width={32} height={32} />
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+      </button>
+      <span
+        className="hero-ace-tip"
+        data-open={tipOpen ? "true" : "false"}
+        aria-hidden="true"
+      >
+        {mood.label}
+      </span>
+    </span>
   );
 }
 
@@ -154,252 +128,370 @@ function Hero() {
   const dark = useHomeDark();
 
   return (
-    <>
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="hero-sky" aria-hidden="true">
-          <HalftoneSky seed={19} dark={dark} className="hero-halftone" />
-        </div>
-        <div className="hero-scrim" aria-hidden="true" />
-
-        <div className="wrap hero-grid">
-          <div className="hero-copy">
-            <h1 id="hero-title">
-              O <span className="sky-word">céu</span> do seu servidor.
-            </h1>
-            <p className="hero-lede">
-              O Ace modera, organiza cargos e emojis e conversa com a sua
-              comunidade no Fluxer. Comandos curtos para o dia a dia e uma IA
-              que entende o contexto quando alguém chama{" "}
-              <span className="mention">@Ace</span>.
-            </p>
-
-            <div className="hero-actions">
-              <a
-                className="btn inverse"
-                href={ACE_META.inviteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Adicionar ao Fluxer
-              </a>
-              <a className="btn ghost-light" href={routeHref("commands")}>
-                Explorar comandos
-              </a>
-            </div>
-
-            <LiveStatus />
-          </div>
-
-          <HeroStage />
-        </div>
-      </section>
-
-      <div className="hero-horizon" aria-hidden="true">
-        <PixelMosaic seed={31} dark={dark} />
+    <section className="hero" aria-labelledby="hero-title">
+      <div className="hero-sky" aria-hidden="true">
+        <HalftoneSky
+          seed={19}
+          mode="field"
+          dark={dark}
+          className="hero-halftone"
+        />
       </div>
-    </>
+      <div className="hero-scrim" aria-hidden="true" />
+
+      <div className="wrap hero-inner">
+        <h1 id="hero-title">
+          Um bot leve <HeroAce /> para
+          <span className="hero-line">o seu Fluxer.</span>
+        </h1>
+
+        <p className="hero-lede">
+          Moderação, cargos e um agente de IA que entende o contexto. Tudo
+          dentro do chat, sem painel separado.
+        </p>
+
+        <div className="hero-actions">
+          <a
+            className="pill pill-primary"
+            href={ACE_META.inviteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Adicionar ao Fluxer
+          </a>
+          <a className="pill pill-light" href={routeHref("commands")}>
+            Explorar comandos
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Band({
+  variant = "fade-down",
+  accent = false,
+  compact = false,
+}: {
+  readonly variant?: BandVariant;
+  readonly accent?: boolean;
+  readonly compact?: boolean;
+}) {
+  const dark = useHomeDark();
+
+  return (
+    <div
+      className={compact ? "band band-compact" : "band"}
+      aria-hidden="true"
+    >
+      <div className="band-dots">
+        <DitherBand dark={dark} variant={variant} accent={accent} />
+      </div>
+      {!compact && <div className="band-hatch" />}
+    </div>
+  );
+}
+
+function ChapterHead({
+  eyebrow,
+  title,
+  id,
+  lede,
+  link,
+}: {
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly id: string;
+  readonly lede: ReactNode;
+  readonly link: { readonly label: string; readonly href: string };
+}) {
+  return (
+    <header className="chapter-head">
+      <div className="chapter-heading">
+        <span className="eyebrow">{eyebrow}</span>
+        <h2 id={id}>{title}</h2>
+      </div>
+      <div className="chapter-aside">
+        <p>{lede}</p>
+        <a className="text-link" href={link.href}>
+          {link.label} <ArrowUpRightIcon />
+        </a>
+      </div>
+    </header>
   );
 }
 
 function ChatSection() {
   return (
     <section
-      className="section chat-section"
+      className="chapter chat-chapter"
       id="demonstracao"
       aria-labelledby="chat-title"
     >
-      <div className="wrap">
-        <div className="section-head split">
-          <div>
-            <span className="kicker">No chat</span>
-            <h2 id="chat-title">A conversa já está no lugar certo.</h2>
-          </div>
-          <p className="section-lede">
-            Mencione <span className="mention ink">@Ace</span>, responda uma
-            mensagem dele ou mande uma DM. Ele lê o contexto do canal e devolve
-            a resposta ali mesmo, sem painel separado.
-          </p>
-        </div>
+      <ChapterHead
+        id="chat-title"
+        eyebrow="No chat"
+        title="A conversa já está no lugar certo."
+        lede={
+          <>
+            Mencione <span className="mention">@Ace</span>, responda uma mensagem
+            dele ou mande uma DM. Ele lê o contexto do canal e devolve a resposta
+            ali mesmo.
+          </>
+        }
+        link={{ label: "Conhecer o agente", href: routeHref("agent") }}
+      />
 
-        <ChatDemo />
-      </div>
+      <ChatDemo />
     </section>
   );
 }
 
-function FeatureCommands({ commands }: { readonly commands: readonly string[] }) {
+function MentionSpecimen() {
   return (
-    <div className="command-set">
-      {commands.map((command) => (
-        <code key={command}>{command}</code>
+    <div className="specimen specimen-mention">
+      <div className="mention-line">
+        <span className="mention-user">Marina</span>
+        <span>
+          <span className="mention">@Ace</span> resume o #projetos de hoje
+        </span>
+      </div>
+      <div className="mention-reply">
+        <span className="mention-reply-mark" aria-hidden="true" />
+        Três pontos, com links e responsáveis.
+      </div>
+    </div>
+  );
+}
+
+function ModerationSpecimen() {
+  return (
+    <div className="specimen specimen-code">
+      <code>
+        <span className="code-fade">a.</span>timeout @usuario 10m flood
+      </code>
+      <span className="specimen-status">
+        <span aria-hidden="true" />
+        Silenciado por 10 minutos
+      </span>
+    </div>
+  );
+}
+
+function ChartSpecimen() {
+  const bars = [
+    { label: "Hollow Knight", pct: "48%", width: "100%" },
+    { label: "Celeste", pct: "31%", width: "65%", soft: true },
+    { label: "Hades", pct: "21%", width: "44%", soft: true },
+  ];
+
+  return (
+    <div
+      className="specimen specimen-bars"
+      role="img"
+      aria-label="Gráfico de jogos mais votados: Hollow Knight 48%, Celeste 31%, Hades 21%."
+    >
+      {bars.map((bar) => (
+        <div className="bar-row" key={bar.label}>
+          <span className="bar-label">{bar.label}</span>
+          <span className="bar-track">
+            <span
+              className={bar.soft ? "bar-fill soft" : "bar-fill"}
+              style={{ width: bar.width }}
+            />
+          </span>
+          <span className="bar-pct">{bar.pct}</span>
+        </div>
       ))}
     </div>
   );
 }
 
+function RolesSpecimen() {
+  return (
+    <div className="specimen specimen-roles">
+      <span className="role-chip">@Membro</span>
+      <span className="role-link" aria-hidden="true" />
+      <span className="role-note">ao entrar</span>
+      <span className="role-link" aria-hidden="true" />
+      <span className="role-chip">@Novato · 24h</span>
+    </div>
+  );
+}
+
+function EmojiSpecimen() {
+  const dark = useHomeDark();
+
+  return (
+    <div className="specimen specimen-emojis">
+      <div className="specimen-mosaic" aria-hidden="true">
+        <PixelMosaic seed={29} dark={dark} variant="specimen" />
+      </div>
+      <span className="specimen-file">
+        <code>a.emojidump</code> <span>emojis.zip</span>
+      </span>
+    </div>
+  );
+}
+
+function OssSpecimen() {
+  return (
+    <div className="specimen specimen-oss">
+      <span className="oss-mark">AGPL-3.0</span>
+      <span className="oss-repo">github.com/horizzon3507/ace</span>
+    </div>
+  );
+}
+
+const FEATURES: readonly {
+  readonly tag: string;
+  readonly title: string;
+  readonly body: string;
+  readonly Visual: () => ReactNode;
+  readonly link?: { readonly label: string; readonly href: string };
+}[] = [
+  {
+    tag: "IA",
+    title: "Conversa com contexto.",
+    body: "Menção, resposta ou DM. Ele lê o canal, pesquisa quando precisa e devolve a resposta ali mesmo.",
+    Visual: MentionSpecimen,
+  },
+  {
+    tag: "Moderação",
+    title: "Moderação no comando.",
+    body: "Timeout, lock, limpeza em lote e motivo registrado na hora. Sem caçar botão em painel.",
+    Visual: ModerationSpecimen,
+  },
+  {
+    tag: "Gráficos",
+    title: "Resposta que vira imagem.",
+    body: "Gráfico, diagrama ou arquivo pronto na própria conversa, sem sair do Fluxer.",
+    Visual: ChartSpecimen,
+  },
+  {
+    tag: "Cargos",
+    title: "Cargos no automático.",
+    body: "Cargo na entrada, cargo temporário para novatos e prefixo próprio por servidor.",
+    Visual: RolesSpecimen,
+  },
+  {
+    tag: "Emojis",
+    title: "Emojis sem bagunça.",
+    body: "Lista paginada, backup de emojis e stickers em zip com um comando só.",
+    Visual: EmojiSpecimen,
+  },
+  {
+    tag: "Código aberto",
+    title: "Sem caixa-preta.",
+    body: "Todo o projeto no GitHub, sob AGPL-3.0, com documentação para rodar a sua instância.",
+    Visual: OssSpecimen,
+    link: { label: "Ver no GitHub", href: ACE_META.repoUrl },
+  },
+];
+
 function Features() {
   return (
-    <section className="section features" id="recursos" aria-labelledby="features-title">
-      <div className="wrap features-grid">
-        <div className="features-intro">
-          <span className="kicker">O que ele faz</span>
-          <h2 id="features-title">Feito para o servidor inteiro.</h2>
-          <p>
-            Não é só um chatbot. O Ace cobre o que a comunidade precisa no dia a
-            dia, do primeiro comando de moderação à conversa mais longa.
-          </p>
-          <a className="text-link" href={routeHref("commands")}>
-            Ver os {ACE_COMMANDS.length} comandos
-          </a>
-          <div className="feature-figure" aria-hidden="true">
-            <PixelMosaic seed={47} />
-          </div>
-        </div>
+    <section
+      className="chapter features-chapter"
+      id="recursos"
+      aria-labelledby="features-title"
+    >
+      <ChapterHead
+        id="features-title"
+        eyebrow="Recursos"
+        title="Feito para o dia a dia do servidor."
+        lede="Comandos curtos para resolver o que aparece no chat e uma IA que acompanha a conversa quando o assunto cresce."
+        link={{
+          label: `Ver todos os ${ACE_COMMANDS.length} comandos`,
+          href: routeHref("commands"),
+        }}
+      />
 
-        <div className="feature-list">
-          <article className="feature-row">
-            <div className="feature-row-head">
-              <span className="feature-tag">IA</span>
-              <h3>Conversa com contexto, não com respostas prontas.</h3>
-            </div>
-            <div className="feature-row-body">
-              <p>
-                Menção, resposta ou DM. O Ace lê o canal, pesquisa quando
-                precisa e devolve a resposta no formato certo: texto, gráfico ou
-                arquivo.
-              </p>
-              <div className="feature-specimen specimen-chat">
-                <span>
-                  <b>@Ace</b> resume o que rolou hoje
-                </span>
-                <span className="specimen-reply">
-                  Três pontos, com links e a origem de cada um.
-                </span>
+      <div className="feature-grid">
+        {FEATURES.map((feature) => {
+          const Visual = feature.Visual;
+          return (
+            <article className="feature-cell" key={feature.title}>
+              <div className="feature-visual">
+                <Visual />
               </div>
-            </div>
-          </article>
-
-          <article className="feature-row">
-            <div className="feature-row-head">
-              <span className="feature-tag">Moderação</span>
-              <h3>O problema resolvido antes de virar assunto.</h3>
-            </div>
-            <div className="feature-row-body">
-              <p>
-                Silencie, tranque canais, limpe mensagens em lote e registre o
-                motivo na hora. Sem caçar botão em painel enquanto o chat
-                esquenta.
-              </p>
-              <FeatureCommands commands={FEATURE_COMMANDS.moderation} />
-              <code className="command-example">
-                a.timeout @usuario 10m flood
-              </code>
-            </div>
-          </article>
-
-          <article className="feature-row">
-            <div className="feature-row-head">
-              <span className="feature-tag">Identidade</span>
-              <h3>Cargos, prefixo e emojis no lugar.</h3>
-            </div>
-            <div className="feature-row-body">
-              <p>
-                Cada servidor tem o seu jeito. O Ace acompanha: cargo automático
-                para quem entra, prefixo próprio e backup completo de emojis e
-                stickers.
-              </p>
-              <FeatureCommands commands={FEATURE_COMMANDS.identity} />
-              <code className="command-example">
-                a.autorole user @Membro
-              </code>
-            </div>
-          </article>
-
-          <article className="feature-row">
-            <div className="feature-row-head">
-              <span className="feature-tag">Código aberto</span>
-              <h3>Sem caixa-preta. AGPL-3.0.</h3>
-            </div>
-            <div className="feature-row-body">
-              <p>
-                Todo o projeto está no GitHub, com documentação para rodar a sua
-                própria instância. Você pode ler, contribuir e adaptar.
-              </p>
-              <div className="feature-links">
+              <span className="feature-tag">{feature.tag}</span>
+              <h3>{feature.title}</h3>
+              <p>{feature.body}</p>
+              {feature.link && (
                 <a
-                  href={ACE_META.repoUrl}
+                  className="text-link feature-link"
+                  href={feature.link.href}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  GitHub
+                  {feature.link.label} <ArrowUpRightIcon />
                 </a>
-                <a href={routeHref("docs", "inicio")}>Guia de início</a>
-                <a
-                  href={ACE_META.licenseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {ACE_META.licenseName}
-                </a>
-              </div>
-            </div>
-          </article>
-        </div>
+              )}
+            </article>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function FaqIcon() {
-  return <span className="faq-icon" aria-hidden="true" />;
-}
-
 function Questions() {
-  const latestRelease = CHANGELOG_RELEASES[0]!;
-
   return (
-    <section className="section questions" id="duvidas" aria-labelledby="faq-title">
-      <div className="wrap questions-grid">
+    <section
+      className="chapter questions-chapter"
+      id="duvidas"
+      aria-labelledby="questions-title"
+    >
+      <div className="questions-cols">
+        <div className="release-block">
+          <header className="block-head">
+            <span className="eyebrow">Novidades</span>
+            <h2 id="questions-title">O que mudou por último.</h2>
+          </header>
+
+          <div className="release-list">
+            {CHANGELOG_RELEASES.slice(0, 4).map((release) => (
+              <a
+                className="release-row"
+                key={release.version}
+                href={routeHref("changelog")}
+              >
+                <span className="release-version">{release.version}</span>
+                <span className="release-summary">{release.summary}</span>
+                <span className="release-meta">
+                  <span className="release-channel">
+                    {CHANNEL_LABEL[release.channel]}
+                  </span>
+                  <time dateTime={release.date}>{release.date}</time>
+                </span>
+              </a>
+            ))}
+          </div>
+
+          <a className="text-link block-link" href={routeHref("changelog")}>
+            Ver o changelog <ArrowUpRightIcon />
+          </a>
+        </div>
+
         <div className="faq-block">
-          <span className="kicker">Dúvidas</span>
-          <h2 id="faq-title">Perguntas frequentes</h2>
+          <header className="block-head">
+            <span className="eyebrow">Perguntas</span>
+            <h2>Antes de adicionar.</h2>
+          </header>
+
           <div className="faq-list">
             {FAQ_ITEMS.map((faq) => (
               <details className="faq-item" key={faq.id}>
                 <summary>
                   <span>{faq.question}</span>
-                  <FaqIcon />
+                  <span className="faq-plus" aria-hidden="true" />
                 </summary>
                 <p>{faq.answer}</p>
               </details>
             ))}
           </div>
         </div>
-
-        <aside className="release-card" aria-labelledby="release-title">
-          <div className="release-mosaic" aria-hidden="true">
-            <PixelMosaic seed={61} />
-          </div>
-          <div className="release-content">
-            <span className="kicker">Última versão</span>
-            <div className="release-meta">
-              <strong>{latestRelease.version}</strong>
-              <span className="release-badge">
-                {CHANNEL_LABEL[latestRelease.channel]}
-              </span>
-            </div>
-            <time dateTime={latestRelease.date}>{latestRelease.date}</time>
-            <h3 id="release-title">O que mudou</h3>
-            <ul>
-              {latestRelease.highlights.slice(0, 2).map((highlight) => (
-                <li key={highlight}>{highlight}</li>
-              ))}
-            </ul>
-            <a className="text-link" href={routeHref("changelog")}>
-              Ler o changelog
-            </a>
-          </div>
-        </aside>
       </div>
     </section>
   );
@@ -409,40 +501,39 @@ function FinalCta() {
   const dark = useHomeDark();
 
   return (
-    <section className="cta" aria-labelledby="cta-title">
+    <section className="cta-band" aria-labelledby="cta-title">
       <div className="cta-sky" aria-hidden="true">
         <HalftoneSky seed={73} mode="horizon" dark={dark} />
       </div>
-      <div className="cta-glow" aria-hidden="true" />
-      <div className="cta-veil" aria-hidden="true" />
 
       <div className="wrap cta-inner">
-        <img
-          className="cta-ace"
-          src="./assets/expressions/ace-09-empolgado.png"
-          alt=""
-          width={512}
-          height={512}
-          loading="lazy"
-        />
-        <h2 id="cta-title">Dê céu ao seu servidor.</h2>
+        <h2 id="cta-title">Coloque o Ace no seu servidor.</h2>
         <p>
-          Adicione o Ace em menos de um minuto. Sem cadastro, sem painel e sem
-          cobrança.
+          Entra no servidor em segundos. Gratuito, aberto e pronto para
+          responder no chat.
         </p>
         <div className="cta-actions">
           <a
-            className="btn inverse"
+            className="pill pill-primary"
             href={ACE_META.inviteUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
             Adicionar ao Fluxer
           </a>
-          <a className="btn ghost-light" href={routeHref("docs", "inicio")}>
-            Ler o guia
+          <a
+            className="pill pill-light"
+            href={ACE_META.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Ver no GitHub
           </a>
         </div>
+      </div>
+
+      <div className="cta-foot" aria-hidden="true">
+        <DitherBand dark={dark} variant="fade-down" accent />
       </div>
     </section>
   );
@@ -452,9 +543,14 @@ export function HomePage() {
   return (
     <main id="conteudo" tabIndex={-1}>
       <Hero />
-      <ChatSection />
-      <Features />
-      <Questions />
+      <div className="rails">
+        <Band variant="fade-down" accent />
+        <ChatSection />
+        <Band variant="ridge" compact />
+        <Features />
+        <Band variant="ridge" compact />
+        <Questions />
+      </div>
       <FinalCta />
     </main>
   );

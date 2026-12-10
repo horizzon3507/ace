@@ -1,65 +1,35 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type JSX } from "react";
+import { bayerQuantize, fbm2, smoothstep } from "./dither-engine";
 
-type PixelMosaicProps = {
+export type PixelMosaicVariant = "specimen" | "band";
+
+export type PixelMosaicProps = {
   readonly seed?: number;
   readonly dark?: boolean;
+  readonly variant?: PixelMosaicVariant;
   readonly className?: string;
 };
 
 const PALETTES = {
-  light: { strong: "#9ccbf0", soft: "#cfeafd" },
-  dark: { strong: "#315778", soft: "#1a3854" },
+  light: ["#f8fbff", "#e2f0ff", "#b8d9ff", "#6aa8ff", "#256ef5"],
+  dark: ["#0d111a", "#131c2e", "#1b2e4d", "#284b82", "#4b82d6"],
 } as const;
 
-function hash2(ix: number, iy: number, seed: number): number {
-  let h =
-    Math.imul(ix, 374761393) +
-    Math.imul(iy, 668265263) +
-    Math.imul(seed, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967295;
-}
+const VARIANT_METRICS = {
+  specimen: { cell: 8, gap: 1 },
+  band: { cell: 6, gap: 1 },
+} as const;
 
-function noise2(x: number, y: number, seed: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy, seed);
-  const b = hash2(ix + 1, iy, seed);
-  const c = hash2(ix, iy + 1, seed);
-  const d = hash2(ix + 1, iy + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function fbm(x: number, y: number, seed: number, octaves = 3): number {
-  let value = 0;
-  let amplitude = 0.5;
-  let frequency = 1;
-  let total = 0;
-  for (let octave = 0; octave < octaves; octave += 1) {
-    value +=
-      amplitude * noise2(x * frequency, y * frequency, seed + octave * 19);
-    total += amplitude;
-    amplitude *= 0.5;
-    frequency *= 2.03;
-  }
-  return value / total;
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
+function clamp01(value: number): number {
+  return value < 0 ? 0 : value > 1 ? 1 : value;
 }
 
 export function PixelMosaic({
   seed = 11,
   dark = false,
+  variant = "specimen",
   className,
-}: PixelMosaicProps) {
+}: PixelMosaicProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -69,41 +39,78 @@ export function PixelMosaic({
     if (!context) return;
 
     const palette = dark ? PALETTES.dark : PALETTES.light;
+    const { cell, gap } = VARIANT_METRICS[variant];
 
     const draw = () => {
       const rect = canvas.getBoundingClientRect();
-      const width = Math.max(1, rect.width);
-      const height = Math.max(1, rect.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      context.clearRect(0, 0, width, height);
+      if (rect.width < 1 || rect.height < 1) return;
 
-      const cell = width < 640 ? 8 : 10;
-      const columns = Math.ceil(width / cell);
-      const rows = Math.ceil(height / cell);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+      const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, pixelWidth, pixelHeight);
+
+      const cellPx = Math.max(2, Math.round(cell * dpr));
+      const gapPx = Math.max(1, Math.round(gap * dpr));
+      const stepPx = cellPx + gapPx;
+
+      const columns = Math.ceil(pixelWidth / stepPx);
+      const rows = Math.ceil(pixelHeight / stepPx);
+      const aspect = Math.min(2.4, Math.max(0.75, pixelWidth / pixelHeight));
+
+      let lastFill = "";
 
       for (let row = 0; row < rows; row += 1) {
         const v = row / Math.max(1, rows - 1);
-        for (let column = 0; column < columns; column += 1) {
-          const u = column / Math.max(1, columns - 1);
-          const grain = fbm(u * 4.2 + 1.8, v * 5.6 + 2.2, seed, 3);
-          const billow = fbm(u * 2.1 + 6.4, v * 2.8 + 7.1, seed + 13, 2);
-          const horizon = 1 - smoothstep(0.05, 1, v);
-          const density =
-            Math.max(0, grain - 0.34) * 1.55 * (0.3 + horizon * 0.85) +
-            (billow - 0.5) * 0.34;
+        const y = Math.floor(row * stepPx);
 
-          const alpha = Math.min(0.78, Math.max(0, density) * (0.55 + horizon * 0.7));
-          if (alpha < 0.035) continue;
+        for (let col = 0; col < columns; col += 1) {
+          const u = col / Math.max(1, columns - 1);
+          const x = Math.floor(col * stepPx);
+          const nx = u * 2.6 * aspect;
+          const ny = v * 2.6;
 
-          context.globalAlpha = alpha;
-          context.fillStyle = grain > 0.54 ? palette.strong : palette.soft;
-          context.fillRect(column * cell, row * cell, cell - 1, cell - 1);
+          let color: string | null = null;
+
+          if (variant === "specimen") {
+            const billow = fbm2(nx + 1.4, ny + 0.9, seed, 3);
+            const wisp = fbm2(nx * 2.15 + 5.7, ny * 2.15 + 3.2, seed + 19, 2);
+            const cloud = smoothstep(0.34, 0.72, billow * 0.78 + wisp * 0.22);
+            const ramp = 0.58 * u + 0.42 * v;
+            const value = clamp01(ramp * 0.58 + (1 - cloud) * 0.56 - 0.08);
+            const level = bayerQuantize(value, col, row, palette.length, 4);
+            color = palette[level] ?? palette[0];
+          } else {
+            const fade = smoothstep(0.08, 0.96, v);
+            const drift = fbm2(nx * 1.6 + 2.3, ny * 1.4 + 1.1, seed + 7, 3);
+            const density = clamp01(
+              fade * (0.72 + drift * 0.48) - (1 - fade) * 0.14,
+            );
+            const level = bayerQuantize(
+              density,
+              col,
+              row,
+              palette.length + 1,
+              4,
+            );
+            if (level > 0) {
+              color = palette[level - 1] ?? palette[0];
+            }
+          }
+
+          if (!color) continue;
+          if (color !== lastFill) {
+            context.fillStyle = color;
+            lastFill = color;
+          }
+          context.fillRect(x, y, cellPx, cellPx);
         }
       }
-      context.globalAlpha = 1;
     };
 
     const observer = new ResizeObserver(draw);
@@ -111,7 +118,7 @@ export function PixelMosaic({
     draw();
 
     return () => observer.disconnect();
-  }, [dark, seed]);
+  }, [dark, seed, variant]);
 
   return (
     <canvas

@@ -36,7 +36,7 @@ const SCENES: readonly DemoScene[] = [
     id: "conversa",
     label: "Conversa",
     mood: "feliz",
-    note: "Uma pergunta, três pontos e nenhum painel.",
+    note: "Resumo do canal em uma resposta",
     lines: [
       {
         author: "Marina",
@@ -44,8 +44,8 @@ const SCENES: readonly DemoScene[] = [
         time: "21:14",
         text: (
           <>
-            <span className="mention">@Ace</span> resume o que rolou no
-            #projetos hoje?
+            <span className="mention">@Ace</span> resume o que rolou no{" "}
+            <span className="channel">#projetos</span> hoje?
           </>
         ),
       },
@@ -55,7 +55,7 @@ const SCENES: readonly DemoScene[] = [
         time: "21:14",
         bot: true,
         text: "Hoje teve três coisas: o protótipo da home ficou pronto, a votação do mapa fechou e o deploy foi para a canary. Quer que eu marque os responsáveis?",
-        tool: { label: "Leu 42 mensagens do canal" },
+        tool: { label: "Leu 42 mensagens de #projetos" },
       },
       {
         author: "Marina",
@@ -76,7 +76,7 @@ const SCENES: readonly DemoScene[] = [
     id: "moderacao",
     label: "Moderação",
     mood: "pensativo",
-    note: "O problema resolvido antes de virar assunto.",
+    note: "Timeout e limpeza no mesmo pedido",
     lines: [
       {
         author: "Kaio",
@@ -93,10 +93,10 @@ const SCENES: readonly DemoScene[] = [
         avatar: "./assets/expressions/ace-12-pensativo.png",
         time: "18:02",
         bot: true,
-        text: "Já cuidei. Apliquei timeout de 10 minutos em dois membros e limpei as últimas 20 mensagens.",
+        text: "Já resolvi. Apliquei timeout de 10 minutos em dois membros e apaguei as últimas 20 mensagens.",
         tool: {
           label: "Dois comandos executados",
-          commands: ["a.timeout @usuario 10m flood", "a.clear 20"],
+          commands: ["a.timeout @renan 10m flood", "a.clear 20"],
         },
       },
       {
@@ -104,7 +104,7 @@ const SCENES: readonly DemoScene[] = [
         avatar: "./assets/expressions/ace-12-pensativo.png",
         time: "18:03",
         bot: true,
-        text: "Se voltar, é só chamar. Eu tranco o canal com a.lock.",
+        text: "Se voltar, é só chamar que eu tranco o canal com a.lock.",
       },
     ],
   },
@@ -112,7 +112,7 @@ const SCENES: readonly DemoScene[] = [
     id: "graficos",
     label: "Gráficos",
     mood: "empolgado",
-    note: "A resposta vira imagem, sem sair da conversa.",
+    note: "Gráfico renderizado direto no canal",
     lines: [
       {
         author: "Lucas",
@@ -130,12 +130,12 @@ const SCENES: readonly DemoScene[] = [
         avatar: "./assets/expressions/ace-09-empolgado.png",
         time: "16:40",
         bot: true,
-        text: "Fiz. Hollow Knight lidera com 48%, seguido de Celeste e Hades.",
+        text: "Pronto. Hollow Knight lidera com 48%, seguido de Celeste (31%) e Hades (21%).",
         tool: { label: "Gráfico gerado como imagem" },
         chart: [
-          { label: "Hollow Knight", pct: "48%", width: "80%" },
-          { label: "Celeste", pct: "31%", width: "58%", soft: true },
-          { label: "Hades", pct: "21%", width: "40%", soft: true },
+          { label: "Hollow Knight", pct: "48%", width: "100%" },
+          { label: "Celeste", pct: "31%", width: "65%", soft: true },
+          { label: "Hades", pct: "21%", width: "44%", soft: true },
         ],
       },
       {
@@ -149,7 +149,7 @@ const SCENES: readonly DemoScene[] = [
         avatar: "./assets/expressions/ace-09-empolgado.png",
         time: "16:41",
         bot: true,
-        text: "Sempre. Se quiser outro recorte, é só pedir.",
+        text: "Se quiser outro recorte, é só pedir.",
       },
     ],
   },
@@ -157,7 +157,7 @@ const SCENES: readonly DemoScene[] = [
     id: "cargos",
     label: "Cargos",
     mood: "encantado",
-    note: "Cargos, prefixo e emojis em duas mensagens.",
+    note: "Autorole e lista de emojis pelo chat",
     lines: [
       {
         author: "Bia",
@@ -165,8 +165,9 @@ const SCENES: readonly DemoScene[] = [
         time: "10:08",
         text: (
           <>
-            <span className="mention">@Ace</span> coloca o cargo @Membro em quem
-            entrar e me mostra os emojis do servidor
+            <span className="mention">@Ace</span> coloca o cargo{" "}
+            <span className="mention">@Membro</span> em quem entrar e me mostra
+            os emojis do servidor
           </>
         ),
       },
@@ -175,7 +176,7 @@ const SCENES: readonly DemoScene[] = [
         avatar: "./assets/expressions/ace-13-encantado.png",
         time: "10:08",
         bot: true,
-        text: "Pronto: @Membro entra automático e o prefixo segue a. São 15 emojis nesta página.",
+        text: "Pronto: @Membro entra automático em novos membros. Encontrei 15 emojis nesta página.",
         tool: {
           label: "Configuração aplicada",
           commands: ["a.autorole user @Membro", "a.emojilist"],
@@ -198,6 +199,45 @@ const SCENES: readonly DemoScene[] = [
   },
 ];
 
+function HashIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ display: "block" }}
+    >
+      <path d="M6.5 2.5L4.5 13.5M11.5 2.5L9.5 13.5M2.5 6H14M2 10H13.5" />
+    </svg>
+  );
+}
+
+function ReturnIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ display: "block", marginLeft: "auto", flexShrink: 0 }}
+    >
+      <path d="M13 3.5V7.5C13 8.6 12.1 9.5 11 9.5H3.5" />
+      <path d="M6.5 6.5L3.5 9.5L6.5 12.5" />
+    </svg>
+  );
+}
+
 function ChatLine({ line }: { readonly line: DemoLine }) {
   return (
     <div className="chat-line">
@@ -205,15 +245,18 @@ function ChatLine({ line }: { readonly line: DemoLine }) {
         className="chat-avatar"
         src={line.avatar}
         alt=""
-        width={34}
-        height={34}
-        loading="lazy"
+        width={32}
+        height={32}
+        loading="eager"
+        decoding="async"
       />
       <div className="chat-line-main">
         <div className="chat-line-head">
           <span className="chat-author">{line.author}</span>
-          {line.bot && <span className="chat-bot">bot</span>}
-          <span className="chat-time">{line.time}</span>
+          {line.bot && <span className="chat-bot">Bot</span>}
+          <time className="chat-time" dateTime={line.time}>
+            {line.time}
+          </time>
         </div>
         <p className="chat-text">{line.text}</p>
         {line.tool && (
@@ -233,7 +276,7 @@ function ChatLine({ line }: { readonly line: DemoLine }) {
           <div
             className="chat-chart"
             role="img"
-            aria-label="Gráfico de jogos mais votados: Hollow Knight 48%, Celeste 31%, Hades 21%."
+            aria-label={`Gráfico de jogos mais votados: ${line.chart.map((bar) => `${bar.label} ${bar.pct}`).join(", ")}`}
           >
             <span className="chart-title">Mais votados da semana</span>
             {line.chart.map((bar) => (
@@ -287,13 +330,13 @@ export function ChatDemo() {
   };
 
   return (
-    <div className="chat-layout">
-      <div className="chat-side">
+    <div className="chat-demo">
+      <div className="chat-toolbar">
         <div
           className="scene-tabs"
           role="tablist"
           aria-label="Cenas da demonstração"
-          aria-orientation="vertical"
+          aria-orientation="horizontal"
         >
           {SCENES.map((item, index) => (
             <button
@@ -311,16 +354,20 @@ export function ChatDemo() {
               onClick={() => select(item.id)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
-              <span className="scene-tab-dot" aria-hidden="true" />
               {item.label}
             </button>
           ))}
         </div>
 
-        <p className="scene-note">{scene.note}</p>
-
-        <div className="scene-mood">
-          <img src={mood.src} alt="" width={30} height={30} />
+        <div className="scene-mood" aria-live="polite">
+          <img
+            src={mood.src}
+            alt=""
+            width={24}
+            height={24}
+            loading="eager"
+            decoding="async"
+          />
           <span>
             Ace está <b>{mood.label.toLowerCase()}</b>
           </span>
@@ -332,20 +379,21 @@ export function ChatDemo() {
         role="tabpanel"
         id="chat-demo-panel"
         aria-labelledby={`scene-tab-${scene.id}`}
+        tabIndex={0}
       >
         <div className="chat-top">
           <div className="chat-channel">
             <span className="chat-hash" aria-hidden="true">
-              #
+              <HashIcon />
             </span>
             <b>papo-ia</b>
             <span className="chat-place">Fluxer</span>
           </div>
-          <span className="chat-demo-tag">demonstração</span>
+          <span className="chat-demo-tag">{scene.note}</span>
         </div>
 
         <p className="sr-only" aria-live="polite">
-          Cena: {scene.label}.
+          Cena: {scene.label}
         </p>
 
         <div className="chat-thread" key={scene.id}>
@@ -358,6 +406,7 @@ export function ChatDemo() {
           <span className="compose-prefix">a.</span>
           <span className="compose-place">Mensagem para #papo-ia</span>
           <span className="compose-caret" />
+          <ReturnIcon />
         </div>
       </div>
     </div>

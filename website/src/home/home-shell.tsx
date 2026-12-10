@@ -20,6 +20,7 @@ const NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
 ];
 
 const FOOTER_COLUMNS: readonly {
+  readonly index: string;
   readonly title: string;
   readonly links: readonly {
     readonly label: string;
@@ -28,24 +29,36 @@ const FOOTER_COLUMNS: readonly {
   }[];
 }[] = [
   {
-    title: "Usar o Ace",
+    index: "01",
+    title: "PRODUTO",
     links: [
-      { label: "Adicionar ao Fluxer", href: ACE_META.inviteUrl, external: true },
       { label: "Comandos", href: routeHref("commands") },
-      { label: "Guia de início", href: routeHref("docs", "inicio") },
-    ],
-  },
-  {
-    title: "Entender",
-    links: [
-      { label: "Documentação", href: routeHref("docs") },
       { label: "Agente de IA", href: routeHref("agent") },
       { label: "Dashboard", href: routeHref("dashboard") },
       { label: "Novidades", href: routeHref("changelog") },
     ],
   },
   {
-    title: "Projeto",
+    index: "02",
+    title: "REFERÊNCIA",
+    links: [
+      { label: "Documentação", href: routeHref("docs") },
+      { label: "Guia de início", href: routeHref("docs", "inicio") },
+      { label: "Recursos", href: "#recursos" },
+      { label: "Perguntas", href: "#duvidas" },
+    ],
+  },
+  {
+    index: "03",
+    title: "COMEÇAR",
+    links: [
+      { label: "Adicionar ao Fluxer", href: ACE_META.inviteUrl, external: true },
+      { label: "Demonstração", href: "#demonstracao" },
+    ],
+  },
+  {
+    index: "04",
+    title: "PROJETO",
     links: [
       { label: "GitHub", href: ACE_META.repoUrl, external: true },
       {
@@ -64,13 +77,22 @@ const FOOTER_COLUMNS: readonly {
 
 function SunIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="3.1" stroke="currentColor" strokeWidth="1.4" />
-      <path
-        d="M8 1.4v1.5M8 13.1v1.5M1.4 8h1.5M13.1 8h1.5M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1"
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle
+        cx="8"
+        cy="8"
+        r="3"
         stroke="currentColor"
-        strokeWidth="1.4"
+        strokeWidth="1.5"
         strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -78,11 +100,12 @@ function SunIcon() {
 
 function MoonIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
-        d="M13.4 9.7A5.7 5.7 0 0 1 6.3 2.6a5.7 5.7 0 1 0 7.1 7.1Z"
+        d="M13.5 9.8A5.75 5.75 0 0 1 6.2 2.5a5.75 5.75 0 1 0 7.3 7.3Z"
         stroke="currentColor"
-        strokeWidth="1.4"
+        strokeWidth="1.5"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
     </svg>
@@ -91,9 +114,9 @@ function MoonIcon() {
 
 function ArrowUpIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
-        d="M7 12V2M7 2 2.5 6.5M7 2l4.5 4.5"
+        d="M8 13V3M8 3 3.5 7.5M8 3l4.5 4.5"
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"
@@ -105,20 +128,22 @@ function ArrowUpIcon() {
 
 function MenuIcon({ open }: { readonly open: boolean }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       {open ? (
         <path
-          d="M4 4l10 10M14 4 4 14"
+          d="M3.5 3.5 12.5 12.5M12.5 3.5l-9 9"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.5"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
       ) : (
         <path
-          d="M2.5 5h13M2.5 9h13M2.5 13h13"
+          d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.5"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
       )}
     </svg>
@@ -150,12 +175,27 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
     if (!menuOpen) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setMenuOpen(false);
         menuButtonRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const media = window.matchMedia("(min-width: 861px)");
+    if (media.matches) {
+      setMenuOpen(false);
+      return;
+    }
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setMenuOpen(false);
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
   }, [menuOpen]);
 
   const handleTheme = () => {
@@ -165,7 +205,13 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
   const closeMenu = () => setMenuOpen(false);
 
   const handleToTop = () => {
-    window.scrollTo({ top: 0, behavior: "auto" });
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
   };
 
   return (
@@ -190,7 +236,6 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                 height={34}
               />
               <span className="brand-word">ace</span>
-              <span className="brand-tail">para Fluxer</span>
             </a>
 
             <nav className="desk-nav" aria-label="Principal">
@@ -206,7 +251,6 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                 className="theme-toggle"
                 type="button"
                 aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
-                title={dark ? "Ativar tema claro" : "Ativar tema escuro"}
                 onClick={handleTheme}
               >
                 {dark ? <SunIcon /> : <MoonIcon />}
@@ -249,7 +293,7 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                 ))}
               </nav>
               <a
-                className="btn primary mobile-invite"
+                className="mobile-invite"
                 href={ACE_META.inviteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -264,7 +308,7 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
         {children}
 
         <footer className="site-footer">
-          <div className="wrap">
+          <div className="wrap footer-wrap">
             <div className="footer-top">
               <div className="footer-brand">
                 <a className="footer-logo" href={routeHref("home")}>
@@ -277,17 +321,21 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                   <b>ace</b>
                 </a>
                 <p className="footer-tagline">
-                  Um bot leve e expressivo para o seu servidor no Fluxer.
+                  Um bot leve para o seu Fluxer.
                 </p>
                 <p className="footer-note">
-                  Feito e mantido por horizzon3507, em código aberto.
+                  Criado e mantido por horizzon3507, um projeto independente de
+                  código aberto para o Fluxer.
                 </p>
               </div>
 
               <div className="footer-cols">
                 {FOOTER_COLUMNS.map((column) => (
-                  <div className="footer-col" key={column.title}>
-                    <span className="footer-label">{column.title}</span>
+                  <div className="footer-col" key={column.index}>
+                    <span className="footer-label">
+                      <span className="footer-index">{column.index} /</span>{" "}
+                      {column.title}
+                    </span>
                     {column.links.map((link) => (
                       <a
                         key={link.label}
@@ -304,21 +352,41 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
             </div>
 
             <div className="footer-wordmark" aria-hidden="true">
-              ace<span>.</span>
+              ace
             </div>
 
             <div className="footer-bottom">
-              <span>
-                © 2026 Ace · {ACE_META.licenseName} · {ACE_META.framework} ·{" "}
-                {ACE_META.runtime}
-              </span>
+              <div className="footer-legal">
+                <p className="footer-legal-main">
+                  Ace, bot para Fluxer · Licença{" "}
+                  <a
+                    href={ACE_META.licenseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {ACE_META.licenseName}
+                  </a>{" "}
+                  · Código aberto no{" "}
+                  <a
+                    href={ACE_META.repoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    GitHub
+                  </a>{" "}
+                  · {ACE_META.framework} · {ACE_META.runtime}
+                </p>
+                <p className="footer-legal-sub">
+                  © 2026 Ace · Mantido por horizzon3507
+                </p>
+              </div>
               <button
                 className="to-top"
                 type="button"
                 aria-label="Voltar ao topo"
                 onClick={handleToTop}
               >
-                Voltar ao topo <ArrowUpIcon />
+                <ArrowUpIcon />
               </button>
             </div>
           </div>

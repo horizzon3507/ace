@@ -1,69 +1,67 @@
-import { useEffect, useRef } from "react";
+import { type JSX, useEffect, useRef } from "react";
+import {
+  bayerQuantize,
+  bayerThreshold,
+  blueNoiseThreshold,
+  fbm2,
+  smoothstep,
+  srgbToLinear,
+  type SkyPreset,
+} from "./dither-engine";
 
-type HalftoneSkyProps = {
+export type HalftoneSkyProps = {
   readonly seed?: number;
   readonly mode?: "field" | "horizon";
   readonly dark?: boolean;
   readonly className?: string;
 };
 
-const TAU = Math.PI * 2;
+type RgbaTuple = readonly [number, number, number, number];
+type RgbTuple = readonly [number, number, number];
 
-const PALETTES = {
+type DitherPalette = {
+  readonly tones: readonly [RgbaTuple, RgbaTuple, RgbaTuple];
+  readonly shimmer: RgbaTuple;
+  readonly dissolve: RgbTuple;
+};
+
+const TAU = Math.PI * 2;
+const CELL = 3;
+const COARSE_STRIDE = 4;
+const INV_COARSE_STRIDE = 1 / COARSE_STRIDE;
+const FRAME_INTERVAL_MS = 66;
+const MAX_DT_SECONDS = 0.15;
+const DRIFT_X_SPEED = 0.018;
+const DRIFT_Y_SPEED = 0.007;
+
+/* Multi-level editorial ordered dither palettes: ice-sky -> luminous sky-white -> paper white (light),
+   refined twilight silver-blue -> #090a0d ground dissolution (dark). */
+const PALETTES: {
+  readonly light: DitherPalette;
+  readonly dark: DitherPalette;
+} = {
   light: {
-    base: "rgba(255, 255, 255, 0.10)",
-    dot: "rgba(255, 255, 255, 0.78)",
-    core: "rgba(255, 255, 255, 0.97)",
+    tones: [
+      [170, 214, 255, 108],
+      [228, 243, 255, 176],
+      [255, 255, 255, 236],
+    ],
+    shimmer: [170, 214, 255, 76],
+    dissolve: [255, 255, 255],
   },
   dark: {
-    base: "rgba(148, 188, 232, 0.06)",
-    dot: "rgba(172, 205, 243, 0.34)",
-    core: "rgba(218, 237, 255, 0.7)",
+    tones: [
+      [96, 152, 232, 74],
+      [176, 208, 252, 118],
+      [206, 226, 255, 152],
+    ],
+    shimmer: [96, 152, 232, 54],
+    dissolve: [9, 10, 13],
   },
-} as const;
+};
 
-function hash2(ix: number, iy: number, seed: number): number {
-  let h =
-    Math.imul(ix, 374761393) +
-    Math.imul(iy, 668265263) +
-    Math.imul(seed, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967295;
-}
-
-function noise2(x: number, y: number, seed: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy, seed);
-  const b = hash2(ix + 1, iy, seed);
-  const c = hash2(ix, iy + 1, seed);
-  const d = hash2(ix + 1, iy + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function fbm(x: number, y: number, seed: number, octaves = 4): number {
-  let value = 0;
-  let amplitude = 0.5;
-  let frequency = 1;
-  let total = 0;
-  for (let octave = 0; octave < octaves; octave += 1) {
-    value +=
-      amplitude * noise2(x * frequency, y * frequency, seed + octave * 17);
-    total += amplitude;
-    amplitude *= 0.5;
-    frequency *= 2.03;
-  }
-  return value / total;
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
+function clamp01(value: number): number {
+  return value <= 0 ? 0 : value >= 1 ? 1 : value;
 }
 
 export function HalftoneSky({
@@ -71,7 +69,7 @@ export function HalftoneSky({
   mode = "field",
   dark = false,
   className,
-}: HalftoneSkyProps) {
+}: HalftoneSkyProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -80,146 +78,370 @@ export function HalftoneSky({
     const context = canvas.getContext("2d");
     if (!context) return;
 
-    const palette = dark ? PALETTES.dark : PALETTES.light;
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const preset: SkyPreset = mode;
+    const palette: DitherPalette = dark ? PALETTES.dark : PALETTES.light;
+    const [tone1, tone2, tone3] = palette.tones;
+    const [shimmerR, shimmerG, shimmerB, shimmerA] = palette.shimmer;
+    const [dissolveR, dissolveG, dissolveB] = palette.dissolve;
 
-    let width = 0;
-    let height = 0;
-    let spacing = 10;
-    let frame = 0;
-    let lastDraw = 0;
-    let stopped = false;
-    let reduced = motionQuery.matches;
-    const startedAt = performance.now();
+    const reducedMotionQuery = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    );
 
-    const draw = (clock: number) => {
-      if (!width || !height) return;
-      context.clearRect(0, 0, width, height);
+    let cols = 0;
+    let rows = 0;
+    let coarseCols = 0;
+    let coarseRows = 0;
+    let imageData: ImageData | null = null;
+    let pixelBuffer32: Uint32Array | null = null;
+    let waveAGrid = new Float32Array(0);
+    let waveBGrid = new Float32Array(0);
 
-      const baseRadius = Math.max(0.6, spacing * 0.075);
-      context.fillStyle = palette.base;
-      context.beginPath();
-      for (let y = spacing * 0.5; y < height; y += spacing) {
-        for (let x = spacing * 0.5; x < width; x += spacing) {
-          context.moveTo(x + baseRadius, y);
-          context.arc(x, y, baseRadius, 0, TAU);
-        }
-      }
-      context.fill();
+    let time = 0;
+    let lastRenderTs = 0;
+    let rafId = 0;
+    let isVisible = true;
+    let isReducedMotion = reducedMotionQuery.matches;
 
-      let cloudStyle = "";
-      const half = spacing * 0.5;
-      for (let y = half; y < height; y += spacing) {
-        const v = y / height;
-        for (let x = half; x < width; x += spacing) {
-          const u = x / width;
-
-          const warpX =
-            (fbm(u * 1.9 + 1.7, v * 1.6 + 3.1, seed + 17, 3) - 0.5) * 1.35;
-          const warpY =
-            (fbm(u * 1.7 + 7.3, v * 1.9 + 1.4, seed + 29, 3) - 0.5) * 0.8;
-
-          const nx = u * 3.15 + warpX;
-          const ny = v * 2.2 + warpY + clock * 0.014;
-
-          const broad = fbm(nx, ny, seed, 5);
-          const detail = fbm(u * 8.4 + 4.2, v * 8.4 + 9.7, seed + 41, 3);
-          const patch = fbm(u * 2.3 + 12.3, v * 1.8 + 5.1, seed + 7, 2);
-
-          const field = (broad * 0.74 + detail * 0.26) * (0.76 + patch * 0.42);
-
-          let envelope: number;
-          if (mode === "horizon") {
-            envelope =
-              smoothstep(0.56, 0.9, v) * (1 - smoothstep(0.98, 1.04, v) * 0.6);
-          } else {
-            envelope =
-              smoothstep(0.02, 0.2, v) * (1 - smoothstep(0.5, 0.72, v));
-          }
-
-          let ink = smoothstep(0.5, 0.7, field);
-          ink *= envelope;
-          if (ink <= 0.012) continue;
-
-          const radius =
-            spacing * (0.075 + 0.415 * Math.pow(Math.min(1, ink), 0.62));
-          const wanted = ink > 0.68 ? palette.core : palette.dot;
-          if (wanted !== cloudStyle) {
-            cloudStyle = wanted;
-            context.fillStyle = wanted;
-          }
-          context.beginPath();
-          context.arc(x, y, radius, 0, TAU);
-          context.fill();
-        }
-      }
-    };
-
-    const resize = () => {
+    const syncSize = (): boolean => {
       const rect = canvas.getBoundingClientRect();
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      spacing = width < 560 ? 8 : width < 1100 ? 9.5 : 11;
-      draw(reduced ? 0 : (performance.now() - startedAt) / 1000);
-    };
+      const cssWidth = Math.max(1, Math.round(rect.width));
+      const cssHeight = Math.max(1, Math.round(rect.height));
+      const nextCols = Math.max(1, Math.ceil(cssWidth / CELL));
+      const nextRows = Math.max(1, Math.ceil(cssHeight / CELL));
 
-    const loop = (now: number) => {
-      if (stopped || reduced) return;
-      if (now - lastDraw >= 110) {
-        draw((now - startedAt) / 1000);
-        lastDraw = now;
+      if (nextCols === cols && nextRows === rows && imageData !== null) {
+        return false;
       }
-      frame = window.requestAnimationFrame(loop);
+
+      cols = nextCols;
+      rows = nextRows;
+      canvas.width = cols;
+      canvas.height = rows;
+
+      imageData = context.createImageData(cols, rows);
+      pixelBuffer32 = new Uint32Array(imageData.data.buffer);
+
+      coarseCols = Math.ceil(cols / COARSE_STRIDE) + 1;
+      coarseRows = Math.ceil(rows / COARSE_STRIDE) + 1;
+      const coarseCount = coarseCols * coarseRows;
+      waveAGrid = new Float32Array(coarseCount);
+      waveBGrid = new Float32Array(coarseCount);
+      return true;
     };
 
-    const start = () => {
-      if (stopped || reduced || frame) return;
-      frame = window.requestAnimationFrame(loop);
-    };
+    const renderFrame = (currentTime: number) => {
+      if (cols <= 0 || rows <= 0 || !imageData || !pixelBuffer32) return;
 
-    const stop = () => {
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-        frame = 0;
+      const data = imageData.data;
+      pixelBuffer32.fill(0);
+
+      const invCols = 1 / cols;
+      const invRows = 1 / rows;
+      const driftX = currentTime * DRIFT_X_SPEED;
+      const driftY = currentTime * DRIFT_Y_SPEED;
+      const seedB = (seed + 17) | 0;
+
+      /* Evaluate the two low-frequency atmospheric drift waves on a 4-cell
+         coarse grid and bilinearly interpolate per cell (<1e-4 error, 16x faster). */
+      for (let gy = 0; gy < coarseRows; gy += 1) {
+        const cv = (gy * COARSE_STRIDE + 0.5) * invRows;
+        const rowBase = gy * coarseCols;
+        const yA = cv * 1.15 + driftY;
+        const yB = cv * 2.1 + 4.3;
+
+        for (let gx = 0; gx < coarseCols; gx += 1) {
+          const cu = (gx * COARSE_STRIDE + 0.5) * invCols;
+          const idx = rowBase + gx;
+          waveAGrid[idx] = fbm2(cu * 1.45 + driftX, yA, seed, 2);
+          waveBGrid[idx] = fbm2(cu * 2.6 - driftX * 0.6, yB, seedB, 2);
+        }
       }
-    };
 
-    const onMotionChange = () => {
-      reduced = motionQuery.matches;
-      if (reduced) {
-        stop();
-        draw(0);
+      if (preset === "field") {
+        const horizonPhaseShift = driftX * 2.2;
+
+        for (let row = 0; row < rows; row += 1) {
+          const v = (row + 0.5) * invRows;
+          const gy = row >> 2;
+          const fy = (row & 3) * INV_COARSE_STRIDE;
+          const oneMinusFy = 1 - fy;
+          const gRow0 = gy * coarseCols;
+          const gRow1 = gRow0 + coarseCols;
+
+          const dyCenter = (v - 0.42) / 0.28;
+          const dyCenterSq = dyCenter * dyCenter;
+
+          const verticalBase =
+            (0.25 + 0.35 * smoothstep(0.04, 0.76, v)) *
+            (1 - 0.35 * smoothstep(0.84, 0.96, v));
+          const upperFade = v < 0.46 ? 1 - smoothstep(0.05, 0.46, v) : 0;
+          const canDissolve = v > 0.5;
+          const pixelRowOffset = row * cols;
+
+          for (let col = 0; col < cols; col += 1) {
+            const u = (col + 0.5) * invCols;
+            const gx = col >> 2;
+            const fx = (col & 3) * INV_COARSE_STRIDE;
+            const oneMinusFx = 1 - fx;
+
+            const i00 = gRow0 + gx;
+            const i10 = i00 + 1;
+            const i01 = gRow1 + gx;
+            const i11 = i01 + 1;
+
+            const wA0 = waveAGrid[i00] * oneMinusFx + waveAGrid[i10] * fx;
+            const wA1 = waveAGrid[i01] * oneMinusFx + waveAGrid[i11] * fx;
+            const waveA = wA0 * oneMinusFy + wA1 * fy;
+
+            const wB0 = waveBGrid[i00] * oneMinusFx + waveBGrid[i10] * fx;
+            const wB1 = waveBGrid[i01] * oneMinusFx + waveBGrid[i11] * fx;
+            const waveB = wB0 * oneMinusFy + wB1 * fy;
+
+            const t8 = bayerThreshold(col, row, 8);
+            const pIdx = (pixelRowOffset + col) * 4;
+
+            /* Layer 2: Wide ordered Bayer 8x8 horizon dissolution across bottom 42%. */
+            if (canDissolve) {
+              const horizonWave =
+                (waveA - 0.5) * 0.085 +
+                Math.sin(u * TAU + horizonPhaseShift) * 0.014;
+              const horizonProgress = smoothstep(0.56, 0.96, v + horizonWave);
+
+              if (horizonProgress > 0) {
+                const horizonCoverage =
+                  horizonProgress * 0.65 +
+                  srgbToLinear(horizonProgress) * 0.35;
+                if (horizonCoverage > t8) {
+                  data[pIdx] = dissolveR;
+                  data[pIdx + 1] = dissolveG;
+                  data[pIdx + 2] = dissolveB;
+                  data[pIdx + 3] = Math.round(
+                    196 + 59 * smoothstep(0.02, 0.55, horizonProgress),
+                  );
+                  continue;
+                }
+              }
+            }
+
+            /* Soft wide Gaussian calm behind center headline (0.46..1.0, never a hole). */
+            const dxCenter = (u - 0.5) / 0.38;
+            const centerCalm =
+              1 - 0.54 * Math.exp(-(dxCenter * dxCenter + dyCenterSq));
+
+            /* Layer 1: All-over spread atmospheric sky stipple. */
+            const waveNorm = smoothstep(0.22, 0.78, 0.7 * waveA + 0.3 * waveB);
+            const rawTone = clamp01(
+              verticalBase * (0.66 + 0.68 * waveNorm) * centerCalm,
+            );
+            const perceptualTone =
+              rawTone * 0.48 + srgbToLinear(rawTone) * 0.52;
+            const microJitter = (blueNoiseThreshold(col, row) - 0.5) * 0.05;
+            const level = bayerQuantize(
+              perceptualTone + microJitter,
+              col,
+              row,
+              4,
+              8,
+            );
+
+            if (level > 0) {
+              const tone =
+                level === 1 ? tone1 : level === 2 ? tone2 : tone3;
+              data[pIdx] = tone[0];
+              data[pIdx + 1] = tone[1];
+              data[pIdx + 2] = tone[2];
+              data[pIdx + 3] = tone[3];
+              continue;
+            }
+
+            /* Layer 3: Subtle interleaved Bayer 8x8 cool-blue shimmer across upper 45%. */
+            if (upperFade > 0) {
+              const upperShimmer =
+                upperFade * (0.14 + 0.16 * waveB) * (0.68 + 0.32 * centerCalm);
+              const shimmerThreshold =
+                bayerThreshold(col + 1, row, 8) * 0.88 +
+                blueNoiseThreshold(col + 5, row + 3) * 0.12;
+              if (upperShimmer > shimmerThreshold) {
+                data[pIdx] = shimmerR;
+                data[pIdx + 1] = shimmerG;
+                data[pIdx + 2] = shimmerB;
+                data[pIdx + 3] = shimmerA;
+              }
+            }
+          }
+        }
       } else {
-        start();
+        /* Mode "horizon" (Final CTA band): full-width diagonal ordered Bayer 8x8
+           atmospheric dither, richer on upper/lower gradients and softly eased behind text. */
+        const diagPhaseBase = seed * 0.31 - driftX * 2.2;
+
+        for (let row = 0; row < rows; row += 1) {
+          const v = (row + 0.5) * invRows;
+          const gy = row >> 2;
+          const fy = (row & 3) * INV_COARSE_STRIDE;
+          const oneMinusFy = 1 - fy;
+          const gRow0 = gy * coarseCols;
+          const gRow1 = gRow0 + coarseCols;
+
+          const dyCenter = (v - 0.48) / 0.3;
+          const dyCenterSq = dyCenter * dyCenter;
+          const edgeGradient =
+            0.3 +
+            0.34 * (1 - smoothstep(0.0, 0.38, v)) +
+            0.4 * smoothstep(0.6, 1.0, v);
+          const vDiag = v * 0.6 * TAU * 1.15 + diagPhaseBase;
+          const pixelRowOffset = row * cols;
+
+          for (let col = 0; col < cols; col += 1) {
+            const u = (col + 0.5) * invCols;
+            const gx = col >> 2;
+            const fx = (col & 3) * INV_COARSE_STRIDE;
+            const oneMinusFx = 1 - fx;
+
+            const i00 = gRow0 + gx;
+            const i10 = i00 + 1;
+            const i01 = gRow1 + gx;
+            const i11 = i01 + 1;
+
+            const wA0 = waveAGrid[i00] * oneMinusFx + waveAGrid[i10] * fx;
+            const wA1 = waveAGrid[i01] * oneMinusFx + waveAGrid[i11] * fx;
+            const waveA = wA0 * oneMinusFy + wA1 * fy;
+
+            const wB0 = waveBGrid[i00] * oneMinusFx + waveBGrid[i10] * fx;
+            const wB1 = waveBGrid[i01] * oneMinusFx + waveBGrid[i11] * fx;
+            const waveB = wB0 * oneMinusFy + wB1 * fy;
+
+            const dxCenter = (u - 0.5) / 0.36;
+            const centerCalm =
+              1 - 0.58 * Math.exp(-(dxCenter * dxCenter + dyCenterSq));
+
+            const waveNorm = smoothstep(0.22, 0.78, 0.7 * waveA + 0.3 * waveB);
+            const diagSweep =
+              0.5 + 0.5 * Math.sin(u * 0.4 * TAU * 1.15 + vDiag);
+
+            const rawTone = clamp01(
+              edgeGradient *
+                (0.58 + 0.52 * waveNorm + 0.26 * diagSweep) *
+                centerCalm,
+            );
+            const perceptualTone =
+              rawTone * 0.48 + srgbToLinear(rawTone) * 0.52;
+            const microJitter = (blueNoiseThreshold(col, row) - 0.5) * 0.05;
+            const level = bayerQuantize(
+              perceptualTone + microJitter,
+              col,
+              row,
+              4,
+              8,
+            );
+
+            if (level > 0) {
+              const pIdx = (pixelRowOffset + col) * 4;
+              const tone =
+                level === 1 ? tone1 : level === 2 ? tone2 : tone3;
+              data[pIdx] = tone[0];
+              data[pIdx + 1] = tone[1];
+              data[pIdx + 2] = tone[2];
+              data[pIdx + 3] = tone[3];
+            }
+          }
+        }
       }
+
+      context.putImageData(imageData, 0, 0);
     };
 
-    const onVisibility = () => {
-      if (document.hidden) {
-        stop();
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastRenderTs = 0;
+    };
+
+    const tick = (now: number) => {
+      rafId = 0;
+      if (isReducedMotion || !isVisible || document.hidden) return;
+
+      if (lastRenderTs === 0) {
+        lastRenderTs = now;
       } else {
-        start();
+        const elapsedMs = now - lastRenderTs;
+        if (elapsedMs >= FRAME_INTERVAL_MS) {
+          const dt = Math.min(MAX_DT_SECONDS, elapsedMs / 1000);
+          time += dt;
+          lastRenderTs = now;
+          renderFrame(time);
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const syncLoopState = () => {
+      if (isReducedMotion || !isVisible || document.hidden) {
+        stopLoop();
+        return;
+      }
+      if (rafId === 0) {
+        lastRenderTs = 0;
+        rafId = window.requestAnimationFrame(tick);
       }
     };
 
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
-    start();
+    const handleResize = () => {
+      if (syncSize()) {
+        renderFrame(time);
+      }
+    };
 
-    motionQuery.addEventListener("change", onMotionChange);
-    document.addEventListener("visibilitychange", onVisibility);
+    const handleVisibilityChange = () => {
+      syncLoopState();
+    };
+
+    const handleReducedMotionChange = (event: MediaQueryListEvent) => {
+      isReducedMotion = event.matches;
+      if (isReducedMotion) {
+        stopLoop();
+        renderFrame(time);
+      } else {
+        syncLoopState();
+      }
+    };
+
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(canvas);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1];
+          isVisible = entry ? entry.isIntersecting : true;
+          syncLoopState();
+        },
+        { rootMargin: "80px 0px", threshold: 0 },
+      );
+      intersectionObserver.observe(canvas);
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
+
+    syncSize();
+    renderFrame(time);
+    syncLoopState();
 
     return () => {
-      stopped = true;
-      stop();
-      observer.disconnect();
-      motionQuery.removeEventListener("change", onMotionChange);
-      document.removeEventListener("visibilitychange", onVisibility);
+      stopLoop();
+      resizeObserver.disconnect();
+      intersectionObserver?.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      reducedMotionQuery.removeEventListener(
+        "change",
+        handleReducedMotionChange,
+      );
     };
   }, [dark, mode, seed]);
 
@@ -227,6 +449,7 @@ export function HalftoneSky({
     <canvas
       ref={canvasRef}
       className={className ? `halftone ${className}` : "halftone"}
+      style={{ imageRendering: "pixelated" }}
       aria-hidden="true"
     />
   );
