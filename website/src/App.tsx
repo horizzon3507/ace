@@ -5,7 +5,7 @@ import {
   type ThemeMode,
 } from "@/components/site-shell";
 import { HomeShell } from "@/home/home-shell";
-import { useRoute } from "@/lib/router";
+import { useRoute, type RouteId } from "@/lib/router";
 import { HomePage } from "@/pages/home-page";
 
 const AgentPage = lazy(() =>
@@ -29,6 +29,23 @@ const DashboardPage = lazy(() =>
 const DocsPage = lazy(() =>
   import("@/pages/docs-page").then((mod) => ({ default: mod.DocsPage })),
 );
+const ProjectPage = lazy(() =>
+  import("@/pages/project-page").then((mod) => ({
+    default: mod.ProjectPage,
+  })),
+);
+const SecurityPage = lazy(() =>
+  import("@/pages/security-page").then((mod) => ({
+    default: mod.SecurityPage,
+  })),
+);
+
+const HOME_STYLE_ROUTES: readonly RouteId[] = [
+  "home",
+  "commands",
+  "project",
+  "security",
+];
 
 function PageFallback() {
   return (
@@ -41,6 +58,18 @@ function PageFallback() {
         <div className="h-4 w-80 max-w-full rounded-control bg-surface-2" />
       </div>
       <div className="h-64 w-full rounded-sheet border border-line bg-surface" />
+    </main>
+  );
+}
+
+function HomePageFallback() {
+  return (
+    <main id="conteudo" aria-busy="true" className="home-fallback">
+      <div className="home-fallback-inner" aria-hidden="true">
+        <span className="home-fallback-line home-fallback-line-lg" />
+        <span className="home-fallback-line" />
+        <span className="home-fallback-line home-fallback-line-sm" />
+      </div>
     </main>
   );
 }
@@ -102,6 +131,13 @@ export function App() {
     }
   }, [dark, themeMode]);
 
+  useEffect(() => {
+    if (route.page !== "home" || !route.anchor) return;
+    const element = document.getElementById(route.anchor);
+    if (!element) return;
+    element.scrollIntoView({ behavior: "auto", block: "start" });
+  }, [route]);
+
   const handleCycleTheme = () => {
     const osDark = getSystemDark();
     const nextMode: ThemeMode =
@@ -136,10 +172,14 @@ export function App() {
     }
   };
 
+  const homeStyle = HOME_STYLE_ROUTES.includes(route.page);
+
   const page = (
-    <Suspense fallback={<PageFallback />}>
+    <Suspense fallback={homeStyle ? <HomePageFallback /> : <PageFallback />}>
       {route.page === "home" && <HomePage />}
       {route.page === "commands" && <CommandsPage />}
+      {route.page === "project" && <ProjectPage />}
+      {route.page === "security" && <SecurityPage />}
       {route.page === "agent" && <AgentPage />}
       {route.page === "dashboard" && (
         <DashboardPage onSessionChange={setDashboardSession} />
@@ -149,9 +189,13 @@ export function App() {
     </Suspense>
   );
 
-  if (route.page === "home") {
+  if (homeStyle) {
     return (
-      <HomeShell dark={dark} onSetTheme={handleSetTheme}>
+      <HomeShell
+        dark={dark}
+        activePage={route.page}
+        onSetTheme={handleSetTheme}
+      >
         {page}
       </HomeShell>
     );

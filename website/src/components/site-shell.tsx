@@ -84,6 +84,8 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     title: "Projeto",
     links: [
+      { href: routeHref("project"), label: "Projeto" },
+      { href: routeHref("security"), label: "Segurança" },
       { href: ACE_META.inviteUrl, label: "Adicionar ao Fluxer", external: true },
       { href: ACE_META.repoUrl, label: "Código no GitHub", external: true },
       {

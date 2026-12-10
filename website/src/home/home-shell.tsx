@@ -8,6 +8,7 @@ import { HomeThemeContext } from "./home-theme";
 
 type HomeShellProps = {
   readonly dark: boolean;
+  readonly activePage?: RouteId;
   readonly onSetTheme: (mode: "light" | "dark") => void;
   readonly children: ReactNode;
 };
@@ -60,15 +61,12 @@ const FOOTER_COLUMNS: readonly {
     index: "04",
     title: "PROJETO",
     links: [
+      { label: "Projeto", href: routeHref("project") },
+      { label: "Segurança", href: routeHref("security") },
       { label: "GitHub", href: ACE_META.repoUrl, external: true },
       {
         label: `Licença ${ACE_META.licenseName}`,
         href: ACE_META.licenseUrl,
-        external: true,
-      },
-      {
-        label: "Segurança",
-        href: `${ACE_META.repoUrl}/blob/main/SECURITY.md`,
         external: true,
       },
     ],
@@ -150,9 +148,19 @@ function MenuIcon({ open }: { readonly open: boolean }) {
   );
 }
 
-export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
+export function HomeShell({
+  dark,
+  activePage = "home",
+  onSetTheme,
+  children,
+}: HomeShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const footerHref = (href: string) =>
+    activePage !== "home" && href.startsWith("#") && !href.startsWith("#/")
+      ? `${routeHref("home")}${href.slice(1)}`
+      : href;
 
   useEffect(() => {
     document.body.classList.add("ace-home-body");
@@ -229,7 +237,11 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
 
             <nav className="desk-nav" aria-label="Principal">
               {NAV_ITEMS.map((item) => (
-                <a key={item.id} href={routeHref(item.id)}>
+                <a
+                  key={item.id}
+                  href={routeHref(item.id)}
+                  aria-current={item.id === activePage ? "page" : undefined}
+                >
                   {item.label}
                 </a>
               ))}
@@ -275,6 +287,7 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                   <a
                     key={item.id}
                     href={routeHref(item.id)}
+                    aria-current={item.id === activePage ? "page" : undefined}
                     onClick={closeMenu}
                   >
                     {item.label}
@@ -328,7 +341,7 @@ export function HomeShell({ dark, onSetTheme, children }: HomeShellProps) {
                     {column.links.map((link) => (
                       <a
                         key={link.label}
-                        href={link.href}
+                        href={footerHref(link.href)}
                         target={link.external ? "_blank" : undefined}
                         rel={link.external ? "noopener noreferrer" : undefined}
                       >
