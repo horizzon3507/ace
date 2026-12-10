@@ -28,8 +28,10 @@ const PALETTES = {
   neutralDark: { r: 148, g: 163, b: 184, alphas: [0, 26, 56, 98] },
   accentLight: { r: 43, g: 120, b: 255, alphas: [0, 28, 64, 112] },
   accentDark: { r: 96, g: 165, b: 250, alphas: [0, 24, 52, 94] },
-  neutralBody: { r: 132, g: 164, b: 222, alphas: [0, 46, 92, 150] },
-  accentBody: { r: 84, g: 138, b: 255, alphas: [0, 34, 72, 122] },
+  neutralBodyLight: { r: 107, g: 106, b: 99, alphas: [0, 30, 64, 110] },
+  accentBodyLight: { r: 100, g: 141, b: 229, alphas: [0, 28, 60, 104] },
+  neutralBodyDark: { r: 154, g: 152, b: 144, alphas: [0, 26, 58, 96] },
+  accentBodyDark: { r: 123, g: 160, b: 236, alphas: [0, 26, 56, 94] },
 } as const satisfies Record<string, DitherPalette>;
 
 function resolvePalette(
@@ -39,9 +41,9 @@ function resolvePalette(
 ): DitherPalette {
   if (tone === "body") {
     if (!dark) {
-      return accent ? PALETTES.accentLight : PALETTES.neutralLight;
+      return accent ? PALETTES.accentBodyLight : PALETTES.neutralBodyLight;
     }
-    return accent ? PALETTES.accentBody : PALETTES.neutralBody;
+    return accent ? PALETTES.accentBodyDark : PALETTES.neutralBodyDark;
   }
   if (accent) {
     return dark ? PALETTES.accentDark : PALETTES.accentLight;
