@@ -7,6 +7,8 @@ export type DitherBandProps = {
   readonly dark?: boolean;
   readonly variant?: DitherBandVariant;
   readonly accent?: boolean;
+  /** "body" lights the editorial rails; "default" keeps the CTA foot look. */
+  readonly tone?: "default" | "body";
   readonly className?: string;
 };
 
@@ -26,9 +28,21 @@ const PALETTES = {
   neutralDark: { r: 148, g: 163, b: 184, alphas: [0, 26, 56, 98] },
   accentLight: { r: 43, g: 120, b: 255, alphas: [0, 28, 64, 112] },
   accentDark: { r: 96, g: 165, b: 250, alphas: [0, 24, 52, 94] },
+  neutralBody: { r: 132, g: 164, b: 222, alphas: [0, 46, 92, 150] },
+  accentBody: { r: 84, g: 138, b: 255, alphas: [0, 34, 72, 122] },
 } as const satisfies Record<string, DitherPalette>;
 
-function resolvePalette(dark: boolean, accent: boolean): DitherPalette {
+function resolvePalette(
+  dark: boolean,
+  accent: boolean,
+  tone: "default" | "body",
+): DitherPalette {
+  if (tone === "body") {
+    if (!dark) {
+      return accent ? PALETTES.accentLight : PALETTES.neutralLight;
+    }
+    return accent ? PALETTES.accentBody : PALETTES.neutralBody;
+  }
   if (accent) {
     return dark ? PALETTES.accentDark : PALETTES.accentLight;
   }
@@ -63,6 +77,7 @@ export function DitherBand({
   dark = false,
   variant = "fade-down",
   accent = false,
+  tone = "default",
   className,
 }: DitherBandProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -73,7 +88,7 @@ export function DitherBand({
     const context = canvas.getContext("2d");
     if (!context) return;
 
-    const palette = resolvePalette(dark, accent);
+    const palette = resolvePalette(dark, accent, tone);
 
     const draw = () => {
       const rect = canvas.getBoundingClientRect();
@@ -137,7 +152,7 @@ export function DitherBand({
     return () => {
       observer.disconnect();
     };
-  }, [dark, variant, accent]);
+  }, [dark, variant, accent, tone]);
 
   return (
     <canvas

@@ -185,7 +185,7 @@ function Band({
       aria-hidden="true"
     >
       <div className="band-dots">
-        <DitherBand dark={dark} variant={variant} accent={accent} />
+        <DitherBand dark={dark} variant={variant} accent={accent} tone="body" />
       </div>
       {!compact && <div className="band-hatch" />}
     </div>

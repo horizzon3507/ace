@@ -12,7 +12,7 @@ export type PixelMosaicProps = {
 
 const PALETTES = {
   light: ["#f8fbff", "#e2f0ff", "#b8d9ff", "#6aa8ff", "#256ef5"],
-  dark: ["#0d111a", "#131c2e", "#1b2e4d", "#284b82", "#4b82d6"],
+  dark: ["#0a0e16", "#121a2a", "#1c2c48", "#2f5388", "#5b8fe0"],
 } as const;
 
 const VARIANT_METRICS = {

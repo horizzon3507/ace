@@ -9,6 +9,9 @@
   --ground: #ffffff;
   --surface: #ffffff;
   --surface-2: #f7f8fa;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f7f8fa;
+  --chip: #ffffff;
   --ink: #090a0d;
   --ink-2: #4b505c;
   --ink-3: #6b7280;
@@ -107,6 +110,35 @@ html[data-theme="dark"] .ace-home {
     #0f348a 76%,
     #123c9c 100%
   );
+}
+
+/* Dark body only: a real obsidian ladder that lifts the editorial rails above
+   the Hero seam, keeps containers tactile, and sinks nested chrome. Scoped to
+   .rails so the Hero, site header, final CTA and footer keep their exact look. */
+html[data-theme="dark"] .ace-home .rails {
+  --surface: #0b0e16;
+  --surface-2: #151b28;
+  --surface-raised: #111725;
+  --surface-sunken: #070a11;
+  --chip: #171e2d;
+  --track: #1b2435;
+  --track-soft: #40567c;
+  --ink: #f3f6fc;
+  --ink-2: #b9c3d4;
+  --ink-3: #8b97aa;
+  --line: rgba(160, 186, 235, 0.15);
+  --line-strong: rgba(168, 194, 244, 0.28);
+  --accent: #4f86ff;
+  --accent-hover: #72a0ff;
+  --accent-ink: #8db3ff;
+  --accent-soft: rgba(88, 138, 255, 0.16);
+  --on-accent: #08101f;
+  --success: #46d68c;
+  --danger: #f87171;
+  --pixel-1: #121a29;
+  --pixel-2: #1d304e;
+  --pixel-3: #0d131e;
+  --pixel-4: #315783;
 }
 
 html:has(.ace-home) {
@@ -896,7 +928,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
 .ace-home .chat-window {
   border: 1px solid var(--line-strong);
   border-radius: 2px;
-  background: var(--surface);
+  background: var(--surface-raised);
   overflow: hidden;
 }
 
@@ -907,7 +939,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
   gap: 16px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
 }
 
 .ace-home .chat-channel {
@@ -1027,7 +1059,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
   border: 1px solid var(--line);
   border-left: 2px solid var(--accent);
   border-radius: 2px;
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   color: var(--ink-3);
   font-size: 12px;
 }
@@ -1061,7 +1093,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
   padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: 2px;
-  background: var(--surface-2);
+  background: var(--surface-sunken);
 }
 
 .ace-home .chart-title {
@@ -1159,7 +1191,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
   flex-direction: column;
   min-height: 288px;
   padding: 24px;
-  background: var(--surface);
+  background: var(--surface-raised);
 }
 
 .ace-home .feature-visual {
@@ -1230,7 +1262,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   color: var(--ink-2);
   font-size: 12px;
   line-height: 1.45;
@@ -1349,7 +1381,7 @@ html[data-theme="dark"] .ace-home .pill-primary:hover {
   padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: var(--chip);
   color: var(--ink-2);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1920,6 +1952,91 @@ html[data-theme="dark"] .ace-home .footer-wordmark {
 
 .ace-home .to-top:active {
   transform: translateY(-50%) scale(0.96);
+}
+
+/* -------------------------------------------------------------------------
+   Dark body finish — tactile depth, crisp specimens, luminous accents
+   ------------------------------------------------------------------------- */
+
+html[data-theme="dark"] .ace-home .chat-window {
+  box-shadow:
+    inset 0 1px 0 rgba(190, 214, 255, 0.07),
+    0 26px 60px -34px rgba(0, 0, 0, 0.9);
+}
+
+html[data-theme="dark"] .ace-home .chat-top {
+  box-shadow: inset 0 -1px 0 rgba(190, 214, 255, 0.05);
+}
+
+html[data-theme="dark"] .ace-home .scene-tab:hover {
+  background: var(--surface-2);
+}
+
+html[data-theme="dark"] .ace-home .scene-tab[aria-selected="true"] {
+  border-color: rgba(141, 179, 255, 0.68);
+  box-shadow: inset 0 0 0 1px rgba(79, 134, 255, 0.18);
+}
+
+html[data-theme="dark"] .ace-home .mention,
+html[data-theme="dark"] .ace-home .chat-place {
+  border-color: rgba(141, 179, 255, 0.34);
+}
+
+html[data-theme="dark"] .ace-home .channel,
+html[data-theme="dark"] .ace-home .role-chip {
+  border-color: rgba(160, 186, 235, 0.22);
+}
+
+html[data-theme="dark"] .ace-home .specimen-code code {
+  border-color: rgba(168, 194, 244, 0.24);
+  background: var(--surface-sunken);
+  color: #eaf0fb;
+  box-shadow: inset 0 1px 0 rgba(190, 214, 255, 0.06);
+}
+
+html[data-theme="dark"] .ace-home .code-fade {
+  color: #9bbdff;
+}
+
+html[data-theme="dark"] .ace-home .bar-track,
+html[data-theme="dark"] .ace-home .chart-track {
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px rgba(160, 186, 235, 0.16);
+}
+
+html[data-theme="dark"] .ace-home .bar-fill.soft,
+html[data-theme="dark"] .ace-home .chart-fill.soft {
+  background: var(--track-soft);
+}
+
+html[data-theme="dark"] .ace-home .chat-compose,
+html[data-theme="dark"] .ace-home .specimen-mosaic {
+  background: var(--surface-sunken);
+}
+
+html[data-theme="dark"] .ace-home .specimen-mosaic {
+  border-color: rgba(141, 179, 255, 0.24);
+}
+
+html[data-theme="dark"] .ace-home .feature-cell {
+  transition: background-color 0.16s var(--ease);
+}
+
+html[data-theme="dark"] .ace-home .feature-cell:hover {
+  background: #161e2e;
+}
+
+html[data-theme="dark"] .ace-home .band-hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(160, 186, 235, 0.22) 0 1px,
+    transparent 1px 5px
+  );
+}
+
+html[data-theme="dark"] .ace-home .release-row:focus-visible,
+html[data-theme="dark"] .ace-home .faq-trigger:focus-visible {
+  outline-offset: -2px;
 }
 
 /* -------------------------------------------------------------------------
