@@ -1,9 +1,8 @@
 import { type JSX, useEffect, useRef } from "react";
 import {
-  bayerQuantize,
   bayerThreshold,
   blueNoiseThreshold,
-  fbm2,
+  linearToSrgb,
   sampleCumulusField,
   smoothstep,
   srgbToLinear,
@@ -17,52 +16,152 @@ export type HalftoneSkyProps = {
   readonly className?: string;
 };
 
+type TierColors = readonly [RgbaTuple, RgbaTuple, RgbaTuple, RgbaTuple];
 type RgbaTuple = readonly [number, number, number, number];
-type RgbTuple = readonly [number, number, number];
 
-type DitherPalette = {
-  readonly tones: readonly [RgbaTuple, RgbaTuple, RgbaTuple];
-  readonly shimmer: RgbaTuple;
-  readonly dissolve: RgbTuple;
+type VeilBand = {
+  readonly canvas: HTMLCanvasElement;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 };
 
-const TAU = Math.PI * 2;
-const CELL = 3;
-const COARSE_STRIDE = 4;
-const INV_COARSE_STRIDE = 1 / COARSE_STRIDE;
-const FRAME_INTERVAL_MS = 66;
+const SQRT2 = Math.SQRT2;
+const DESKTOP_BREAKPOINT = 768;
+const DESKTOP_PITCH = 5.5;
+const MOBILE_PITCH = 5;
+const MIN_DOT_RADIUS = 0.45;
+const MAX_RADIUS_RATIO = 0.46;
+const VEIL_CELL = 2;
+const FRAME_INTERVAL_MS = 55;
 const MAX_DT_SECONDS = 0.15;
-const DRIFT_X_SPEED = 0.018;
-const DRIFT_Y_SPEED = 0.007;
+const LATTICE_OFFSET = 16384;
+const INITIAL_TIER_FLOATS = 3072;
+const CLOUD_COLS = 96;
+const CLOUD_ROWS = 72;
+const CLOUD_REFRESH_SECONDS = 0.4;
 
-/* Multi-level editorial ordered dither palettes: ice-sky -> luminous sky-white -> paper white (light),
-   refined twilight silver-blue -> #090a0d ground dissolution (dark). */
-const PALETTES: {
-  readonly light: DitherPalette;
-  readonly dark: DitherPalette;
+/* Four-tier tonal dot palettes: cool mist shadow -> cloud midtone -> crisp core -> sunlit/moonlit crown. */
+const TIER_COLORS: { readonly light: TierColors; readonly dark: TierColors } = {
+  light: [
+    [169, 209, 255, 189],
+    [216, 236, 255, 255],
+    [242, 248, 255, 255],
+    [255, 255, 255, 255],
+  ],
+  dark: [
+    [88, 132, 196, 56],
+    [128, 174, 232, 87],
+    [186, 216, 250, 117],
+    [226, 240, 255, 158],
+  ],
+};
+
+/* Crisp 2px Bayer 8x8 dissolution veil colors: paper/dark-ground transition on hero, soft mist on CTA edges. */
+const VEIL_RGBA: {
+  readonly field: { readonly light: RgbaTuple; readonly dark: RgbaTuple };
+  readonly horizon: { readonly light: RgbaTuple; readonly dark: RgbaTuple };
 } = {
-  light: {
-    tones: [
-      [170, 214, 255, 108],
-      [228, 243, 255, 176],
-      [255, 255, 255, 236],
-    ],
-    shimmer: [170, 214, 255, 76],
-    dissolve: [255, 255, 255],
+  field: {
+    light: [255, 255, 255, 148],
+    dark: [9, 10, 13, 172],
   },
-  dark: {
-    tones: [
-      [96, 152, 232, 74],
-      [176, 208, 252, 118],
-      [206, 226, 255, 152],
-    ],
-    shimmer: [96, 152, 232, 54],
-    dissolve: [9, 10, 13],
+  horizon: {
+    light: [228, 242, 255, 68],
+    dark: [122, 168, 228, 52],
   },
 };
 
-function clamp01(value: number): number {
-  return value <= 0 ? 0 : value >= 1 ? 1 : value;
+function createBayerBand(
+  width: number,
+  y: number,
+  bandHeight: number,
+  rgba: RgbaTuple,
+  direction: "down" | "up",
+  maxCoverage: number,
+): VeilBand | null {
+  const cols = Math.ceil(width / VEIL_CELL);
+  const rows = Math.ceil(bandHeight / VEIL_CELL);
+  if (cols <= 0 || rows <= 0) return null;
+
+  const offscreen = document.createElement("canvas");
+  offscreen.width = cols;
+  offscreen.height = rows;
+  const ctx = offscreen.getContext("2d");
+  if (!ctx) return null;
+
+  const image = ctx.createImageData(cols, rows);
+  const { data } = image;
+  const [r, g, b, a] = rgba;
+
+  for (let cy = 0; cy < rows; cy += 1) {
+    const progress = rows <= 1 ? 1 : cy / (rows - 1);
+    const ramp = direction === "down" ? progress : 1 - progress;
+    const coverage = smoothstep(0, 1, ramp) * maxCoverage;
+    if (coverage <= 0.004) continue;
+
+    const rowOffset = cy * cols;
+    for (let cx = 0; cx < cols; cx += 1) {
+      if (coverage > bayerThreshold(cx, cy, 8)) {
+        const idx = (rowOffset + cx) * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = a;
+      }
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
+  return {
+    canvas: offscreen,
+    y,
+    width: cols * VEIL_CELL,
+    height: rows * VEIL_CELL,
+  };
+}
+
+function buildVeilBands(
+  width: number,
+  height: number,
+  mode: SkyPreset,
+  dark: boolean,
+): VeilBand[] {
+  if (width < VEIL_CELL || height < VEIL_CELL) return [];
+
+  const bands: VeilBand[] = [];
+  if (mode === "field") {
+    const rgba = dark ? VEIL_RGBA.field.dark : VEIL_RGBA.field.light;
+    const startY = Math.floor((height * 0.76) / VEIL_CELL) * VEIL_CELL;
+    const band = createBayerBand(
+      width,
+      startY,
+      height - startY,
+      rgba,
+      "down",
+      0.84,
+    );
+    if (band) bands.push(band);
+    return bands;
+  }
+
+  const rgba = dark ? VEIL_RGBA.horizon.dark : VEIL_RGBA.horizon.light;
+  const edgeHeight = Math.ceil((height * 0.22) / VEIL_CELL) * VEIL_CELL;
+  const topBand = createBayerBand(width, 0, edgeHeight, rgba, "up", 0.52);
+  if (topBand) bands.push(topBand);
+
+  const bottomY = Math.floor((height * 0.78) / VEIL_CELL) * VEIL_CELL;
+  const bottomBand = createBayerBand(
+    width,
+    bottomY,
+    height - bottomY,
+    rgba,
+    "down",
+    0.52,
+  );
+  if (bottomBand) bands.push(bottomBand);
+
+  return bands;
 }
 
 export function HalftoneSky({
@@ -80,342 +179,283 @@ export function HalftoneSky({
     if (!context) return;
 
     const preset: SkyPreset = mode;
-    const palette: DitherPalette = dark ? PALETTES.dark : PALETTES.light;
-    const [tone1, tone2, tone3] = palette.tones;
-    const [shimmerR, shimmerG, shimmerB, shimmerA] = palette.shimmer;
-    const [dissolveR, dissolveG, dissolveB] = palette.dissolve;
-
+    const colors: TierColors = dark ? TIER_COLORS.dark : TIER_COLORS.light;
     const reducedMotionQuery = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     );
 
-    let cols = 0;
-    let rows = 0;
-    let coarseCols = 0;
-    let coarseRows = 0;
-    let imageData: ImageData | null = null;
-    let pixelBuffer32: Uint32Array | null = null;
-    let waveAGrid = new Float32Array(0);
-    let waveBGrid = new Float32Array(0);
-    let cloudDensityGrid = new Float32Array(0);
-    let cloudHighlightGrid = new Float32Array(0);
-    let cloudMistGrid = new Float32Array(0);
+    const tierBufs: [Float32Array, Float32Array, Float32Array, Float32Array] = [
+      new Float32Array(INITIAL_TIER_FLOATS),
+      new Float32Array(INITIAL_TIER_FLOATS),
+      new Float32Array(INITIAL_TIER_FLOATS),
+      new Float32Array(INITIAL_TIER_FLOATS),
+    ];
+    const tierCounts: [number, number, number, number] = [0, 0, 0, 0];
 
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let veilBands: VeilBand[] = [];
+    let imageData: ImageData | null = null;
+    let pixels32: Uint32Array | null = null;
     let time = 0;
     let lastRenderTs = 0;
     let rafId = 0;
     let isVisible = true;
     let isReducedMotion = reducedMotionQuery.matches;
 
-    const syncSize = (): boolean => {
-      const rect = canvas.getBoundingClientRect();
-      const cssWidth = Math.max(1, Math.round(rect.width));
-      const cssHeight = Math.max(1, Math.round(rect.height));
-      const nextCols = Math.max(1, Math.ceil(cssWidth / CELL));
-      const nextRows = Math.max(1, Math.ceil(cssHeight / CELL));
+    /* Campo de cúmulos em grade: o relevo é de baixa frequência, então
+       amostrar a cada 0,4s e interpolar por ponto mantém o desenho e evita
+       recalcular o ruído em cada um dos milhares de pontos do dither. */
+    const cloudDensity = new Float32Array(CLOUD_COLS * CLOUD_ROWS);
+    const cloudHighlight = new Float32Array(CLOUD_COLS * CLOUD_ROWS);
+    const cloudMist = new Float32Array(CLOUD_COLS * CLOUD_ROWS);
+    let cloudGridTime = Number.NEGATIVE_INFINITY;
+    let cloudGridAspect = 0;
 
-      if (nextCols === cols && nextRows === rows && imageData !== null) {
-        return false;
-      }
-
-      cols = nextCols;
-      rows = nextRows;
-      canvas.width = cols;
-      canvas.height = rows;
-
-      imageData = context.createImageData(cols, rows);
-      pixelBuffer32 = new Uint32Array(imageData.data.buffer);
-
-      coarseCols = Math.ceil(cols / COARSE_STRIDE) + 1;
-      coarseRows = Math.ceil(rows / COARSE_STRIDE) + 1;
-      const coarseCount = coarseCols * coarseRows;
-      waveAGrid = new Float32Array(coarseCount);
-      waveBGrid = new Float32Array(coarseCount);
-      cloudDensityGrid = new Float32Array(coarseCount);
-      cloudHighlightGrid = new Float32Array(coarseCount);
-      cloudMistGrid = new Float32Array(coarseCount);
-      return true;
-    };
-
-    const renderFrame = (currentTime: number) => {
-      if (cols <= 0 || rows <= 0 || !imageData || !pixelBuffer32) return;
-
-      const data = imageData.data;
-      pixelBuffer32.fill(0);
-
-      const invCols = 1 / cols;
-      const invRows = 1 / rows;
-      const driftX = currentTime * DRIFT_X_SPEED;
-      const driftY = currentTime * DRIFT_Y_SPEED;
-      const seedB = (seed + 17) | 0;
-
-      /* Evaluate the two low-frequency atmospheric drift waves on a 4-cell
-         coarse grid and bilinearly interpolate per cell (<1e-4 error, 16x faster). */
-      const aspect = cols / rows;
-      for (let gy = 0; gy < coarseRows; gy += 1) {
-        const cv = (gy * COARSE_STRIDE + 0.5) * invRows;
-        const rowBase = gy * coarseCols;
-        const yA = cv * 1.15 + driftY;
-        const yB = cv * 2.1 + 4.3;
-
-        for (let gx = 0; gx < coarseCols; gx += 1) {
-          const cu = (gx * COARSE_STRIDE + 0.5) * invCols;
-          const idx = rowBase + gx;
-          waveAGrid[idx] = fbm2(cu * 1.45 + driftX, yA, seed, 2);
-          waveBGrid[idx] = fbm2(cu * 2.6 - driftX * 0.6, yB, seedB, 2);
-
-          /* Cumulus volume, sampled coarse and interpolated per cell. */
-          const cloud = sampleCumulusField(
-            cu,
-            cv,
+    const refreshCloudGrid = (currentTime: number, aspect: number) => {
+      cloudGridTime = currentTime;
+      cloudGridAspect = aspect;
+      for (let gy = 0; gy < CLOUD_ROWS; gy += 1) {
+        const v = gy / (CLOUD_ROWS - 1);
+        const rowOffset = gy * CLOUD_COLS;
+        for (let gx = 0; gx < CLOUD_COLS; gx += 1) {
+          const u = gx / (CLOUD_COLS - 1);
+          const sample = sampleCumulusField(
+            u,
+            v,
             aspect,
             currentTime,
             seed,
             preset,
           );
-          cloudDensityGrid[idx] = cloud.density;
-          cloudHighlightGrid[idx] = cloud.highlight;
-          cloudMistGrid[idx] = cloud.mist;
+          const index = rowOffset + gx;
+          cloudDensity[index] = sample.density;
+          cloudHighlight[index] = sample.highlight;
+          cloudMist[index] = sample.mist;
+        }
+      }
+    };
+
+    const pushDot = (
+      tier: 0 | 1 | 2 | 3,
+      x: number,
+      y: number,
+      radius: number,
+    ) => {
+      let buf = tierBufs[tier];
+      const offset = tierCounts[tier];
+      if (offset + 3 > buf.length) {
+        const grown = new Float32Array(Math.max(buf.length * 2, offset + 1536));
+        grown.set(buf);
+        buf = grown;
+        tierBufs[tier] = buf;
+      }
+      buf[offset] = x;
+      buf[offset + 1] = y;
+      buf[offset + 2] = radius;
+      tierCounts[tier] = offset + 3;
+    };
+
+    const syncSize = (): boolean => {
+      const rect = canvas.getBoundingClientRect();
+      const nextWidth = Math.max(1, Math.round(rect.width));
+      const nextHeight = Math.max(1, Math.round(rect.height));
+      /* Renderiza em 1x e deixa o CSS ampliar com image-rendering: pixelated.
+         Mantém o dither nítido e evita rasterizar dezenas de milhares de
+         círculos no dobro da resolução. */
+      const nextDpr = 1;
+
+      if (
+        nextWidth === width &&
+        nextHeight === height &&
+        nextDpr === dpr
+      ) {
+        return false;
+      }
+
+      width = nextWidth;
+      height = nextHeight;
+      dpr = nextDpr;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      imageData = context.createImageData(width, height);
+      pixels32 = new Uint32Array(imageData.data.buffer);
+      veilBands = buildVeilBands(width, height, preset, dark);
+      return true;
+    };
+
+    const renderFrame = (currentTime: number) => {
+      if (width <= 0 || height <= 0 || !imageData || !pixels32) return;
+
+      pixels32.fill(0);
+
+      const aspect = width / height;
+      const pitch = width >= DESKTOP_BREAKPOINT ? DESKTOP_PITCH : MOBILE_PITCH;
+      const colStep = pitch * SQRT2;
+      const rowStep = colStep * 0.5;
+      const maxRadius = pitch * MAX_RADIUS_RATIO;
+      const radiusSpan = maxRadius - MIN_DOT_RADIUS;
+
+      if (
+        aspect !== cloudGridAspect ||
+        Math.abs(currentTime - cloudGridTime) >= CLOUD_REFRESH_SECONDS
+      ) {
+        refreshCloudGrid(currentTime, aspect);
+      }
+
+      tierCounts[0] = 0;
+      tierCounts[1] = 0;
+      tierCounts[2] = 0;
+      tierCounts[3] = 0;
+
+      /* True 45-degree rotated halftone screen lattice:
+         adjacent diagonal neighbors sit at exact distance `pitch`. */
+      for (
+        let row = 0, y = rowStep * 0.5;
+        y < height + maxRadius;
+        row += 1, y += rowStep
+      ) {
+        const v = Math.min(1, Math.max(0, y / height));
+        const bottomAttenuation =
+          preset === "field" ? 1 - 0.62 * smoothstep(0.9, 1.0, v) : 1;
+        const rowShift = (row & 1) === 1 ? 0.5 : 0;
+        const iBase = (row + 1) >> 1;
+        const jBase = row >> 1;
+
+        for (
+          let col = 0, x = rowShift * colStep;
+          x < width + maxRadius;
+          col += 1, x += colStep
+        ) {
+          const u = Math.min(1, Math.max(0, x / width));
+          const gridX = u * (CLOUD_COLS - 1);
+          const gridY = v * (CLOUD_ROWS - 1);
+          const gx0 = Math.floor(gridX);
+          const gy0 = Math.floor(gridY);
+          const gx1 = Math.min(CLOUD_COLS - 1, gx0 + 1);
+          const gy1 = Math.min(CLOUD_ROWS - 1, gy0 + 1);
+          const tx = gridX - gx0;
+          const ty = gridY - gy0;
+          const ci00 = gy0 * CLOUD_COLS + gx0;
+          const ci10 = gy0 * CLOUD_COLS + gx1;
+          const ci01 = gy1 * CLOUD_COLS + gx0;
+          const ci11 = gy1 * CLOUD_COLS + gx1;
+          const cw00 = (1 - tx) * (1 - ty);
+          const cw10 = tx * (1 - ty);
+          const cw01 = (1 - tx) * ty;
+          const cw11 = tx * ty;
+          const sampleDensity =
+            cloudDensity[ci00] * cw00 +
+            cloudDensity[ci10] * cw10 +
+            cloudDensity[ci01] * cw01 +
+            cloudDensity[ci11] * cw11;
+          const sampleHighlight =
+            cloudHighlight[ci00] * cw00 +
+            cloudHighlight[ci10] * cw10 +
+            cloudHighlight[ci01] * cw01 +
+            cloudHighlight[ci11] * cw11;
+          const sampleMist =
+            cloudMist[ci00] * cw00 +
+            cloudMist[ci10] * cw10 +
+            cloudMist[ci01] * cw01 +
+            cloudMist[ci11] * cw11;
+
+          const density = sampleDensity * bottomAttenuation;
+          if (density <= 0.02) continue;
+
+          const li = iBase + col + LATTICE_OFFSET;
+          const lj = jBase - col + LATTICE_OFFSET;
+          const fringeGate = blueNoiseThreshold(li, lj);
+          if (density <= fringeGate * 0.22) continue;
+
+          const shapedDensity = Math.min(
+            1,
+            density + sampleMist * 0.06 * smoothstep(0.05, 0.35, density),
+          );
+          const radius =
+            MIN_DOT_RADIUS + radiusSpan * Math.pow(shapedDensity, 0.78);
+
+          /* Perceptual tonal grading in linear light space with subtle ordered boundary dither. */
+          const linearBody = srgbToLinear(shapedDensity);
+          const linearLight = srgbToLinear(sampleHighlight);
+          const linearMist = srgbToLinear(sampleMist);
+          const perceptualTone = linearToSrgb(
+            Math.min(
+              1,
+              linearBody * 0.64 + linearLight * 0.3 + linearMist * 0.06,
+            ),
+          );
+          const tierBias = (bayerThreshold(li, lj, 4) - 0.5) * 0.08;
+          const shaded = perceptualTone + tierBias;
+
+          let tier: 0 | 1 | 2 | 3;
+          if (density > 0.62 && sampleHighlight > 0.55) {
+            tier = 3;
+          } else if (shaded > 0.66 || density > 0.76) {
+            tier = 2;
+          } else if (shaded > 0.42 || density > 0.44) {
+            tier = 1;
+          } else {
+            tier = 0;
+          }
+
+          pushDot(tier, x, y, radius);
         }
       }
 
-      if (preset === "field") {
-        const horizonPhaseShift = driftX * 2.2;
-
-        for (let row = 0; row < rows; row += 1) {
-          const v = (row + 0.5) * invRows;
-          const gy = row >> 2;
-          const fy = (row & 3) * INV_COARSE_STRIDE;
-          const oneMinusFy = 1 - fy;
-          const gRow0 = gy * coarseCols;
-          const gRow1 = gRow0 + coarseCols;
-
-          const dyCenter = (v - 0.42) / 0.28;
-          const dyCenterSq = dyCenter * dyCenter;
-
-          const verticalBase =
-            (0.25 + 0.35 * smoothstep(0.04, 0.76, v)) *
-            (1 - 0.35 * smoothstep(0.84, 0.96, v));
-          const upperFade = v < 0.46 ? 1 - smoothstep(0.05, 0.46, v) : 0;
-          const canDissolve = v > 0.5;
-          const pixelRowOffset = row * cols;
-
-          for (let col = 0; col < cols; col += 1) {
-            const u = (col + 0.5) * invCols;
-            const gx = col >> 2;
-            const fx = (col & 3) * INV_COARSE_STRIDE;
-            const oneMinusFx = 1 - fx;
-
-            const i00 = gRow0 + gx;
-            const i10 = i00 + 1;
-            const i01 = gRow1 + gx;
-            const i11 = i01 + 1;
-
-            const wA0 = waveAGrid[i00] * oneMinusFx + waveAGrid[i10] * fx;
-            const wA1 = waveAGrid[i01] * oneMinusFx + waveAGrid[i11] * fx;
-            const waveA = wA0 * oneMinusFy + wA1 * fy;
-
-            const wB0 = waveBGrid[i00] * oneMinusFx + waveBGrid[i10] * fx;
-            const wB1 = waveBGrid[i01] * oneMinusFx + waveBGrid[i11] * fx;
-            const waveB = wB0 * oneMinusFy + wB1 * fy;
-
-            const cD0 =
-              cloudDensityGrid[i00] * oneMinusFx + cloudDensityGrid[i10] * fx;
-            const cD1 =
-              cloudDensityGrid[i01] * oneMinusFx + cloudDensityGrid[i11] * fx;
-            const cloudDensity = cD0 * oneMinusFy + cD1 * fy;
-
-            const cH0 =
-              cloudHighlightGrid[i00] * oneMinusFx +
-              cloudHighlightGrid[i10] * fx;
-            const cH1 =
-              cloudHighlightGrid[i01] * oneMinusFx +
-              cloudHighlightGrid[i11] * fx;
-            const cloudHighlight = cH0 * oneMinusFy + cH1 * fy;
-
-            const cM0 =
-              cloudMistGrid[i00] * oneMinusFx + cloudMistGrid[i10] * fx;
-            const cM1 =
-              cloudMistGrid[i01] * oneMinusFx + cloudMistGrid[i11] * fx;
-            const cloudMist = cM0 * oneMinusFy + cM1 * fy;
-
-            const t8 = bayerThreshold(col, row, 8);
-            const pIdx = (pixelRowOffset + col) * 4;
-
-            /* Layer 2: Wide ordered Bayer 8x8 horizon dissolution across bottom 42%. */
-            if (canDissolve) {
-              const horizonWave =
-                (waveA - 0.5) * 0.085 +
-                Math.sin(u * TAU + horizonPhaseShift) * 0.014;
-              const horizonProgress = smoothstep(0.56, 0.96, v + horizonWave);
-
-              if (horizonProgress > 0) {
-                const horizonCoverage =
-                  horizonProgress * 0.65 +
-                  srgbToLinear(horizonProgress) * 0.35;
-                if (horizonCoverage > t8) {
-                  data[pIdx] = dissolveR;
-                  data[pIdx + 1] = dissolveG;
-                  data[pIdx + 2] = dissolveB;
-                  data[pIdx + 3] = Math.round(
-                    196 + 59 * smoothstep(0.02, 0.55, horizonProgress),
-                  );
-                  continue;
-                }
+      /* Rasterização direta no ImageData: círculos nítidos em 1x, sem o custo
+         de dezenas de milhares de arcos antialiasados no canvas. */
+      for (let tier = 0; tier < 4; tier += 1) {
+        const count = tierCounts[tier];
+        if (count === 0) continue;
+        const color = colors[tier];
+        const packed =
+          ((color[3] << 24) |
+            (color[2] << 16) |
+            (color[1] << 8) |
+            color[0]) >>>
+          0;
+        const buf = tierBufs[tier];
+        for (let k = 0; k < count; k += 3) {
+          const cx = buf[k]!;
+          const cy = buf[k + 1]!;
+          const radius = buf[k + 2]! + 0.3;
+          const radiusSq = radius * radius;
+          const minX = Math.max(0, Math.floor(cx - radius));
+          const maxX = Math.min(width - 1, Math.ceil(cx + radius));
+          const minY = Math.max(0, Math.floor(cy - radius));
+          const maxY = Math.min(height - 1, Math.ceil(cy + radius));
+          for (let py = minY; py <= maxY; py += 1) {
+            const dy = py + 0.5 - cy;
+            const dySq = dy * dy;
+            const rowOffset = py * width;
+            for (let px = minX; px <= maxX; px += 1) {
+              const dx = px + 0.5 - cx;
+              if (dx * dx + dySq <= radiusSq) {
+                pixels32[rowOffset + px] = packed;
               }
-            }
-
-            /* Soft wide Gaussian calm behind center headline (0.46..1.0, never a hole). */
-            const dxCenter = (u - 0.5) / 0.38;
-            const centerCalm =
-              1 - 0.54 * Math.exp(-(dxCenter * dxCenter + dyCenterSq));
-
-            /* Layer 1: All-over spread atmospheric sky stipple. */
-            const waveNorm = smoothstep(0.22, 0.78, 0.7 * waveA + 0.3 * waveB);
-            const skyTone = verticalBase * (0.66 + 0.68 * waveNorm);
-            const cloudTone =
-              cloudDensity * (0.5 + 0.5 * cloudHighlight) + cloudMist * 0.12;
-            const rawTone = clamp01(
-              (skyTone * 0.92 + cloudTone * 0.26) * centerCalm,
-            );
-            const perceptualTone =
-              rawTone * 0.48 + srgbToLinear(rawTone) * 0.52;
-            const microJitter = (blueNoiseThreshold(col, row) - 0.5) * 0.05;
-            const level = bayerQuantize(
-              perceptualTone + microJitter,
-              col,
-              row,
-              4,
-              8,
-            );
-
-            if (level > 0) {
-              const tone =
-                level === 1 ? tone1 : level === 2 ? tone2 : tone3;
-              data[pIdx] = tone[0];
-              data[pIdx + 1] = tone[1];
-              data[pIdx + 2] = tone[2];
-              data[pIdx + 3] = tone[3];
-              continue;
-            }
-
-            /* Layer 3: Subtle interleaved Bayer 8x8 cool-blue shimmer across upper 45%. */
-            if (upperFade > 0) {
-              const upperShimmer =
-                upperFade * (0.14 + 0.16 * waveB) * (0.68 + 0.32 * centerCalm);
-              const shimmerThreshold =
-                bayerThreshold(col + 1, row, 8) * 0.88 +
-                blueNoiseThreshold(col + 5, row + 3) * 0.12;
-              if (upperShimmer > shimmerThreshold) {
-                data[pIdx] = shimmerR;
-                data[pIdx + 1] = shimmerG;
-                data[pIdx + 2] = shimmerB;
-                data[pIdx + 3] = shimmerA;
-              }
-            }
-          }
-        }
-      } else {
-        /* Mode "horizon" (Final CTA band): full-width diagonal ordered Bayer 8x8
-           atmospheric dither, richer on upper/lower gradients and softly eased behind text. */
-        const diagPhaseBase = seed * 0.31 - driftX * 2.2;
-
-        for (let row = 0; row < rows; row += 1) {
-          const v = (row + 0.5) * invRows;
-          const gy = row >> 2;
-          const fy = (row & 3) * INV_COARSE_STRIDE;
-          const oneMinusFy = 1 - fy;
-          const gRow0 = gy * coarseCols;
-          const gRow1 = gRow0 + coarseCols;
-
-          const dyCenter = (v - 0.48) / 0.3;
-          const dyCenterSq = dyCenter * dyCenter;
-          const edgeGradient =
-            0.3 +
-            0.34 * (1 - smoothstep(0.0, 0.38, v)) +
-            0.4 * smoothstep(0.6, 1.0, v);
-          const vDiag = v * 0.6 * TAU * 1.15 + diagPhaseBase;
-          const pixelRowOffset = row * cols;
-
-          for (let col = 0; col < cols; col += 1) {
-            const u = (col + 0.5) * invCols;
-            const gx = col >> 2;
-            const fx = (col & 3) * INV_COARSE_STRIDE;
-            const oneMinusFx = 1 - fx;
-
-            const i00 = gRow0 + gx;
-            const i10 = i00 + 1;
-            const i01 = gRow1 + gx;
-            const i11 = i01 + 1;
-
-            const wA0 = waveAGrid[i00] * oneMinusFx + waveAGrid[i10] * fx;
-            const wA1 = waveAGrid[i01] * oneMinusFx + waveAGrid[i11] * fx;
-            const waveA = wA0 * oneMinusFy + wA1 * fy;
-
-            const wB0 = waveBGrid[i00] * oneMinusFx + waveBGrid[i10] * fx;
-            const wB1 = waveBGrid[i01] * oneMinusFx + waveBGrid[i11] * fx;
-            const waveB = wB0 * oneMinusFy + wB1 * fy;
-
-            const cD0 =
-              cloudDensityGrid[i00] * oneMinusFx + cloudDensityGrid[i10] * fx;
-            const cD1 =
-              cloudDensityGrid[i01] * oneMinusFx + cloudDensityGrid[i11] * fx;
-            const cloudDensity = cD0 * oneMinusFy + cD1 * fy;
-
-            const cH0 =
-              cloudHighlightGrid[i00] * oneMinusFx +
-              cloudHighlightGrid[i10] * fx;
-            const cH1 =
-              cloudHighlightGrid[i01] * oneMinusFx +
-              cloudHighlightGrid[i11] * fx;
-            const cloudHighlight = cH0 * oneMinusFy + cH1 * fy;
-
-            const cM0 =
-              cloudMistGrid[i00] * oneMinusFx + cloudMistGrid[i10] * fx;
-            const cM1 =
-              cloudMistGrid[i01] * oneMinusFx + cloudMistGrid[i11] * fx;
-            const cloudMist = cM0 * oneMinusFy + cM1 * fy;
-
-            const dxCenter = (u - 0.5) / 0.36;
-            const centerCalm =
-              1 - 0.58 * Math.exp(-(dxCenter * dxCenter + dyCenterSq));
-
-            const waveNorm = smoothstep(0.22, 0.78, 0.7 * waveA + 0.3 * waveB);
-            const diagSweep =
-              0.5 + 0.5 * Math.sin(u * 0.4 * TAU * 1.15 + vDiag);
-
-            const skyTone =
-              edgeGradient * (0.58 + 0.52 * waveNorm + 0.26 * diagSweep);
-            const cloudTone =
-              cloudDensity * (0.5 + 0.5 * cloudHighlight) + cloudMist * 0.12;
-            const rawTone = clamp01(
-              (skyTone * 0.9 + cloudTone * 0.22) * centerCalm,
-            );
-            const perceptualTone =
-              rawTone * 0.48 + srgbToLinear(rawTone) * 0.52;
-            const microJitter = (blueNoiseThreshold(col, row) - 0.5) * 0.05;
-            const level = bayerQuantize(
-              perceptualTone + microJitter,
-              col,
-              row,
-              4,
-              8,
-            );
-
-            if (level > 0) {
-              const pIdx = (pixelRowOffset + col) * 4;
-              const tone =
-                level === 1 ? tone1 : level === 2 ? tone2 : tone3;
-              data[pIdx] = tone[0];
-              data[pIdx + 1] = tone[1];
-              data[pIdx + 2] = tone[2];
-              data[pIdx + 3] = tone[3];
             }
           }
         }
       }
 
       context.putImageData(imageData, 0, 0);
+
+      /* Cached crisp 2px Bayer 8x8 horizon / edge dissolution veil. */
+      if (veilBands.length > 0) {
+        context.imageSmoothingEnabled = false;
+        for (const band of veilBands) {
+          context.drawImage(
+            band.canvas,
+            0,
+            band.y,
+            band.width,
+            band.height,
+          );
+        }
+        context.imageSmoothingEnabled = true;
+      }
     };
 
     const stopLoop = () => {
@@ -432,6 +472,7 @@ export function HalftoneSky({
 
       if (lastRenderTs === 0) {
         lastRenderTs = now;
+        renderFrame(time);
       } else {
         const elapsedMs = now - lastRenderTs;
         if (elapsedMs >= FRAME_INTERVAL_MS) {
@@ -457,9 +498,8 @@ export function HalftoneSky({
     };
 
     const handleResize = () => {
-      if (syncSize()) {
-        renderFrame(time);
-      }
+      syncSize();
+      renderFrame(time);
     };
 
     const handleVisibilityChange = () => {
@@ -515,7 +555,6 @@ export function HalftoneSky({
     <canvas
       ref={canvasRef}
       className={className ? `halftone ${className}` : "halftone"}
-      style={{ imageRendering: "pixelated" }}
       aria-hidden="true"
     />
   );
