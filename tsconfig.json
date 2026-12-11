@@ -18,5 +18,5 @@
     "allowUnreachableCode": false
   },
   "include": ["**/*.ts"],
-  "exclude": ["website", "node_modules"]
+  "exclude": ["website", "node_modules", ".tmp"]
 }
