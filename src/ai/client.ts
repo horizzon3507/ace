@@ -329,7 +329,11 @@ function isReflectionBeamModel(model: string): boolean {
 }
 
 function isOpenAiReasoningModel(model: string): boolean {
-  return model.startsWith('@cf/openai/gpt-oss-');
+  return (
+    model.startsWith('@cf/openai/gpt-oss-') ||
+    model.startsWith('openai/gpt-oss-') ||
+    model.startsWith('moonshotai/kimi-')
+  );
 }
 
 function isWorkersAiModel(model: string): boolean {
@@ -539,7 +543,7 @@ export async function completeChat(
       const response = await pool.request(payload, { timeoutMs, firstByteTimeoutMs });
       return parseCompletionEnvelope(
         response.raw,
-        model,
+        response.model ?? model,
         response.accountIndex,
         response.latencyMs,
         {

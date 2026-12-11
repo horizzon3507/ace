@@ -1,6 +1,12 @@
+import {
+  DEFAULT_GROQ_BASE_URL,
+  DEFAULT_NVIDIA_NIM_BASE_URL,
+  credentialProvider,
+} from './config.js';
 import type {
   AiConfig,
   AiCredential,
+  AiProvider,
   ChatCompletionPayload,
   PoolAttemptDiagnostic,
 } from './types.js';
@@ -27,7 +33,9 @@ type ErrorDetail = {
 type PreparedAccount = {
   readonly accountId: string;
   readonly apiToken: string;
+  readonly provider: AiProvider;
   readonly url: string;
+  readonly model?: string;
 };
 
 type AttemptOutcome = {
@@ -55,6 +63,7 @@ export type AiPoolRequestResult = {
   readonly latencyMs: number;
   readonly ttftMs?: number;
   readonly streamed?: boolean;
+  readonly model?: string;
 };
 
 export function buildWorkersAiUrl(accountId: string, gateway?: string): string {
@@ -74,6 +83,36 @@ export function buildWorkersAiRunUrl(accountId: string, model: string, gateway?:
     return `https://gateway.ai.cloudflare.com/v1/${encodedAccount}/${encodeURIComponent(trimmedGateway)}/workers-ai/${cleanModel}`;
   }
   return `https://api.cloudflare.com/client/v4/accounts/${encodedAccount}/ai/run/${cleanModel}`;
+}
+
+export function buildOpenAiChatCompletionsUrl(baseUrl: string): string {
+  const clean = baseUrl.trim().replace(/\/+$/, '');
+  if (clean.endsWith('/chat/completions')) return clean;
+  return `${clean}/chat/completions`;
+}
+
+export function buildChatCompletionsUrl(credential: AiCredential, gateway?: string): string {
+  const provider = credentialProvider(credential);
+  if (provider !== 'cloudflare' || credential.baseUrl) {
+    const fallbackBaseUrl = provider === 'groq' ? DEFAULT_GROQ_BASE_URL : DEFAULT_NVIDIA_NIM_BASE_URL;
+    return buildOpenAiChatCompletionsUrl(credential.baseUrl ?? fallbackBaseUrl);
+  }
+  return buildWorkersAiUrl(credential.accountId, gateway);
+}
+
+function payloadForAccount(payload: ChatCompletionPayload, account: PreparedAccount, effectiveModel: string): ChatCompletionPayload {
+  if (account.provider !== 'nvidia') {
+    return effectiveModel === payload.model ? payload : { ...payload, model: effectiveModel };
+  }
+  const adapted: {
+    -readonly [K in keyof ChatCompletionPayload]: ChatCompletionPayload[K];
+  } = { ...payload, model: effectiveModel };
+  // O NIM do Kimi aceita auto/none/required, mas não tool_choice nomeado nem parallel_tool_calls.
+  delete adapted.parallel_tool_calls;
+  if (typeof adapted.tool_choice === 'object') {
+    adapted.tool_choice = 'required';
+  }
+  return adapted;
 }
 
 export function parseRetryAfter(
@@ -462,6 +501,7 @@ async function readSseCompletion(
 export class AiPool {
   private readonly accounts: readonly PreparedAccount[];
   private readonly gateway?: string;
+  private readonly providerPriority: boolean;
   private readonly expandedSecrets: readonly string[];
   private readonly accountCooldownMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -499,12 +539,16 @@ export class AiPool {
     this.accounts = credentials.map((cred) => {
       if (cred.accountId) rawSecrets.push(cred.accountId);
       if (cred.apiToken) rawSecrets.push(cred.apiToken);
+      const provider = credentialProvider(cred);
       return {
         accountId: cred.accountId,
         apiToken: cred.apiToken,
-        url: buildWorkersAiUrl(cred.accountId, gateway),
+        provider,
+        url: buildChatCompletionsUrl(cred, gateway),
+        ...(cred.model !== undefined ? { model: cred.model } : {}),
       };
     });
+    this.providerPriority = this.accounts.some((account) => account.provider !== 'cloudflare');
     this.expandedSecrets = expandSecrets(rawSecrets);
     this.accountCooldownMs = Math.max(0, rawCooldown ?? DEFAULT_ACCOUNT_COOLDOWN_MS);
     this.fetchImpl = options?.fetchImpl ?? globalThis.fetch;
@@ -554,13 +598,19 @@ export class AiPool {
     let timeoutAttempts = 0;
 
     for (const index of order) {
+      const account = this.accounts[index]!;
+      const effectiveModel = account.model ?? payload.model;
+      const effectivePayload = payloadForAccount(payload, account, effectiveModel);
+      const body = effectivePayload === payload
+        ? serializedBody
+        : JSON.stringify(effectivePayload);
       this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
       let outcome: AttemptOutcome;
       try {
         outcome = await this.attemptAccount(
           index,
-          serializedBody,
-          payload.model,
+          body,
+          effectiveModel,
           options?.timeoutMs,
           options?.firstByteTimeoutMs,
         );
@@ -574,6 +624,7 @@ export class AiPool {
         return {
           raw: outcome.raw,
           accountIndex: index,
+          model: effectiveModel,
           latencyMs: outcome.diagnostic.latencyMs,
           ...(outcome.ttftMs !== undefined ? { ttftMs: outcome.ttftMs } : {}),
           ...(outcome.streamed !== undefined ? { streamed: outcome.streamed } : {}),
@@ -626,6 +677,10 @@ export class AiPool {
 
     for (const index of order) {
       const account = this.accounts[index]!;
+      if (account.provider !== 'cloudflare') {
+        failures.push(`conta[${index}]: endpoint nativo indisponível no provedor ${account.provider}`);
+        continue;
+      }
       const url = buildWorkersAiRunUrl(account.accountId, model, this.gateway);
       const startedAt = this.now();
       this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
@@ -709,7 +764,7 @@ export class AiPool {
       model,
       messages: [{ role: 'user', content: 'Respond only ok. /no_think' }],
       max_tokens: 8,
-      chat_template_kwargs: { enable_thinking: false },
+      ...(this.providerPriority ? {} : { chat_template_kwargs: { enable_thinking: false } }),
     };
     const serializedBody = JSON.stringify(payload);
     const diagnostics: PoolAttemptDiagnostic[] = [];
@@ -743,6 +798,9 @@ export class AiPool {
 
     const ready = circular.filter((index) => (this.cooldownUntil[index] ?? 0) <= nowMs);
     if (ready.length > 0) {
+      if (this.providerPriority) {
+        return [...ready].sort((a, b) => a - b);
+      }
       if (ready.some((index) => (this.inFlight[index] ?? 0) > 0)) {
         return [...ready].sort((a, b) => {
           const loadDiff = (this.inFlight[a] ?? 0) - (this.inFlight[b] ?? 0);
@@ -928,14 +986,17 @@ export class AiPool {
       const detail = parseError === undefined ? extractProviderError(parsed) : undefined;
       const evidence = [detail?.code, detail?.message].filter(Boolean).join(' ');
       const error = this.formatProviderError('HTTP', status, detail);
-      const isPayloadOrModelError = status === 400 || status === 404 || status === 422;
+      const isPayloadOrModelError =
+        !this.providerPriority && (status === 400 || status === 404 || status === 422);
+      const providerConfigError =
+        this.providerPriority && (status === 400 || status === 401 || status === 403 || status === 404 || status === 410 || status === 422);
       return {
         diagnostic: {
           ...baseDiagnostic,
           ok: false,
           error,
         },
-        shouldCooldown: isQuotaOrThrottle(status, evidence),
+        shouldCooldown: isQuotaOrThrottle(status, evidence) || providerConfigError,
         shouldRotateAccount: !isPayloadOrModelError,
       };
     }
@@ -976,7 +1037,7 @@ export class AiPool {
           error: `protocolo inválido em HTTP ${status}: resposta sem conteúdo nem ferramentas (corpo não exibido)`,
         },
         shouldCooldown: false,
-        shouldRotateAccount: false,
+        shouldRotateAccount: this.providerPriority,
       };
     }
 

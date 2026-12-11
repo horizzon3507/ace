@@ -1,8 +1,13 @@
 import type { Embed, SDK, Store } from 'yuzuha';
 
+export type AiProvider = 'cloudflare' | 'groq' | 'nvidia';
+
 export type AiCredential = {
   readonly accountId: string;
   readonly apiToken: string;
+  readonly provider?: AiProvider;
+  readonly baseUrl?: string;
+  readonly model?: string;
 };
 
 export type AiProfile = 'ultra_fast' | 'fast' | 'agent' | 'deep' | 'fallback';
