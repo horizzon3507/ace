@@ -73,7 +73,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "rodar-bot",
         heading: "Rodar o bot localmente",
         paragraphs: [
-          "O bot exige Node 22.21 ou mais novo e usa o framework Yuzuha 0.8 com recarga ao vivo durante o desenvolvimento.",
+          "O bot exige Bun 1.4.2 ou mais novo e usa o framework Yuzuha 0.8 com recarga ao vivo durante o desenvolvimento.",
         ],
         code: {
           title: "terminal, bot",
@@ -81,15 +81,15 @@ export const DOCS_PAGES: readonly DocPage[] = [
           content: [
             "git clone https://github.com/horizzon3507/ace.git",
             "cd ace",
-            "npm install",
+            "bun install",
             "cp .env.example .env",
-            "npm run dev",
+            "bun run dev",
           ].join("\n"),
         },
         bullets: [
-          "npm run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
-          "npm run check valida os 28 comandos sem abrir conexão nem ler o .env.",
-          "npm test executa a suíte de testes automatizados do projeto.",
+          "bun run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
+          "bun run check valida os 28 comandos sem abrir conexão nem ler o .env.",
+          "bun run test executa a suíte de testes automatizados do projeto.",
         ],
       },
       {
@@ -117,7 +117,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Configuração e .env",
     group: "Primeiros passos",
     summary:
-      "Todas as variáveis de ambiente do Ace, incluindo pool multi-conta da Cloudflare Workers AI compatível com o Son.",
+      "Todas as variáveis de ambiente do Ace, incluindo Groq primária, fallback NVIDIA NIM e modo legado Cloudflare Workers AI.",
     sections: [
       {
         id: "essenciais",
@@ -139,18 +139,18 @@ export const DOCS_PAGES: readonly DocPage[] = [
       },
       {
         id: "multi-conta",
-        heading: "Pool multi-conta Workers AI",
+        heading: "Groq primário com fallback NVIDIA NIM",
         paragraphs: [
-          "Para evitar paradas por limite de cota na Cloudflare Workers AI, você pode informar várias contas separadas por vírgula na mesma posição, no mesmo formato do projeto Son.",
-          "Quando uma conta retorna erro 429 ou trava antes do primeiro byte, o pool aplica cooldown respeitando Retry-After e faz failover automático para a próxima conta.",
+          "Configure GROQ_API_KEY para usar openai/gpt-oss-20b com latência baixa. Você pode informar várias chaves separadas por vírgula; quando uma retorna erro 429 ou trava antes do primeiro byte, o pool aplica cooldown respeitando Retry-After.",
+          "Configure NVIDIA_NIM_API_KEY (ou NVIDIA_API_KEY) como reserva. Se as chaves Groq falharem, o Ace usa moonshotai/kimi-k3.1-pro na NVIDIA NIM — openai/gpt-oss-20b saiu do catálogo NIM — e volta a priorizar a Groq nas próximas mensagens. NVIDIA_NIM_MODEL troca esse fallback. Sem chaves Groq/NVIDIA, CF_ACCOUNT_ID e CF_API_TOKEN continuam ativando o modo legado Cloudflare.",
         ],
         code: {
           title: ".env, agente de IA",
           copyLabel: "Copiar configuração do agente IA",
           content: [
-            "CF_ACCOUNT_ID=account-1,account-2",
-            "CF_API_TOKEN=token-1,token-2",
-            "CF_AI_GATEWAY=meu-gateway-opcional",
+            "GROQ_API_KEY=gsk-chave-1,gsk-chave-2",
+            "NVIDIA_NIM_API_KEY=nvapi-chave-1",
+            "NVIDIA_NIM_MODEL=moonshotai/kimi-k3.1-pro",
             "TAVILY_API_KEY=tvly-chave-1,tvly-chave-2",
             "ACE_AI_MAX_CONCURRENT_AUTHORS=3",
           ].join("\n"),
@@ -160,18 +160,18 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "overrides-modelo",
         heading: "Overrides de modelos",
         paragraphs: [
-          "Os perfis padrão funcionam no plano Free da Cloudflare Workers AI. Se migrar para Workers Paid, sobrescreva qualquer perfil diretamente no .env.",
+          "No modo Groq/NVIDIA, todos os perfis usam openai/gpt-oss-20b na Groq por padrão; a NVIDIA NIM recebe moonshotai/kimi-k3.1-pro. Você ainda pode sobrescrever qualquer perfil diretamente no .env.",
         ],
         table: {
           caption: "Variáveis de seleção de modelos",
           headers: ["Variável", "Modelo padrão"],
           rows: [
-            ["ACE_AI_CLASSIFIER_MODEL", "@cf/cloudflare/clef-flash"],
-            ["ACE_AI_MODEL_ULTRA_FAST", "@cf/google/gemma-4-26b-a4b-it"],
-            ["ACE_AI_MODEL_FAST", "@cf/zai-org/glm-4.7-flash"],
-            ["ACE_AI_MODEL_AGENT", "@cf/zai-org/glm-4.7-flash"],
-            ["ACE_AI_MODEL_DEEP", "@cf/openai/gpt-oss-120b"],
-            ["ACE_AI_MODEL_FALLBACK", "@cf/google/gemma-4-26b-a4b-it"],
+            ["ACE_AI_MODEL_ULTRA_FAST", "openai/gpt-oss-20b"],
+            ["ACE_AI_MODEL_FAST", "openai/gpt-oss-20b"],
+            ["ACE_AI_MODEL_AGENT", "openai/gpt-oss-20b"],
+            ["ACE_AI_MODEL_DEEP", "openai/gpt-oss-20b"],
+            ["ACE_AI_MODEL_FALLBACK", "openai/gpt-oss-20b"],
+            ["NVIDIA_NIM_MODEL", "moonshotai/kimi-k3.1-pro"],
           ],
         },
       },
@@ -258,7 +258,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Agente de IA (Canary)",
     group: "Agente e marca",
     summary:
-      "Arquitetura multi-modelo com roteamento Clef Flash, execução paralela de 8 ferramentas e geração de imagens via Yuzuha Canvas.",
+      "Arquitetura Groq openai/gpt-oss-20b + fallback NVIDIA NIM, execução paralela de 8 ferramentas e geração de imagens via Yuzuha Canvas.",
     sections: [
       {
         id: "acionamento",
@@ -270,10 +270,10 @@ export const DOCS_PAGES: readonly DocPage[] = [
       },
       {
         id: "roteamento",
-        heading: "Roteamento em tempo real com Clef Flash",
+        heading: "Failover rápido entre Groq e NVIDIA NIM",
         paragraphs: [
-          "Em paralelo com a leitura de memória, o classificador @cf/cloudflare/clef-flash analisa a mensagem em cerca de 300 a 800 ms e escolhe o perfil ideal entre ultra_fast, fast/agent e deep, além de detectar pedidos visuais para render_canvas.",
-          "Quando a intenção é visual, o agente força tool_choice para render_canvas e bloqueia respostas falsas caso nenhum PNG tenha sido realmente gerado.",
+          "O Ace envia openai/gpt-oss-20b primeiro para a Groq com reasoning_effort baixo. Se a Groq falhar, a mesma conversa cai para moonshotai/kimi-k3.1-pro na NVIDIA NIM pela API OpenAI-compatível; nas próximas mensagens a Groq volta a ser priorizada.",
+          "Quando a intenção é visual, o agente força tool_choice para render_canvas e bloqueia respostas falsas caso nenhum PNG tenha sido realmente gerado. O classificador Clef Flash continua disponível apenas no modo legado Cloudflare.",
         ],
       },
       {
@@ -281,7 +281,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "Limites, concorrência e segurança",
         paragraphs: [
           "O agente mantém até 3 autores conversando em paralelo, aplica cooldown por usuário (5s) e limites por minuto por usuário (8/min) e por servidor (24/min).",
-          "A ferramenta fetch_page bloqueia IPs privados e redes locais (anti-SSRF) e todos os logs passam por redaction para nunca expor tokens da Cloudflare ou chaves Tavily.",
+          "A ferramenta fetch_page bloqueia IPs privados e redes locais (anti-SSRF) e todos os logs passam por redaction para nunca expor chaves Groq, NVIDIA, Cloudflare ou Tavily.",
         ],
       },
     ],
@@ -336,12 +336,12 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     date: "19/11/2026",
     channel: "canary",
     summary:
-      "Agente de IA multi-modelo com Cloudflare Workers AI, roteador Clef Flash, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Lime.",
+      "Agente de IA com Groq openai/gpt-oss-20b, fallback NVIDIA NIM em Kimi K3.1 Pro, runtime Bun, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Lime.",
     highlights: [
       "Atualização do framework yuzuha de 0.7.0 para 0.8.0.",
-      "Roteamento em tempo real com @cf/cloudflare/clef-flash entre Gemma 4 26B A4B, GLM 4.7 Flash e GPT-OSS 120B.",
+      "Groq openai/gpt-oss-20b como provedor primário e NVIDIA NIM com Kimi K3.1 Pro como fallback OpenAI-compatível.",
       "Ferramenta render_canvas com @napi-rs/canvas para gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
-      "Pool multi-conta Workers AI compatível com Son, failover por primeiro byte e cooldown respeitando Retry-After.",
+      "Migração para Bun com testes isolados, hot-reload por snapshots e modo legado Cloudflare Workers AI preservado.",
       "Concorrência de até 3 autores em paralelo e medidor de velocidade de input e output nos logs.",
       "Website multi-página com landing, catálogo de comandos, página do agente e documentação em website/.",
     ],
@@ -353,7 +353,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     summary:
       "Migração para Yuzuha 0.7.0, caches LRU com coalescência concorrente e ampliação de testes.",
     highlights: [
-      "Ativação de memberCache, cacheSweepers, concurrency, owners e script npm run doctor.",
+      "Ativação de memberCache, cacheSweepers, concurrency, owners e script bun run doctor.",
       "Caches LRU para prefixos e autoroles, buildZip em alocação única e short-circuit de mensagens sem prefixo.",
       "Suítes dedicadas para moderação, mídias, paginador, resolvedores e regressão de performance.",
     ],

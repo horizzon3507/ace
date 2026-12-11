@@ -12,6 +12,7 @@ export type LiveBotAiModels = {
 export type LiveBotAiStatus = {
   readonly enabled: boolean;
   readonly accountsCount: number;
+  readonly providerLabel: string;
   readonly classifierEnabled: boolean;
   readonly models: LiveBotAiModels;
 };
@@ -55,6 +56,7 @@ function parseAiStatus(raw: unknown): LiveBotAiStatus | undefined {
       typeof raw.accountsCount === "number" && Number.isFinite(raw.accountsCount)
         ? Math.max(0, Math.trunc(raw.accountsCount))
         : 0,
+    providerLabel: typeof raw.providerLabel === "string" ? raw.providerLabel : "Cloudflare",
     classifierEnabled: Boolean(raw.classifierEnabled),
     models: {
       ultraFast: models.ultraFast,

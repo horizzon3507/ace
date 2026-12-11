@@ -65,6 +65,7 @@ export function AgentPage() {
 
   const runtimeModels = aiRuntime
     ? ([
+        { id: "providers", label: "Provedores", value: aiRuntime.providerLabel },
         { id: "ultraFast", label: "Ultra-rápido", value: aiRuntime.models.ultraFast },
         { id: "fast", label: "Rápido", value: aiRuntime.models.fast },
         { id: "deep", label: "Profundo", value: aiRuntime.models.deep },

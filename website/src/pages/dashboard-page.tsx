@@ -169,6 +169,7 @@ type PendingNewbiesInfo = {
 type AiRuntimeInfo = {
   readonly enabled: boolean;
   readonly accountsCount: number;
+  readonly providerLabel?: string;
   readonly classifierEnabled?: boolean;
   readonly models: {
     readonly ultraFast: string;
@@ -311,14 +312,15 @@ const PREVIEW_MEMOS: readonly string[] = [
 const PREVIEW_AI_RUNTIME: AiRuntimeInfo = {
   enabled: true,
   accountsCount: 2,
-  classifierEnabled: true,
+  providerLabel: "Groq + NVIDIA NIM",
+  classifierEnabled: false,
   models: {
-    ultraFast: "gemma-4-26b-a4b-it",
-    fast: "glm-4.7-flash",
-    agent: "glm-4.7-flash",
-    deep: "gpt-oss-120b",
-    fallback: "gemma-4-26b-a4b-it",
-    classifier: "clef-flash",
+    ultraFast: "gpt-oss-20b",
+    fast: "gpt-oss-20b",
+    agent: "gpt-oss-20b",
+    deep: "gpt-oss-20b",
+    fallback: "gpt-oss-20b",
+    classifier: "desligado",
   },
 };
 
@@ -2082,8 +2084,9 @@ export function DashboardPage({ onSessionChange }: DashboardPageProps = {}) {
                           </Badge>
                           {activeAiRuntime.enabled && (
                             <span className="font-mono">
-                              {activeAiRuntime.accountsCount} conta
-                              {activeAiRuntime.accountsCount === 1 ? "" : "s"}
+                              {activeAiRuntime.accountsCount}{" "}
+                              {activeAiRuntime.accountsCount === 1 ? "credencial" : "credenciais"}
+                              {activeAiRuntime.providerLabel ? ` · ${activeAiRuntime.providerLabel}` : ""}
                             </span>
                           )}
                         </div>
