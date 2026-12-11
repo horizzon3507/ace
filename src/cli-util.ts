@@ -4,7 +4,14 @@ import { formatLine, useColor } from './term.js';
 const TOKEN_ERROR_RE = /invalid or expired authorization token/i;
 const AUTH_4004_RE = /authentication failed|\b4004\b/i;
 const SINGLE_SECRET_ENVS = ['FLUXER_CLIENT_SECRET', 'BRAPI_TOKEN'] as const;
-const LIST_SECRET_ENVS = ['CF_API_TOKEN', 'CLOUDFLARE_API_TOKEN', 'TAVILY_API_KEY'] as const;
+const LIST_SECRET_ENVS = [
+  'CF_API_TOKEN',
+  'CLOUDFLARE_API_TOKEN',
+  'TAVILY_API_KEY',
+  'GROQ_API_KEY',
+  'NVIDIA_NIM_API_KEY',
+  'NVIDIA_API_KEY',
+] as const;
 const two = (n: number): string => (n < 10 ? `0${n}` : String(n));
 
 export function usage(): string {
@@ -12,17 +19,17 @@ export function usage(): string {
     'Uso:',
     '',
     '  Execução',
-    '    npm run dev        sobe com recarga ao vivo (comandos, IA, runtime e .env)',
-    '    npm start          sobe sem recarga (produção)',
+    '    bun run dev        sobe com recarga ao vivo (comandos, IA, runtime e .env)',
+    '    bun start          sobe sem recarga (produção)',
     '',
     '  Diagnóstico (sem login)',
-    '    npm run status     mostra ambiente, IA, painel web e contagem de comandos',
-    '    npm run commands   lista todos os comandos agrupados por categoria',
-    '    npm run check      confere os comandos',
+    '    bun run status     mostra ambiente, IA, painel web e contagem de comandos',
+    '    bun run commands   lista todos os comandos agrupados por categoria',
+    '    bun run check      confere os comandos',
     '',
     '  Desenvolvimento',
-    '    npm run typecheck  confere os tipos TypeScript',
-    '    npm test           roda os testes',
+    '    bun run typecheck  confere os tipos TypeScript',
+    '    bun run test       roda os testes',
   ].join('\n');
 }
 

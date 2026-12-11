@@ -5,7 +5,7 @@ import http, { type IncomingMessage, type Server, type ServerResponse } from 'no
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { embed, type JsonValue, type Payload, type Store } from 'yuzuha';
-import { loadAiConfig } from './ai/config.js';
+import { aiProviderNames, loadAiConfig } from './ai/config.js';
 import { clearGuildMemos, readGuildMemos } from './ai/memory.js';
 import { brand } from './brand.js';
 import { emoji } from './emoji.js';
@@ -243,6 +243,7 @@ function buildAiRuntimeSummary() {
   return {
     enabled: cfg.enabled,
     accountsCount: cfg.credentials.length,
+    providerLabel: aiProviderNames(cfg.credentials),
     classifierEnabled: cfg.classifierEnabled,
     models: {
       ultraFast: shortModelName(cfg.models.ultra_fast),

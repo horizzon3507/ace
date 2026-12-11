@@ -226,6 +226,7 @@ test('GET /api/status retorna métricas públicas e nunca vaza segredos', async 
     ai: {
       enabled: boolean;
       accountsCount: number;
+      providerLabel: string;
       classifierEnabled: boolean;
       models: Record<string, string>;
     };
@@ -240,6 +241,7 @@ test('GET /api/status retorna métricas públicas e nunca vaza segredos', async 
   assert.equal(data.commandsCount, 25);
   assert.equal(data.ai.enabled, true);
   assert.equal(data.ai.accountsCount, 2);
+  assert.equal(data.ai.providerLabel, 'Cloudflare');
   assert.equal(typeof data.ai.classifierEnabled, 'boolean');
   assert.ok(data.ai.models.fast && !data.ai.models.fast.includes('/'));
   assert.ok(data.ai.models.deep && !data.ai.models.deep.includes('/'));

@@ -5,6 +5,7 @@ export type PanelCommand = { name: string; description?: string; aliases?: strin
 export type PanelAi = {
   enabled: boolean;
   accounts: number;
+  providerLabel?: string;
   models: {
     ultraFast: string;
     fast: string;
@@ -255,13 +256,16 @@ function aiSection(
     return lines;
   }
   if (!ai.enabled) {
-    const reason = ai.accounts === 0 ? 'sem credenciais Cloudflare' : 'ACE_AI_ENABLED=0';
+    const reason = ai.accounts === 0 ? 'sem credenciais de IA' : 'ACE_AI_ENABLED=0';
     lines.push(row(color, 'status', `${dot(color, 'off')} desligado (${reason})`));
     return lines;
   }
-  const acctLabel = `${ai.accounts} ${ai.accounts === 1 ? 'conta' : 'contas'} Cloudflare`;
+  const providerLabel = ai.providerLabel ?? 'Cloudflare';
+  const acctLabel = `${ai.accounts} ${ai.accounts === 1 ? 'credencial' : 'credenciais'} ${providerLabel}`;
   lines.push(row(color, 'status', `${dot(color, 'ok')} ativo · ${acctLabel}`));
-  lines.push(row(color, 'modelos', `${ai.models.ultraFast} · ${ai.models.fast} · ${ai.models.deep}`));
+  const profileModels = [...new Set([ai.models.ultraFast, ai.models.fast, ai.models.deep])];
+  const modelLabel = profileModels.length === 1 ? `${profileModels[0]} em todos os perfis` : profileModels.join(' · ');
+  lines.push(row(color, 'modelos', modelLabel));
   if (extra?.classifierEnabled === false) {
     lines.push(row(color, 'classificador', `${dot(color, 'off')} desligado`));
   } else if (ai.models.classifier) {
@@ -308,7 +312,7 @@ export function formatBanner(panel: Panel, color: boolean): string {
     ? (panel.compactCommands
       ? 'comandos, IA, moderação, utilidades, marca e PREFIX'
       : 'comandos, menção, prefixo, marca, cargo, kick/ban e PREFIX')
-    : 'desligado (npm run dev)';
+    : 'desligado (bun run dev)';
 
   const sections: string[] = [
     `${chip(color, 'ACE')}  ${dim(color, panel.mode.toUpperCase())}`,
@@ -340,7 +344,7 @@ export function formatBanner(panel: Panel, color: boolean): string {
     row(color, 'reinicia', 'yuzuha.config.ts, a cli e o token'),
     '',
     rule(color),
-    dim(color, `ace ${panel.version}   yuzuha ${panel.yuzuha}   node ${panel.node}`),
+    dim(color, `ace ${panel.version}   yuzuha ${panel.yuzuha}   runtime ${panel.node}`),
     dim(color, cwd),
   );
 
@@ -401,7 +405,7 @@ export function formatStatusReport(report: StatusReport, color: boolean): string
     ...dashboardSection(report.dashboard, color),
     '',
     rule(color),
-    dim(color, `ace ${report.version}   yuzuha ${report.yuzuha}   node ${report.node}`),
+    dim(color, `ace ${report.version}   yuzuha ${report.yuzuha}   runtime ${report.node}`),
     dim(color, cwd),
   ].join('\n');
 }

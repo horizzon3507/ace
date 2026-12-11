@@ -9,6 +9,21 @@ import { emoji } from '../src/emoji.js';
 import { bindGuildAi, clearGuildAiCache, guildAiConfig, setGuildAiCache } from '../src/guild-ai.js';
 
 const VAR = JSON.stringify(['guild', '100', 'ai_config']);
+const AI_ENV_KEYS = ['CF_ACCOUNT_ID', 'CF_API_TOKEN', 'GROQ_API_KEY', 'NVIDIA_NIM_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_NIM_MODEL', 'NVIDIA_MODEL'] as const;
+
+type TestContext = { after(fn: () => unknown): void };
+
+function isolateAiEnv(t: TestContext, values: Partial<Record<(typeof AI_ENV_KEYS)[number], string>>): void {
+  const saved = new Map<string, string | undefined>(AI_ENV_KEYS.map((key) => [key, process.env[key]]));
+  for (const key of AI_ENV_KEYS) delete process.env[key];
+  Object.assign(process.env, values);
+  t.after(() => {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
 
 const member = (id: string, permissions: string) => ({
   id,
@@ -78,16 +93,9 @@ const cleanup = (fixture: { destroy(): Promise<unknown> | unknown }) => () => {
 };
 
 test('a.agente exibe painel completo de informações e modelos sem vazar segredos', async (t) => {
-  const prevId = process.env.CF_ACCOUNT_ID;
-  const prevToken = process.env.CF_API_TOKEN;
-  process.env.CF_ACCOUNT_ID = 'secret-acc-12345';
-  process.env.CF_API_TOKEN = 'secret-tok-99999';
+  isolateAiEnv(t, { CF_ACCOUNT_ID: 'secret-acc-12345', CF_API_TOKEN: 'secret-tok-99999' });
   const fixture = makeBot(adminResources);
-  t.after(() => {
-    prevId === undefined ? delete process.env.CF_ACCOUNT_ID : (process.env.CF_ACCOUNT_ID = prevId);
-    prevToken === undefined ? delete process.env.CF_API_TOKEN : (process.env.CF_API_TOKEN = prevToken);
-    return cleanup(fixture)();
-  });
+  t.after(() => cleanup(fixture)());
 
   assert.equal(await fixture.send('a.agente'), 'success');
   const card = fixture.messages.at(-1)?.payload.embeds?.[0];
@@ -106,7 +114,8 @@ test('a.agente exibe painel completo de informações e modelos sem vazar segred
   assert.deepEqual(fixture.errors, []);
 });
 
-test('a.agente modelos mostra todos os perfis e infraestrutura', async (t) => {
+test('a.agente modelos mostra Groq primário e NVIDIA NIM fallback', async (t) => {
+  isolateAiEnv(t, { GROQ_API_KEY: 'gsk-teste', NVIDIA_NIM_API_KEY: 'nvapi-teste' });
   const fixture = makeBot(adminResources);
   t.after(cleanup(fixture));
 
@@ -117,7 +126,11 @@ test('a.agente modelos mostra todos os perfis e infraestrutura', async (t) => {
   const text = JSON.stringify(card);
   assert.match(text, /ultra_fast/);
   assert.match(text, /deep/);
-  assert.match(text, /clef-flash/);
+  assert.match(text, /gpt-oss-20b/);
+  assert.match(text, /credencial Groq/);
+  assert.match(text, /credencial NVIDIA NIM/);
+  assert.match(text, /kimi-k3\.1-pro/);
+  assert.match(text, /classificador\*\*: desligado/);
   assert.match(text, /render_canvas/);
 });
 

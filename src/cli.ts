@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadCommands, SDK, Yuzuha, YuzuhaError, type YuzuhaConfig } from 'yuzuha';
-import { credentialConfigError, loadAiConfig } from './ai/config.js';
+import { aiProviderNames, credentialConfigError, loadAiConfig } from './ai/config.js';
 import { colorEnabled, emit, explain, gatewayDetail, usage } from './cli-util.js';
 import { stopDashboardApi } from './dashboard-api.js';
 import { watchDeploys } from './deploy-watch.js';
@@ -75,6 +75,11 @@ async function readConfig(root: string): Promise<LoadedConfig> {
   return { config: ace, configFile: file, commandsDir, commandsPath: resolve(root, commandsDir) };
 }
 
+function runtimeVersion(): string {
+  const bun = (process.versions as Record<string, string | undefined>).bun;
+  return bun ? `bun ${bun}` : `node ${process.version}`;
+}
+
 function readAiSummary(): PanelAi & {
   gatewayConfigured: boolean;
   brapiConfigured: boolean;
@@ -85,6 +90,7 @@ function readAiSummary(): PanelAi & {
   return {
     enabled: cfg.enabled && !error,
     accounts: cfg.credentials.length,
+    providerLabel: aiProviderNames(cfg.credentials),
     models: {
       ultraFast: shortModelName(cfg.models.ultra_fast),
       fast: shortModelName(cfg.models.fast),
@@ -128,11 +134,12 @@ function banner(bot: Yuzuha, mode: Mode, cwd: string): string {
     })),
     version: readPackageVersion('package.json', 'unknown'),
     yuzuha: readPackageVersion('node_modules/yuzuha/package.json', 'unknown'),
-    node: process.version,
+    node: runtimeVersion(),
     cwd,
     ai: {
       enabled: ai.enabled,
       accounts: ai.accounts,
+      providerLabel: ai.providerLabel,
       models: ai.models,
       tavilyKeys: ai.tavilyKeys,
       ...(ai.error ? { error: ai.error } : {}),
@@ -188,7 +195,7 @@ async function runStatus(root: string): Promise<void> {
   const report: StatusReport = {
     version: readPackageVersion('package.json', 'unknown'),
     yuzuha: readPackageVersion('node_modules/yuzuha/package.json', 'unknown'),
-    node: process.version,
+    node: runtimeVersion(),
     cwd: root,
     envFile: envResult.loaded,
     configFile,
