@@ -8,29 +8,29 @@
 
 # Ace
 
-Bot do Fluxer chamado Ace, feito em cima do Yuzuha: utilidades, moderação e prefixo por servidor.
+Bot do Fluxer chamado Ace, feito com Bun + Yuzuha: agente de IA, utilidades, moderação e prefixo por servidor.
 
 ## Rodar
 
-Precisa de Node 22.21 ou mais novo.
+Precisa de Bun 1.4.2 ou mais novo.
 
 ```sh
-npm install
+bun install
 cp .env.example .env
 ```
 
-Preencha `FLUXER_BOT_TOKEN` no `.env`. O `PREFIX` já vem como `a.`.
+Preencha `FLUXER_BOT_TOKEN` no `.env`. O `PREFIX` já vem como `a.`. Para o agente de IA, configure `GROQ_API_KEY` e, como fallback, `NVIDIA_NIM_API_KEY`.
 
 ```sh
-npm run dev        # CLI com recarga ao salvar
-npm start          # mesma CLI, sem recarga
-npm test           # suíte de testes
-npm run typecheck  # tsc --noEmit
-npm run check      # config, sem ler o .env
-npm run doctor     # diagnostico offline de ambiente e caches
+bun run dev        # CLI com recarga ao salvar
+bun start          # mesma CLI, sem recarga
+bun run test       # suíte de testes
+bun run typecheck  # tsc --noEmit
+bun run check      # config, sem ler o .env
+bun run doctor     # diagnostico offline de ambiente e caches
 ```
 
-Com `npm run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
+Com `bun run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
 
 ## Comandos
 
@@ -62,6 +62,7 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 | `a.purge` | `<usuário> [n]` | Apaga mensagens recentes de um membro no canal. |
 | `a.setprefix` | `<prefixo>` ou `reset` | Troca o prefixo do Ace no servidor. |
 | `a.autorole` | `<all|user|app> [cargos]`, `reset <categoria>` ou `off` | Cargos automáticos pra quem entra, por tipo de conta. |
+| `a.agente` | `[modelos|memorias|canais|cooldown|estilo]` | Mostra e configura o agente de IA no servidor. |
 
 `usuário` aceita menção, ID ou nome (nome resolve por busca no servidor; no `a.unban`, na lista de bans). Sem argumento, `a.avatar`, `a.userbanner` e `a.userinfo` mostram o seu.
 
@@ -69,11 +70,13 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 
 ## Agente de IA (experimental `1.0.0-canary`)
 
-Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando em **Cloudflare Workers AI** — sem comando dedicado por enquanto: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
+Na branch `canary`, o Ace traz um agente conversacional com ferramentas — sem comando dedicado para conversar: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
 
-- **Multi-conta compatível com o Son:** configure `CF_ACCOUNT_ID` e `CF_API_TOKEN` no `.env` (uma ou mais contas separadas por vírgula na mesma posição). Quando uma conta bate limite/erro, o pool rotaciona automaticamente para a próxima com cooldown respeitando `Retry-After`.
+- **Groq primeiro:** configure `GROQ_API_KEY` no `.env` (uma ou mais chaves separadas por vírgula). O modelo padrão na Groq é `openai/gpt-oss-20b` em todos os perfis, com `reasoning_effort` baixo para respostas rápidas.
+- **Fallback NVIDIA NIM:** configure `NVIDIA_NIM_API_KEY` (ou `NVIDIA_API_KEY`). Como o NIM removeu `openai/gpt-oss-20b`, o fallback usa `moonshotai/kimi-k3.1-pro` por padrão (configurável com `NVIDIA_NIM_MODEL`) e volta a priorizar a Groq nas próximas mensagens.
+- **Legado Cloudflare:** sem chaves Groq/NVIDIA, `CF_ACCOUNT_ID` + `CF_API_TOKEN` continuam ativando o modo Workers AI anterior.
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
-- **Sem credenciais:** se `CF_ACCOUNT_ID`/`CF_API_TOKEN` não estiverem definidos, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
+- **Sem credenciais:** se nenhuma chave de IA estiver definida, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
 
 ## Website
 

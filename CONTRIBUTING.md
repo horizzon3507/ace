@@ -2,16 +2,16 @@
 
 ## Ambiente
 
-Node 22.21 ou mais novo. `npm install`, copie `.env.example` para `.env` e preencha `FLUXER_BOT_TOKEN`.
+Bun 1.4.2 ou mais novo. `bun install`, copie `.env.example` para `.env` e preencha `FLUXER_BOT_TOKEN`.
 
 ## Antes de commitar
 
 ```sh
-npm run typecheck
-npm test
+bun run typecheck
+bun run test
 ```
 
-Os dois precisam passar (além de `npm run check`). Os testes rodam com `tsx --test` sobre `test/` (incluindo `test/performance.test.ts`).
+Os dois precisam passar (além de `bun run check`). Os testes rodam com `bun run test` sobre `test/` (incluindo `test/performance.test.ts`).
 
 Metadados estáticos de comandos (`aliases`, `permissions`, `botPermissions`, `examples`, `checks`) devem usar arrays congelados (`Object.freeze`) e `cooldown` numérico em ms sempre que possível.
 
@@ -27,7 +27,7 @@ Um commit por mudança lógica, no estilo breakable-commits:
 
 ## Branches
 
-Desenvolve no `canary`, tudo local — commits e validação (`npm run typecheck` + `npm test`) ficam na máquina. Nada é pushado até o dono do repo pedir; aí vão as duas:
+Desenvolve no `canary`, tudo local — commits e validação (`bun run typecheck` + `bun run test`) ficam na máquina. Nada é pushado até o dono do repo pedir; aí vão as duas:
 
 ```sh
 git push origin canary canary:main
@@ -47,4 +47,4 @@ As duas branches seguem o mesmo histórico — o clone de produção observa `ma
 
 ## Hot-reload
 
-Com `npm run dev`, salvar recarrega `commands/` e os arquivos de runtime de `src/` (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). `yuzuha.config.ts`, a CLI e o resto de `src/` pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.
+Com `bun run dev`, salvar recarrega `commands/` e os arquivos de runtime de `src/` (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). `yuzuha.config.ts`, a CLI e o resto de `src/` pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.

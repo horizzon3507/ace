@@ -7,7 +7,7 @@ Seguimos [Semantic Versioning](https://semver.org/) e [Keep a Changelog](https:/
 
 Toda versão começa com `v` (obrigatório), ex.: `v0.1.0-alpha`, `v1.0.0-stable`.
 
-A superfície instalável é **CLI** (o bot `ace` rodando no terminal via `npm run dev` / `npm start`).
+A superfície instalável é **CLI** (o bot `ace` rodando no terminal via `bun run dev` / `bun start`).
 
 | Parte | O que você instala | Exemplo |
 | --- | --- | --- |
@@ -31,14 +31,16 @@ Só chamamos algo de **stable** quando é pra valer.
 
 ## v1.0.0-canary.0 · 19/11/2026
 
-Agente de IA conversacional com ferramentas em Cloudflare Workers AI (pool multi-conta), roteamento multi-modelo rápido e atualização para Yuzuha 0.8.0 — experimental, exclusivo da branch `canary`. Esta versão foi feita para CLI com canal de release canary em 19/11/2026 (v1.0.0-canary.0).
+Agente de IA conversacional com ferramentas, Groq `openai/gpt-oss-20b` primário, fallback NVIDIA NIM, migração para Bun e atualização para Yuzuha 0.8.0 — experimental, exclusivo da branch `canary`. Esta versão foi feita para CLI com canal de release canary em 19/11/2026 (v1.0.0-canary.0).
 
+- Migração do bot para Bun + Yuzuha, incluindo instalação com `bun install`, testes isolados com `bun test --isolate` e recarga de runtime por snapshots compatíveis com o cache de módulos do Bun.
+- Provedores OpenAI-compatíveis do agente: `GROQ_API_KEY` usa `openai/gpt-oss-20b` como primário e `NVIDIA_NIM_API_KEY`/`NVIDIA_API_KEY` entra como fallback na mesma conversa com `moonshotai/kimi-k3.1-pro` (o `gpt-oss-20b` saiu do catálogo NIM); sem essas chaves, o modo legado Cloudflare Workers AI continua disponível.
 - Atualização da biblioteca `yuzuha` de `^0.7.0` para `^0.8.0`.
 - Agente de IA acionado por menção (`@Ace <pedido>`), reply em mensagens do Ace ou DM (sem comando dedicado), mantendo menção seca inalterada.
-- Pool multi-conta da Cloudflare Workers AI compatível com o formato de credenciais de `~/Projects/Son` (`CF_ACCOUNT_ID` e `CF_API_TOKEN` separados por vírgula), com rotação sticky, failover automático, cooldown por conta respeitando `Retry-After`, redaction rigoroso de credenciais e suporte opcional a `CF_AI_GATEWAY`.
-- Roteamento heurístico em 0 ms entre modelos especializados (`ultra_fast`, `fast`, `agent`, `deep`, `fallback`), calibrado para contas Free e sobrescrevível via `ACE_AI_MODEL_*` no `.env`.
+- Modo legado Cloudflare Workers AI com pool multi-conta (`CF_ACCOUNT_ID` e `CF_API_TOKEN` separados por vírgula), rotação sticky, failover automático, cooldown por conta respeitando `Retry-After`, redaction rigoroso de credenciais e suporte opcional a `CF_AI_GATEWAY`.
+- Roteamento heurístico em 0 ms entre os perfis `ultra_fast`, `fast`, `agent`, `deep` e `fallback`, usando `openai/gpt-oss-20b` por padrão na Groq, `moonshotai/kimi-k3.1-pro` no fallback NIM e sobrescrevível via `ACE_AI_MODEL_*`/`NVIDIA_NIM_MODEL` no `.env`.
 - Ferramentas integradas em paralelo com cache TTL: `calculate` (parser matemático seguro e conversões), `weather` (Open-Meteo), `market_quote` (Yahoo Finance / Brapi / AwesomeAPI), `sports` (ESPN Scoreboard), `web_search` (Tavily multi-chave com fallback DuckDuckGo/Wikipedia), `fetch_page` (leitura limpa com anti-SSRF) e `create_embed` (tokens de `src/brand.ts`).
-- Cooldown/rate limit por usuário e servidor, trava de concorrência por canal, memória em duas camadas (RAM + `bot.store` com resumo assíncrono em background) e integração com hot-reload em `npm run dev`.
+- Cooldown/rate limit por usuário e servidor, trava de concorrência por canal, memória em duas camadas (RAM + `bot.store` com resumo assíncrono em background) e integração com hot-reload em `bun run dev`.
 
 ## v0.1.3-alpha · 19/11/2026
 
