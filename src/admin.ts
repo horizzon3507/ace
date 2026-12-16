@@ -3,6 +3,7 @@ import type { AceContext } from './context.js';
 import { parseChannelRef } from './channel-lock.js';
 import { guildPrefix } from './guild-prefix.js';
 import { prefix, resolveTarget } from './live.js';
+import { PERMISSION_NAMES } from './permissions.js';
 
 const COLOR_RE = /^#?[0-9a-f]{6}$/i;
 const ROLE_NAME_MAX = 100;
@@ -10,17 +11,6 @@ const CHANNEL_NAME_MAX = 100;
 const GUILD_NAME_MAX = 100;
 const MAX_SLOWMODE_SEC = 21_600;
 const AFK_TIMEOUTS = new Set([60, 300, 900, 1800, 3600]);
-
-const PERMISSION_NAMES = Object.freeze([
-  'CreateInstantInvite', 'KickMembers', 'BanMembers', 'Administrator', 'ManageChannels',
-  'ManageGuild', 'AddReactions', 'ViewAuditLog', 'PrioritySpeaker', 'Stream', 'ViewChannel',
-  'SendMessages', 'SendTtsMessages', 'ManageMessages', 'EmbedLinks', 'AttachFiles',
-  'ReadMessageHistory', 'MentionEveryone', 'UseExternalEmojis', 'Connect', 'Speak',
-  'MuteMembers', 'DeafenMembers', 'MoveMembers', 'UseVad', 'ChangeNickname',
-  'ManageNicknames', 'ManageRoles', 'ManageWebhooks', 'ManageExpressions',
-  'UseExternalStickers', 'ModerateMembers', 'CreateExpressions', 'PinMessages',
-  'BypassSlowmode', 'UpdateRtcRegion', 'ViewChannelMembers',
-] as const);
 
 const PERMISSION_LOOKUP = new Map(
   PERMISSION_NAMES.map((name) => [name.replaceAll('_', '').toLowerCase(), name] as const),

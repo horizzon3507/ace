@@ -4,6 +4,8 @@ import { createTestBot, type MockResourceOverrides } from 'yuzuha/testing';
 import type { Payload } from 'yuzuha';
 import logs from '../commands/logs.js';
 import { emoji } from '../src/emoji.js';
+import { handleAuditLogEntry } from '../src/guild-logs-audit.js';
+import { flushPendingFusion } from '../src/guild-logs-fusion.js';
 import {
   bindGuildLogs,
   clearGuildLogsCache,
@@ -13,7 +15,12 @@ import {
 import {
   bindLogTransport,
   logChannelEvent,
+  logChannelPinsUpdate,
+  logEmojisUpdate,
   logGuildBan,
+  logGuildUpdate,
+  logInviteCreate,
+  logInviteDelete,
   logMemberJoin,
   logMemberLeave,
   logMemberUpdate,
@@ -22,7 +29,9 @@ import {
   logMessageEdit,
   logModerationAction,
   logRoleEvent,
+  logStickersUpdate,
   logVoiceState,
+  logWebhooksUpdate,
   rememberMessageForLogs,
   resetGuildLogsRuntime,
 } from '../src/guild-logs-engine.js';
@@ -280,6 +289,7 @@ test('engine de logs registra membros, moderação (com dedup de ban), servidor 
     await logMemberLeave({ guild: { id: '100' }, user: { id: 'u1', username: 'ana' }, roles: ['20'] }),
     true,
   );
+  await flushPendingFusion();
   assert.equal(sent.length, 3);
   assert.equal(sent[0]!.channelID, '800000000000000000');
   assert.match(sent[1]!.payload.embeds?.[0]?.description ?? '', /Aninha/);
@@ -326,4 +336,594 @@ test('engine de logs registra membros, moderação (com dedup de ban), servidor 
 
   assert.equal(await logVoiceState({ guild_id: '100', user_id: 'u5', channel_id: null }), true);
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Saiu de canal de voz/);
+});
+
+test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, servidor, threads, pins e webhooks', async (t) => {
+  const sent: { channelID: string; payload: Payload }[] = [];
+  bindLogTransport({
+    async send(channelID, payload) {
+      sent.push({ channelID, payload });
+    },
+  });
+  t.after(() => {
+    resetGuildLogsRuntime();
+    clearGuildLogsCache();
+  });
+
+  setGuildLogsCache('100', {
+    enabled: true,
+    channelId: '700000000000000000',
+    channels: {
+      server: '700000000000000003',
+      messages: '700000000000000002',
+      voice: '700000000000000001',
+    },
+  });
+
+  // Canais: slowmode, nsfw, categoria, posição e tipo
+  assert.equal(
+    await logChannelEvent(
+      'update',
+      {
+        id: 'c1',
+        guildId: '100',
+        name: 'geral',
+        type: 0,
+        topic: null,
+        rateLimitPerUser: 0,
+        nsfw: false,
+        parentId: null,
+        position: 0,
+      },
+      {
+        id: 'c1',
+        guildId: '100',
+        name: 'geral',
+        type: 0,
+        topic: null,
+        rateLimitPerUser: 10,
+        nsfw: true,
+        parentId: 'cat1',
+        position: 2,
+      },
+    ),
+    true,
+  );
+  await flushPendingFusion();
+  let desc = sent.at(-1)?.payload.embeds?.[0]?.description ?? '';
+  assert.equal(sent.at(-1)?.channelID, '700000000000000003');
+  assert.match(desc, /Modo lento.*desativado.*10s/);
+  assert.match(desc, /NSFW.*não.*sim/);
+  assert.match(desc, /Categoria.*<#cat1>/);
+  assert.match(desc, /Posição.*0.*2/);
+
+  // Cargos: permissões adicionadas/removidas, hoist, mentionable, posição
+  const permsOld = String((1n << 11n) | (1n << 6n));
+  const permsNew = String((1n << 11n) | (1n << 13n));
+  assert.equal(
+    await logRoleEvent('update', {
+      oldRole: {
+        id: 'r1',
+        guildId: '100',
+        name: 'Membro',
+        color: 0,
+        permissions: permsOld,
+        hoist: false,
+        mentionable: false,
+        position: 1,
+      },
+      role: {
+        id: 'r1',
+        guildId: '100',
+        name: 'Membro',
+        color: 0,
+        permissions: permsNew,
+        hoist: true,
+        mentionable: true,
+        position: 3,
+      },
+    }),
+    true,
+  );
+  await flushPendingFusion();
+  desc = sent.at(-1)?.payload.embeds?.[0]?.description ?? '';
+  assert.match(desc, /Permissões adicionadas.*Gerenciar mensagens/);
+  assert.match(desc, /Permissões removidas.*Adicionar reações/);
+  assert.match(desc, /Exibido separadamente.*não.*sim/);
+  assert.match(desc, /Mencionável.*não.*sim/);
+  assert.match(desc, /Posição.*1.*3/);
+
+  // Shape real do SDK: PermissionsBitField com .bitfield
+  assert.equal(
+    await logRoleEvent('update', {
+      oldRole: { id: 'r2', guildId: '100', name: 'Mod', color: 0, permissions: { bitfield: 0n } },
+      role: { id: 'r2', guildId: '100', name: 'Mod', color: 0, permissions: { bitfield: 1n << 40n } },
+    }),
+    true,
+  );
+  await flushPendingFusion();
+  assert.match(
+    sent.at(-1)?.payload.embeds?.[0]?.description ?? '',
+    /Permissões adicionadas.*Moderar membros/,
+  );
+
+  // Membro: timeout aplicado e removido
+  const future = new Date(Date.now() + 60 * 60 * 1000);
+  assert.equal(
+    await logMemberUpdate(
+      {
+        guild: { id: '100' },
+        user: { id: 'u1', username: 'ana' },
+        nick: null,
+        roles: [],
+        communicationDisabledUntil: null,
+      },
+      {
+        guild: { id: '100' },
+        user: { id: 'u1', username: 'ana' },
+        nick: null,
+        roles: [],
+        communicationDisabledUntil: future,
+      },
+    ),
+    true,
+  );
+  desc = sent.at(-1)?.payload.embeds?.[0]?.description ?? '';
+  assert.match(desc, /Timeout aplicado/);
+  assert.match(desc, /1 hora/);
+  assert.equal(
+    await logMemberUpdate(
+      {
+        guild: { id: '100' },
+        user: { id: 'u1', username: 'ana' },
+        nick: null,
+        roles: [],
+        communicationDisabledUntil: future,
+      },
+      {
+        guild: { id: '100' },
+        user: { id: 'u1', username: 'ana' },
+        nick: null,
+        roles: [],
+        communicationDisabledUntil: null,
+      },
+    ),
+    true,
+  );
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Timeout removido/);
+
+  // Voz: transições discretas e sem duplicação quando o estado repete
+  assert.equal(
+    await logVoiceState({ guild_id: '100', user_id: 'u6', channel_id: 'v1', self_mute: false, self_stream: false }),
+    true,
+  );
+  const afterJoin = sent.length;
+  assert.equal(
+    await logVoiceState({ guild_id: '100', user_id: 'u6', channel_id: 'v1', self_mute: false, self_stream: false }),
+    false,
+  );
+  assert.equal(sent.length, afterJoin);
+  assert.equal(
+    await logVoiceState({ guild_id: '100', user_id: 'u6', channel_id: 'v1', self_mute: true, self_stream: false }),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '700000000000000001');
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /silenciou-se/);
+  const afterMute = sent.length;
+  assert.equal(
+    await logVoiceState({ guild_id: '100', user_id: 'u6', channel_id: 'v1', self_mute: true, self_stream: false }),
+    false,
+  );
+  assert.equal(sent.length, afterMute);
+  assert.equal(
+    await logVoiceState({ guild_id: '100', user_id: 'u6', channel_id: 'v1', self_mute: true, self_stream: true }),
+    true,
+  );
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /iniciou transmissão/i);
+
+  // Convites: criado e removido
+  assert.equal(
+    await logInviteCreate({
+      code: 'abc123',
+      guildSnapshot: { id: '100' },
+      channelSnapshot: { id: 'c9' },
+      inviter: { id: 'u1', username: 'ana' },
+      maxUses: 5,
+      maxAge: 3600,
+      temporary: true,
+    }),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '700000000000000003');
+  desc = sent.at(-1)?.payload.embeds?.[0]?.description ?? '';
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Convite criado/);
+  assert.match(desc, /abc123/);
+  assert.match(desc, /<#c9>/);
+  assert.match(desc, /ana/);
+  assert.match(desc, /1h/);
+  assert.equal(await logInviteDelete({ code: 'abc123', guildId: '100', channelId: 'c9' }), true);
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Convite removido/);
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /abc123/);
+
+  // Emojis: baseline sem log; depois adição/remoção/renomeação
+  const beforeEmoji = sent.length;
+  assert.equal(
+    await logEmojisUpdate({
+      guildId: '100',
+      emojis: [
+        { id: 'e1', name: 'feliz' },
+        { id: 'e2', name: 'triste' },
+      ],
+    }),
+    false,
+  );
+  assert.equal(sent.length, beforeEmoji);
+  assert.equal(
+    await logEmojisUpdate({
+      guildId: '100',
+      emojis: [
+        { id: 'e1', name: 'muito_feliz' },
+        { id: 'e3', name: 'novo' },
+      ],
+    }),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '700000000000000003');
+  desc = sent.at(-1)?.payload.embeds?.[0]?.description ?? '';
+  assert.match(desc, /Emojis adicionados.*novo/);
+  assert.match(desc, /Emojis removidos.*triste/);
+  assert.match(desc, /Emojis renomeados.*feliz.*muito_feliz/);
+
+  // Figurinhas: baseline + adição
+  assert.equal(await logStickersUpdate({ guildId: '100', stickers: [{ id: 's1', name: 'gato' }] }), false);
+  assert.equal(
+    await logStickersUpdate({
+      guildId: '100',
+      stickers: [
+        { id: 's1', name: 'gato' },
+        { id: 's2', name: 'cachorro' },
+      ],
+    }),
+    true,
+  );
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Figurinhas adicionadas.*cachorro/);
+
+  // Servidor: nome, ícone, tempo AFK e canal de sistema
+  assert.equal(
+    await logGuildUpdate(
+      { id: '100', name: 'Ace', icon: null, afkTimeout: 300, systemChannelId: null },
+      { id: '100', name: 'Ace Nova', icon: 'iconhash', afkTimeout: 600, systemChannelId: 'c5' },
+    ),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '700000000000000003');
+  desc = sent.at(-1)?.payload.embeds?.[0]?.description ?? '';
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Servidor atualizado/);
+  assert.match(desc, /Nome.*Ace.*Ace Nova/);
+  assert.match(desc, /Ícone.*definido/);
+  assert.match(desc, /Tempo AFK.*5min.*10min/);
+  assert.match(desc, /Canal de sistema.*<#c5>/);
+
+  // Threads são rotuladas como thread nos eventos de canal
+  assert.equal(await logChannelEvent('create', { id: 't1', guildId: '100', name: 'discussão', type: 11 }), true);
+  await flushPendingFusion();
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Thread criada/);
+  assert.equal(
+    await logChannelEvent(
+      'update',
+      { id: 't1', guildId: '100', name: 'discussão', type: 11 },
+      { id: 't1', guildId: '100', name: 'assunto', type: 11 },
+    ),
+    true,
+  );
+  await flushPendingFusion();
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Thread atualizada/);
+  assert.equal(await logChannelEvent('delete', { id: 't1', guildId: '100', name: 'assunto', type: 11 }), true);
+  await flushPendingFusion();
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Thread removida/);
+
+  // Pins (messages) e webhooks (server)
+  assert.equal(
+    await logChannelPinsUpdate({ guildId: '100', channelId: 'c7', lastPinTimestamp: '2026-01-01T00:00:00.000Z' }),
+    true,
+  );
+  await flushPendingFusion();
+  assert.equal(sent.at(-1)?.channelID, '700000000000000002');
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Mensagens fixadas atualizadas/);
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /<#c7>/);
+
+  assert.equal(await logWebhooksUpdate({ guildId: '100', channelId: 'c7' }), true);
+  await flushPendingFusion();
+  assert.equal(sent.at(-1)?.channelID, '700000000000000003');
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Webhooks do canal atualizados/);
+});
+
+function bindAuditTestTransport(t: { after(fn: () => unknown): void }): { channelID: string; payload: Payload }[] {
+  const sent: { channelID: string; payload: Payload }[] = [];
+  bindLogTransport({
+    async send(channelID, payload) {
+      sent.push({ channelID, payload });
+    },
+  });
+  t.after(() => {
+    resetGuildLogsRuntime();
+    clearGuildLogsCache();
+  });
+  setGuildLogsCache('100', {
+    enabled: true,
+    channelId: '900000000000000000',
+    channels: {
+      moderation: '900000000000000001',
+      members: '900000000000000002',
+      messages: '900000000000000003',
+      server: '900000000000000004',
+    },
+  });
+  return sent;
+}
+
+test('audit onda 2: ban externo funde com a auditoria em um único log com ator e motivo', async (t) => {
+  const sent = bindAuditTestTransport(t);
+
+  assert.equal(await logGuildBan({ guildId: '100', user: { id: 'u1', username: 'Alvo' } }, 'ban'), true);
+  assert.equal(sent.length, 0);
+
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-ban',
+      actionType: 22,
+      userId: 'mod1',
+      targetId: 'u1',
+      reason: 'flood',
+      options: {},
+      changes: [],
+      guildId: '100',
+    }),
+    true,
+  );
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.channelID, '900000000000000001');
+  const card = sent[0]!.payload.embeds?.[0];
+  assert.match(card?.title ?? '', /Membro banido/);
+  assert.match(card?.description ?? '', /<@mod1>/);
+  assert.match(card?.description ?? '', /<@u1>/);
+  assert.match(card?.description ?? '', /flood/);
+
+  await flushPendingFusion();
+  assert.equal(sent.length, 1);
+});
+
+test('audit onda 2: ban externo sem auditoria sai pelo flush após o atraso', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  const timers = t.mock.timers;
+  timers.enable({ apis: ['setTimeout'] });
+  t.after(() => timers.reset());
+
+  assert.equal(await logGuildBan({ guildId: '100', user: { id: 'u2', username: 'SemAudit' } }, 'ban'), true);
+  assert.equal(sent.length, 0);
+  timers.tick(2_500);
+  await flushPendingFusion();
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.channelID, '900000000000000001');
+  assert.match(sent[0]!.payload.embeds?.[0]?.title ?? '', /Membro banido/);
+  assert.match(sent[0]!.payload.embeds?.[0]?.description ?? '', /<@u2>/);
+});
+
+test('audit onda 2: ban via comando Ace não duplica domínio nem auditoria', async (t) => {
+  const sent = bindAuditTestTransport(t);
+
+  assert.equal(
+    await logModerationAction({
+      guildId: '100',
+      action: 'ban',
+      moderatorId: 'mod1',
+      moderatorName: 'Gabriel',
+      targetId: 'u9',
+      targetLabel: 'Spammer',
+      reason: 'flood',
+    }),
+    true,
+  );
+  assert.equal(sent.length, 1);
+
+  assert.equal(await logGuildBan({ guildId: '100', user: { id: 'u9', username: 'Spammer' } }, 'ban'), false);
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-cmd-ban',
+      actionType: 22,
+      userId: 'bot1',
+      targetId: 'u9',
+      reason: 'flood',
+      options: {},
+      changes: [],
+      guildId: '100',
+    }, { botId: 'bot1' }),
+    false,
+  );
+  await flushPendingFusion();
+  assert.equal(sent.length, 1);
+});
+
+test('audit onda 2: MemberRemove seguido de kick vira um único log de expulso com ator', async (t) => {
+  const sent = bindAuditTestTransport(t);
+
+  assert.equal(
+    await logMemberLeave({ guild: { id: '100' }, user: { id: 'u3', username: 'Kickado' }, roles: ['20'] }),
+    true,
+  );
+  assert.equal(sent.length, 0);
+
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-kick',
+      actionType: 20,
+      userId: 'mod1',
+      targetId: 'u3',
+      reason: 'spam',
+      options: {},
+      changes: [],
+      guildId: '100',
+    }),
+    true,
+  );
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.channelID, '900000000000000001');
+  const card = sent[0]!.payload.embeds?.[0];
+  assert.match(card?.title ?? '', /Membro expulso/);
+  assert.match(card?.description ?? '', /<@mod1>/);
+  assert.match(card?.description ?? '', /<@u3>/);
+  assert.match(card?.description ?? '', /spam/);
+
+  await flushPendingFusion();
+  assert.equal(sent.length, 1);
+});
+
+test('audit onda 2: MemberRemove sem auditoria loga saída normal após o atraso', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  const timers = t.mock.timers;
+  timers.enable({ apis: ['setTimeout'] });
+  t.after(() => timers.reset());
+
+  assert.equal(
+    await logMemberLeave({ guild: { id: '100' }, user: { id: 'u4', username: 'Saiu' }, roles: [] }),
+    true,
+  );
+  assert.equal(sent.length, 0);
+  timers.tick(2_500);
+  await flushPendingFusion();
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.channelID, '900000000000000002');
+  assert.match(sent[0]!.payload.embeds?.[0]?.title ?? '', /Membro saiu do servidor/);
+  assert.match(sent[0]!.payload.embeds?.[0]?.description ?? '', /<@u4>/);
+});
+
+test('audit onda 2: MemberRemove seguido de ban (audit 22) não loga saída', async (t) => {
+  const sent = bindAuditTestTransport(t);
+
+  assert.equal(
+    await logMemberLeave({ guild: { id: '100' }, user: { id: 'u5', username: 'Banido' }, roles: [] }),
+    true,
+  );
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-ban-leave',
+      actionType: 22,
+      userId: 'mod1',
+      targetId: 'u5',
+      reason: 'regra',
+      options: {},
+      changes: [],
+      guildId: '100',
+    }),
+    true,
+  );
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.channelID, '900000000000000001');
+  assert.match(sent[0]!.payload.embeds?.[0]?.title ?? '', /Membro banido/);
+
+  await flushPendingFusion();
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(JSON.stringify(sent), /Membro saiu do servidor/);
+});
+
+test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', async (t) => {
+  const sent = bindAuditTestTransport(t);
+
+  // Prune com contagem em options
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-prune',
+      actionType: 21,
+      userId: 'mod1',
+      targetId: null,
+      reason: 'limpeza',
+      options: { members_removed: '7', delete_member_days: '30' },
+      changes: [],
+      guildId: '100',
+    }),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '900000000000000001');
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Membros removidos.*7/);
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /30/);
+
+  // Pin vai para o canal de mensagens com ator
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-pin',
+      actionType: 74,
+      userId: 'mod1',
+      targetId: null,
+      reason: null,
+      options: { channel_id: 'chan1', message_id: 'msg1' },
+      changes: [],
+      guildId: '100',
+    }),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '900000000000000003');
+  const pinCard = sent.at(-1)?.payload.embeds?.[0];
+  assert.match(pinCard?.title ?? '', /Mensagem fixada/);
+  assert.match(pinCard?.description ?? '', /<@mod1>/);
+  assert.match(pinCard?.description ?? '', /<#chan1>/);
+  assert.match(pinCard?.description ?? '', /msg1/);
+
+  // Audit 24 só-timeout é suprimido (o domínio da onda 1 já cobre)
+  const beforeTimeout = sent.length;
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-timeout-only',
+      actionType: 24,
+      userId: 'mod1',
+      targetId: 'u6',
+      reason: null,
+      options: {},
+      changes: [{ key: 'communication_disabled_until', oldValue: null, newValue: '2026-12-31T00:00:00.000Z' }],
+      guildId: '100',
+    }),
+    false,
+  );
+  assert.equal(sent.length, beforeTimeout);
+
+  // Audit 24 com outras mudanças é logado em members
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-member-update',
+      actionType: 24,
+      userId: 'mod1',
+      targetId: 'u6',
+      reason: 'ajuste',
+      options: {},
+      changes: [
+        { key: 'nick', oldValue: 'Ana', newValue: 'Aninha' },
+        { key: 'communication_disabled_until', oldValue: null, newValue: '2026-12-31T00:00:00.000Z' },
+      ],
+      guildId: '100',
+    }),
+    true,
+  );
+  assert.equal(sent.at(-1)?.channelID, '900000000000000002');
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Apelido.*Ana.*Aninha/);
+  assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Timeout/);
+
+  // Sem guildId é ignorado
+  const beforeNoGuild = sent.length;
+  assert.equal(
+    await handleAuditLogEntry({
+      id: 'a-no-guild',
+      actionType: 22,
+      userId: 'mod1',
+      targetId: 'u7',
+      reason: null,
+      options: {},
+      changes: [],
+      guildId: null,
+    }),
+    false,
+  );
+  assert.equal(sent.length, beforeNoGuild);
 });

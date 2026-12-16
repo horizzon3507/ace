@@ -10,6 +10,7 @@ import { watchDeploys } from './deploy-watch.js';
 import { applyChanges, watchProject } from './dev-reload.js';
 import { emoji } from './emoji.js';
 import { fillMissingEnv } from './env-file.js';
+import { flushGuildLogsAudit } from './guild-logs-audit.js';
 import { acquireInstanceLock, type InstanceLockHandle } from './instance-lock.js';
 import { prefix } from './live.js';
 import { consumeCommandMeasurement, createCommandMetricsMiddleware, logInteraction, shortModelName } from './metrics.js';
@@ -410,6 +411,9 @@ async function main(): Promise<void> {
       bot.off(SDK.Events.ShardResumed, onResume);
       emit('saindo', 'encerrando');
       stopNewbieRoleSweeper();
+      // Fusões domínio/auditoria aguardam uma janela de ~2,5s; sem este flush um
+      // ban/kick nessa janela se perderia no shutdown.
+      await flushGuildLogsAudit().catch(() => {});
       await stopDashboardApi();
       await watcher?.close();
       try {

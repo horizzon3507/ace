@@ -2,11 +2,17 @@ import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
+import { handleAuditLogEntry } from './src/guild-logs-audit.js';
 import { bindGuildLogs } from './src/guild-logs.js';
 import {
   bindLogTransport,
   logChannelEvent,
+  logChannelPinsUpdate,
+  logEmojisUpdate,
   logGuildBan,
+  logGuildUpdate,
+  logInviteCreate,
+  logInviteDelete,
   logMemberJoin,
   logMemberLeave,
   logMemberUpdate,
@@ -14,7 +20,9 @@ import {
   logMessageDeleteBulk,
   logMessageEdit,
   logRoleEvent,
+  logStickersUpdate,
   logVoiceState,
+  logWebhooksUpdate,
   rememberMessageForLogs,
 } from './src/guild-logs-engine.js';
 import { bindGuildNewbie } from './src/guild-newbie.js';
@@ -203,6 +211,30 @@ export default defineConfig({
     });
     bot.on(SDK.Events.VoiceStateUpdate, (data) => {
       void logVoiceState(data);
+    });
+    bot.on(SDK.Events.InviteCreate, (invite) => {
+      void logInviteCreate(invite);
+    });
+    bot.on(SDK.Events.InviteDelete, (payload) => {
+      void logInviteDelete(payload);
+    });
+    bot.on(SDK.Events.GuildEmojisUpdate, (payload) => {
+      void logEmojisUpdate(payload);
+    });
+    bot.on(SDK.Events.GuildStickersUpdate, (payload) => {
+      void logStickersUpdate(payload);
+    });
+    bot.on(SDK.Events.GuildUpdate, (oldGuild, newGuild) => {
+      void logGuildUpdate(oldGuild, newGuild);
+    });
+    bot.on(SDK.Events.ChannelPinsUpdate, (payload) => {
+      void logChannelPinsUpdate(payload);
+    });
+    bot.on(SDK.Events.WebhooksUpdate, (payload) => {
+      void logWebhooksUpdate(payload);
+    });
+    bot.on(SDK.Events.GuildAuditLogEntryCreate, (entry) => {
+      void handleAuditLogEntry(entry, { ...(bot.client.user?.id ? { botId: bot.client.user.id } : {}) }).catch(() => false);
     });
   },
 });
