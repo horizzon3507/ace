@@ -62,22 +62,29 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 | `a.purge` | `<usuário> [n]` | Apaga mensagens recentes de um membro no canal. |
 | `a.setprefix` | `<prefixo>` ou `reset` | Troca o prefixo do Ace no servidor. |
 | `a.autorole` | `<all|user|app> [cargos]`, `reset <categoria>` ou `off` | Cargos automáticos pra quem entra, por tipo de conta. |
+| `a.novato` | `<cargo> <duração> [all|user|app]`, `off` ou `reset` | Cargo temporário para membros novos, removido sozinho depois do tempo. |
+| `a.logs` | `#canal`, `<categoria> #canal`, `<categoria> off`, `ignorar` ou `testar` | Configura logs de mensagens, membros, moderação, servidor e voz. |
+| `a.agente` | `modelos/canais/cooldown/estilo/memorias/off ...` | Mostra informações e configura o agente de IA no servidor. |
+| `a.cargo` | `criar/dar/tirar/editar/apagar ...` | Administra cargos, permissões, cor, separação, menção e posição. |
+| `a.canal` | `criar/renomear/topico/slowmode/apagar ...` | Cria e edita canais, categoria, posição, modo lento e NSFW. |
+| `a.servidor` | `nome/sistema/afk/afktempo ...` | Edita nome, canal de sistema e configuração AFK do servidor. |
 
 `usuário` aceita menção, ID ou nome (nome resolve por busca no servidor; no `a.unban`, na lista de bans). Sem argumento, `a.avatar`, `a.userbanner` e `a.userinfo` mostram o seu.
 
-`a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix` e `a.autorole` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock` e `a.autorole` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix` pede Gerenciar Servidor.
+`a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix`, `a.autorole`, `a.novato`, `a.logs`, `a.cargo`, `a.canal` e `a.servidor` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock`, `a.autorole` e `a.novato` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix`, `a.logs` e `a.servidor` pedem Gerenciar Servidor; configurar o `a.agente` também pede Gerenciar Servidor; `a.cargo` pede Gerenciar Cargos; `a.canal` pede Gerenciar Canais.
 
 ## Agente de IA (experimental `1.0.0-canary`)
 
-Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando em **Cloudflare Workers AI** — sem comando dedicado por enquanto: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
+Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando preferencialmente em **Cerebras, Groq e NVIDIA NIM** (com **Cloudflare Workers AI** como alternativa) — sem comando dedicado por enquanto: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
 
-- **Multi-conta compatível com o Son:** configure `CF_ACCOUNT_ID` e `CF_API_TOKEN` no `.env` (uma ou mais contas separadas por vírgula na mesma posição). Quando uma conta bate limite/erro, o pool rotaciona automaticamente para a próxima com cooldown respeitando `Retry-After`.
+- **Provedores com failover:** configure `CEREBRAS_API_KEY`, `GROQ_API_KEY` e/ou `NVIDIA_NIM_API_KEY` (listas separadas por vírgula). O pool prefere Cerebras, depois Groq, depois NVIDIA, rotacionando chaves do mesmo provedor com cooldown e `Retry-After`. Sem essas chaves, o modo Cloudflare continua usando `CF_ACCOUNT_ID` + `CF_API_TOKEN` em pares na mesma posição.
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
-- **Sem credenciais:** se `CF_ACCOUNT_ID`/`CF_API_TOKEN` não estiverem definidos, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
+- **Memória com retenção e privacidade:** turnos recentes ficam em RAM por `ACE_AI_MEMORY_TTL_MS`; resumos persistidos expiram em 7 dias e memos em 90 dias por padrão (`ACE_AI_MEMORY_SUMMARY_TTL_MS` / `ACE_AI_MEMORY_MEMO_TTL_MS`). `a.agente limpar eu` remove memos pessoais, turnos atribuídos ao autor e resumos participativos; `a.agente limpar canal|servidor` exige Gerenciar Servidor.
+- **Sem credenciais:** se nenhuma chave Cerebras/Groq/NVIDIA nem par `CF_ACCOUNT_ID`/`CF_API_TOKEN` estiver definido, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
 
 ## Website
 
-O website multi-página (landing, catálogo de comandos, página do agente de IA, documentação completa e changelog) fica em [`website/`](website/), construído com Bun, React, TypeScript, Tailwind CSS v4 e o design system **Lime** (`design.how`) retunado para o **Ace Blue** (`#648DE5`).
+O website multi-página (landing, catálogo de comandos, página do agente de IA, documentação completa, changelog e dashboard OAuth) fica em [`website/`](website/), construído com Bun, React, TypeScript, Tailwind CSS v4 e o design system **Lime** (`design.how`) retunado para o **Ace Blue** (`#648DE5`). A API da dashboard é iniciada apenas pelo CLI em `dev`/`start`, nunca pela simples importação de `yuzuha.config.ts`; atrás de proxy reverso, `ACE_DASHBOARD_TRUST_PROXY=1` ativa explicitamente `X-Forwarded-*`.
 
 ```sh
 cd website
@@ -95,7 +102,7 @@ O token fica só no `.env`; `data/` e `.env` nunca entram no Git. Variáveis (co
 
 ## Roadmap
 
-- Em estudo: `warn`, `snipe`, lembretes e log de moderação.
+- Em estudo: `warn`, `snipe` e lembretes.
 - Não planejado por enquanto: casos de moderação numerados.
 
 ## Mais
