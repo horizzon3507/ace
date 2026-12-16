@@ -4,3 +4,8 @@ dist-ssr/
 .vite/
 *.local
 *.tsbuildinfo
+.agents/
+.claude/
+
+.icon-work/
+package-lock.json
