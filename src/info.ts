@@ -1,6 +1,7 @@
 import { embed, SDK, type GuildInfo, type MemberInfo, type UserInfo, type UserProfileInfo } from 'yuzuha';
 import type { AceContext } from './context.js';
-import { brand, formatAge, formatDayStamp, resolveAssetTarget } from './live.js';
+import { requireAssetUserId } from './embed.js';
+import { brand, formatAge, formatDayStamp } from './live.js';
 
 const MARKDOWN_CHARS_RE = /[*_~`]/g;
 const safe = <T>(fn: () => Promise<T>): Promise<T | null> => Promise.resolve().then(fn).catch(() => null);
@@ -36,19 +37,8 @@ const topPrivilege = (permissions: string): string | null => {
 /** Card do usuário em campos inline: perfil completo de membro ou ficha global. */
 export async function replyUserInfo(ctx: AceContext): Promise<void> {
   const { emoji } = ctx;
-  const target = await resolveAssetTarget(ctx);
-  if (target.status !== 'found') {
-    const text = target.status === 'missing'
-      ? `${emoji.unhappy} Eu não encontrei ninguém como ${target.query}! Use menção ou ID de usuário...`
-      : target.status === 'ambiguous'
-        ? `${emoji.unhappy} Eu encontrei vários membros como ${target.query}! Use menção ou ID de usuário...`
-        : ctx.message.guildID
-          ? `${emoji.unhappy} Por favor, me informe um usuário válido...`
-          : `${emoji.unhappy} Por favor, me informe o usuário por menção ou ID de usuário...`;
-    await ctx.reply(text);
-    return;
-  }
-  const { id } = target;
+  const id = await requireAssetUserId(ctx);
+  if (!id) return;
 
   const guildID = ctx.message.guildID;
   let profile: UserProfileInfo | null = null;

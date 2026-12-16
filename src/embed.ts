@@ -41,6 +41,23 @@ export async function replyGuildAsset(ctx: AceContext, kind: GuildAsset): Promis
 
 export type UserAsset = 'avatar' | 'banner';
 
+export async function requireAssetUserId(ctx: AceContext): Promise<string | undefined> {
+  const { emoji } = ctx;
+  const target = await resolveAssetTarget(ctx);
+  if (target.status !== 'found') {
+    const text = target.status === 'missing'
+      ? `${emoji.unhappy} Eu não encontrei ninguém como ${target.query}! Use menção ou ID de usuário...`
+      : target.status === 'ambiguous'
+        ? `${emoji.unhappy} Eu encontrei vários membros como ${target.query}! Use menção ou ID de usuário...`
+        : ctx.message.guildID
+          ? `${emoji.unhappy} Por favor, me informe um usuário válido...`
+          : `${emoji.unhappy} Por favor, me informe o usuário por menção ou ID de usuário...`;
+    await ctx.reply(text);
+    return undefined;
+  }
+  return target.id;
+}
+
 const userCopy = Object.freeze({
   avatar: Object.freeze({ label: 'Avatar', command: 'avatar', fail: 'o avatar', asset: 'um avatar' }),
   banner: Object.freeze({ label: 'Banner', command: 'userbanner', fail: 'o banner', asset: 'um banner' }),
@@ -52,19 +69,8 @@ const MARKDOWN_STRIP_RE = /[*_~`]/g;
 export async function replyUserAsset(ctx: AceContext, kind: UserAsset): Promise<void> {
   const { emoji } = ctx;
   const spec = userCopy[kind];
-  const target = await resolveAssetTarget(ctx);
-  if (target.status !== 'found') {
-    const text = target.status === 'missing'
-      ? `${emoji.unhappy} Eu não encontrei ninguém como ${target.query}! Use menção ou ID de usuário...`
-      : target.status === 'ambiguous'
-        ? `${emoji.unhappy} Eu encontrei vários membros como ${target.query}! Use menção ou ID de usuário...`
-        : ctx.message.guildID
-          ? `${emoji.unhappy} Por favor, me informe um usuário válido...`
-          : `${emoji.unhappy} Por favor, me informe o usuário por menção ou ID de usuário...`;
-    await ctx.reply(text);
-    return;
-  }
-  const { id } = target;
+  const id = await requireAssetUserId(ctx);
+  if (!id) return;
 
   const guildID = ctx.message.guildID;
   let user: UserInfo;
