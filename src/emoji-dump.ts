@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib';
 import { embed, type Embed, type EmojiInfo, type StickerInfo } from 'yuzuha';
 import { AttachmentBuilder } from '@fluxerjs/core';
 import type { AceContext } from './context.js';
@@ -7,22 +8,6 @@ const PAGE_SIZE = 15;
 const DOWNLOAD_BATCH = 8;
 const safe = <T>(fn: () => Promise<T>): Promise<T | null> => Promise.resolve().then(fn).catch(() => null);
 const noun = (n: number, singular: string, plural = `${singular}s`) => n === 1 ? singular : plural;
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-const crc32 = (data: Uint8Array): number => {
-  let crc = 0xffffffff;
-  for (const byte of data) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-};
 
 export interface ZipEntry {
   name: string;
@@ -275,7 +260,7 @@ async function replyExpressionDump(ctx: AceContext, spec: ExpressionDumpSpec): P
       if (!channel.isTextBased()) throw new Error('canal sem texto');
       const uploaded = await channel.uploadAttachmentsForSend([{ id: 0, filename, data: zip, contentType: 'application/zip' }]);
       const message = await channel.messages.resolve(waiting);
-      const updated = await message.edit({ content: done, attachments: uploaded.map((item) => ({ id: item.id, uploadFilename: item.upload_filename, filename: item.filename })) });
+      const updated = await message.edit({ content: done, attachments: uploaded.map((item) => ({ id: item.id, uploadFilename: item.upload_filename, filename: item.filename, fileSize: item.file_size, contentType: item.content_type })) });
       if (updated.attachments.size > 0) return true;
       throw new Error('edição não anexou o arquivo');
     } catch (error) {
@@ -297,6 +282,7 @@ async function replyExpressionDump(ctx: AceContext, spec: ExpressionDumpSpec): P
     if (!channel.isTextBased()) throw new Error('canal sem texto');
     const file = new AttachmentBuilder(Buffer.from(zip), { name: filename });
     await channel.send({ files: [file], replyTo: { channelId: ctx.channelID, messageId: waiting } });
+    return true;
   });
   if (!replied && ctx.sendStream) {
     await ctx.sendStream(new ReadableStream({ start(controller) { controller.enqueue(zip); controller.close(); } }), { name: filename });

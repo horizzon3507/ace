@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestBot, type MockResourceOverrides } from 'yuzuha/testing';
 import { emoji } from '../src/emoji.js';
-import { buildZip, compareSnowflakeDesc, replyStickerDump } from '../src/emoji-dump.js';
+import { buildZip, compareSnowflakeDesc, replyEmojiDump, replyStickerDump } from '../src/emoji-dump.js';
 import type { AceContext } from '../src/context.js';
 import emojilist from '../commands/emojilist.js';
 import emojidump from '../commands/emojidump.js';
@@ -56,6 +56,61 @@ function bot(count: number, votes: string[] = [], stickerCount = count) {
     messages: { removeReaction: async () => undefined, clearReactions: async () => undefined },
   };
   return createTestBot({ prefix: 'a.', commands: [emojilist, emojidump, iddrop, stickerdump], emoji, authorization: 'off', resources });
+}
+
+function nativeDumpFixture(editHasAttachment: boolean) {
+  const editPayloads: { content?: string; attachments?: Record<string, unknown>[] }[] = [];
+  const edits: { id: string; text: string }[] = [];
+  const sends: unknown[] = [];
+  const streams: string[] = [];
+  const uploads: { id: number; filename: string; data: Uint8Array; contentType: string }[] = [];
+  const message = {
+    edit: async (payload: { content?: string; attachments?: Record<string, unknown>[] }) => {
+      editPayloads.push(payload);
+      const attachments = new Map<string, object>();
+      if (editHasAttachment) attachments.set('a1', {});
+      return { attachments };
+    },
+  };
+  const channel = {
+    isTextBased: () => true,
+    uploadAttachmentsForSend: async (files: { id: number; filename: string; data: Uint8Array; contentType: string }[]) => {
+      uploads.push(...files);
+      return files.map((file) => ({
+        id: file.id,
+        filename: file.filename,
+        upload_filename: `upload-${file.id}`,
+        file_size: file.data.byteLength,
+        content_type: file.contentType,
+      }));
+    },
+    messages: { resolve: async () => message },
+    send: async (payload: unknown) => { sends.push(payload); },
+  };
+  const client = {
+    isReady: () => true,
+    guilds: { resolve: async () => ({ name: 'Ace', iconURL: () => null }) },
+    channels: { resolve: async () => channel },
+  };
+  const ctx = {
+    emoji,
+    client,
+    channelID: 'c1',
+    requireGuild: () => '7',
+    reply: async () => 'm1',
+    edit: async (id: string, text: string) => { edits.push({ id, text }); },
+    resources: {
+      users: { guild: async () => guild },
+      expressions: {
+        emojis: async () => [{ id: '1001', name: 'emoji_1', animated: false, url: 'https://fluxerusercontent.com/emojis/1001.png' }],
+      },
+    },
+    http: {
+      requestBytes: async ({ url }: { url: string }) => ({ ok: true, status: 200, body: new TextEncoder().encode(`data:${url}`) }),
+    },
+    sendStream: async (_stream: ReadableStream<Uint8Array>, opts: { name: string }) => { streams.push(opts.name); },
+  } as unknown as AceContext;
+  return { ctx, editPayloads, edits, sends, streams, uploads };
 }
 
 test('emojilist mostra 15 por página com nome e menção', async (t) => {
@@ -176,6 +231,37 @@ test('stickerdump servidor sem stickers avisa e aceita alias', async (t) => {
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não tem stickers para eu empacotar/);
 });
 
+test('emojidump envia metadados completos do upload ao editar a mensagem', async () => {
+  const fixture = nativeDumpFixture(true);
+
+  await replyEmojiDump(fixture.ctx);
+
+  assert.equal(fixture.editPayloads.length, 1);
+  assert.match(fixture.editPayloads[0]!.content ?? '', /Empacotei \*\*1\*\* emoji em `emojis-ace\.zip`!/);
+  assert.deepEqual(fixture.editPayloads[0]!.attachments, [{
+    id: 0,
+    uploadFilename: 'upload-0',
+    filename: 'emojis-ace.zip',
+    fileSize: fixture.uploads[0]!.data.byteLength,
+    contentType: 'application/zip',
+  }]);
+  assert.ok(fixture.uploads[0]!.data.byteLength > 0);
+  assert.equal(fixture.sends.length, 0);
+  assert.equal(fixture.streams.length, 0);
+  assert.equal(fixture.edits.length, 0);
+});
+
+test('emojidump não duplica o zip quando o envio separado é necessário', async () => {
+  const fixture = nativeDumpFixture(false);
+
+  await replyEmojiDump(fixture.ctx);
+
+  assert.equal(fixture.editPayloads.length, 1);
+  assert.equal(fixture.edits.length, 1);
+  assert.equal(fixture.sends.length, 1);
+  assert.equal(fixture.streams.length, 0);
+});
+
 test('stickerdump empacota stickers válidos em zip com nomes sanitizados e deduplicados', async () => {
   const edits: { id: string; text: string }[] = [];
   const streams: { name: string; bytes: Uint8Array }[] = [];
@@ -274,4 +360,15 @@ test('compareSnowflakeDesc ordena snowflakes de tamanhos diferentes sem BigInt',
   const ids = ['999', '1000000000000000000', '1000', '200000000000000000', '1000000000000000000'];
   ids.sort(compareSnowflakeDesc);
   assert.deepEqual(ids, ['1000000000000000000', '1000000000000000000', '200000000000000000', '1000', '999']);
+});
+
+test('buildZip grava CRC32 conhecido nos cabeçalhos local e central', () => {
+  const zip = buildZip([{ name: 'number.txt', data: new TextEncoder().encode('123456789') }]);
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  assert.equal(view.getUint32(14, true), 0xcbf43926);
+
+  const dataLength = '123456789'.length;
+  const centralOffset = 30 + 'number.txt'.length + dataLength;
+  assert.equal(view.getUint32(centralOffset, true), 0x02014b50);
+  assert.equal(view.getUint32(centralOffset + 16, true), 0xcbf43926);
 });
