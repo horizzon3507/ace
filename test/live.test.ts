@@ -38,6 +38,7 @@ const rest = {
 };
 
 test('install troca menção, prefixo, cor e cargo no mesmo objeto', async () => {
+  const capturedTargetUserID = targetUserID;
   const previous = {
     prefix: prefix(),
     mention: mentionMessage(prefix()),
@@ -70,6 +71,7 @@ test('install troca menção, prefixo, cor e cargo no mesmo objeto', async () =>
   };
   assert.equal(await grantJoinRole(member), false);
   assert.equal(targetUserID({} as never), 'slot');
+  assert.equal(capturedTargetUserID({} as never), 'slot');
   installRuntime({
     prefix: () => previous.prefix,
     mentionMessage: () => previous.mention,
@@ -147,4 +149,22 @@ test('install rejeita cores negativas ou fracionarias na validacao bitwise', () 
       brand: { primary: invalid, eyes: 1, background: 1 },
     }), /primary/);
   }
+});
+
+
+test('install rejeita função faltando antes de qualquer mudança', () => {
+  const current = prefix();
+  assert.throws(() => installRuntime({
+    prefix: () => 'x.',
+    mentionMessage: () => 'x',
+    isBareMention: () => true,
+    unknownCommandMessage: sourceUnknown,
+    grantJoinRole: async () => false,
+    ...moderation,
+    ...rest,
+    replyGuildInfo: undefined as never,
+    brand: { primary: 1, eyes: 1, background: 1 },
+  }), /replyGuildInfo/);
+  assert.equal(prefix(), current);
+  assert.equal(isBareMention('<@1>', '1', true), true);
 });

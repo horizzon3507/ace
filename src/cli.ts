@@ -3,13 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadCommands, SDK, Yuzuha, YuzuhaError, type YuzuhaConfig } from 'yuzuha';
-import { credentialConfigError, loadAiConfig } from './ai/config.js';
+import { aiProviderNames, credentialConfigError, loadAiConfig } from './ai/config.js';
 import { colorEnabled, emit, explain, gatewayDetail, usage } from './cli-util.js';
-import { stopDashboardApi } from './dashboard-api.js';
+import { startDashboardApi, stopDashboardApi, type BotBridge } from './dashboard-api.js';
 import { watchDeploys } from './deploy-watch.js';
 import { applyChanges, watchProject } from './dev-reload.js';
 import { emoji } from './emoji.js';
 import { fillMissingEnv } from './env-file.js';
+import { acquireInstanceLock, type InstanceLockHandle } from './instance-lock.js';
 import { prefix } from './live.js';
 import { consumeCommandMeasurement, createCommandMetricsMiddleware, logInteraction, shortModelName } from './metrics.js';
 import { stopNewbieRoleSweeper } from './newbie-role.js';
@@ -75,6 +76,45 @@ async function readConfig(root: string): Promise<LoadedConfig> {
   return { config: ace, configFile: file, commandsDir, commandsPath: resolve(root, commandsDir) };
 }
 
+
+function createDashboardBridge(bot: Yuzuha): BotBridge {
+  return {
+    store: bot.store,
+    hasGuild: (guildID) => Boolean(bot.client.guilds?.has(guildID) || bot.client.guilds?.cache?.has(guildID)),
+    getBotUser: () => (bot.client.user ? { id: bot.client.user.id, username: bot.client.user.username } : null),
+    listChannels: async (guildID) => {
+      const list = await bot.resources.channels.list(guildID);
+      return list.map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        type: channel.type,
+        position: channel.position,
+        parentID: channel.parentID,
+      }));
+    },
+    listRoles: async (guildID) => {
+      const list = await bot.resources.roles.list(guildID);
+      return list.map((role) => ({
+        id: role.id,
+        name: role.name,
+        color: role.color,
+        position: role.position,
+        managed: role.managed,
+        hoist: role.hoist,
+      }));
+    },
+    sendMessage: (channelID, payload) => bot.transport.send(channelID, payload),
+    getStatus: () => {
+      const ping = bot.transport.ping;
+      return {
+        guilds: bot.client.guilds?.size ?? 0,
+        ping: Number.isFinite(ping) && ping >= 0 ? Math.round(ping) : null,
+        commandsCount: bot.listCommands().filter((command) => !command.hidden).length,
+      };
+    },
+  };
+}
+
 function readAiSummary(): PanelAi & {
   gatewayConfigured: boolean;
   brapiConfigured: boolean;
@@ -92,6 +132,7 @@ function readAiSummary(): PanelAi & {
       ...(cfg.classifierEnabled ? { classifier: shortModelName(cfg.classifierModel) } : {}),
     },
     tavilyKeys: cfg.tavilyApiKeys.length,
+    providers: aiProviderNames(cfg.credentials),
     ...(error ? { error } : {}),
     gatewayConfigured: Boolean(cfg.gateway),
     brapiConfigured: Boolean(cfg.brapiToken),
@@ -275,6 +316,14 @@ async function main(): Promise<void> {
     return;
   }
   const { config, commandsPath } = await readConfig(root);
+  let instanceLock: InstanceLockHandle | undefined;
+  try {
+    instanceLock = await acquireInstanceLock();
+  } catch (error) {
+    emit('erro', explain(error));
+    process.exitCode = 1;
+    return;
+  }
   let shown = false;
   let closing = false;
   const logger = SDK.createLogger({
@@ -361,12 +410,18 @@ async function main(): Promise<void> {
       bot.off(SDK.Events.ShardResumed, onResume);
       emit('saindo', 'encerrando');
       stopNewbieRoleSweeper();
-      stopDashboardApi();
+      await stopDashboardApi();
       await watcher?.close();
       try {
         await bot.destroy({ timeoutMs: 5_000 });
       } finally {
-        await bot.options.store?.close?.();
+        try {
+          await bot.options.store?.close?.();
+        } finally {
+          // Em SIGKILL isto não roda; na próxima subida o PID morto é detectado
+          // e o lock obsoleto é substituído pelo acquireInstanceLock.
+          await instanceLock?.release();
+        }
       }
     })();
     return stop;
@@ -391,6 +446,7 @@ async function main(): Promise<void> {
       await stop;
       return;
     }
+    startDashboardApi(createDashboardBridge(bot));
     show();
     if (mode === 'dev') watcher = watchProject(root, commandsPath, (files) => applyChanges(root, bot, commandsPath, shellEnv, files));
     if (mode === 'start' && process.env.AUTO_UPDATE === '1') {
@@ -405,8 +461,9 @@ async function main(): Promise<void> {
       return;
     }
     stopNewbieRoleSweeper();
-    stopDashboardApi();
+    await stopDashboardApi();
     await bot.destroy().catch(() => undefined);
+    await instanceLock?.release().catch(() => undefined);
     const detail = explain(error);
     // O await bot.destroy() drena os reports do gateway — é o que faz a identidade bater.
     if (error === reported || detail === reportedDetail || gatewayDetail(error) === reportedDetail) {

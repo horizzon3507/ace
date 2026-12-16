@@ -1,6 +1,5 @@
 import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore } from './src/ai/state.js';
-import { startDashboardApi } from './src/dashboard-api.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { bindGuildLogs } from './src/guild-logs.js';
@@ -57,39 +56,6 @@ export default defineConfig({
     bindLogTransport(bot.transport);
     bindNewbieStore(bot.store);
     bindAiStore(bot.store);
-    startDashboardApi({
-      store: bot.store,
-      hasGuild: (guildID) => Boolean(bot.client.guilds?.has(guildID) || bot.client.guilds?.cache?.has(guildID)),
-      getBotUser: () => (bot.client.user ? { id: bot.client.user.id, username: bot.client.user.username } : null),
-      listChannels: async (guildID) => {
-        const list = await bot.resources.channels.list(guildID);
-        return list.map((c) => ({
-          id: c.id,
-          name: c.name,
-          type: c.type,
-          position: c.position,
-        }));
-      },
-      listRoles: async (guildID) => {
-        const list = await bot.resources.roles.list(guildID);
-        return list.map((r) => ({
-          id: r.id,
-          name: r.name,
-          color: r.color,
-          position: r.position,
-          managed: r.managed,
-        }));
-      },
-      sendMessage: (channelID, payload) => bot.transport.send(channelID, payload),
-      getStatus: () => {
-        const ping = bot.transport.ping;
-        return {
-          guilds: bot.client.guilds?.size ?? 0,
-          ping: Number.isFinite(ping) && ping >= 0 ? Math.round(ping) : null,
-          commandsCount: bot.listCommands().filter((c) => !c.hidden).length,
-        };
-      },
-    });
     startNewbieRoleSweeper(bot.resources, {
       onRemoved(entry) {
         logInteraction({
@@ -129,19 +95,18 @@ export default defineConfig({
       const me = bot.client.user;
       if (!me || message.author.bot || !message.content) return;
       const startedAt = performance.now();
-      const inputSize = payloadByteSize(message.content);
-      const author = message.author.globalName || message.author.username;
       const mentioned = message.mentions.some((user) => user.id === me.id);
       if (isBareMention(message.content, me.id, mentioned)) {
         const p = await guildPrefix(message.guildId) ?? prefix();
         const replyText = mentionMessage(p);
         await message.reply(replyText, { ping: false });
+        const author = message.author.globalName || message.author.username;
         logInteraction({
           label: 'mencao',
           name: '@Ace',
           status: 'ok',
           ms: Math.max(0.1, performance.now() - startedAt),
-          inputBytes: inputSize.bytes,
+          inputBytes: payloadByteSize(message.content).bytes,
           outputBytes: payloadByteSize(replyText).bytes,
           ...(author ? { author } : {}),
         });
@@ -152,18 +117,20 @@ export default defineConfig({
         const missing = unknownCommandMessage(message.content, p, getCommandNames());
         if (missing) {
           await message.reply(missing, { ping: false });
+          const author = message.author.globalName || message.author.username;
           logInteraction({
             label: 'comando',
             name: message.content.slice(0, 32).split(/\s+/)[0] ?? p,
             status: 'desconhecido',
             ms: Math.max(0.1, performance.now() - startedAt),
-            inputBytes: inputSize.bytes,
+            inputBytes: payloadByteSize(message.content).bytes,
             outputBytes: payloadByteSize(missing).bytes,
             ...(author ? { author } : {}),
           });
         }
         return;
       }
+      if (message.guildId && !mentioned && message.referencedMessage?.author?.id !== me.id) return;
       await handleAiMessage(message, bot, { commandPrefix: p });
     });
 
@@ -175,20 +142,10 @@ export default defineConfig({
         grantNewbieRole(member).catch(() => ({ granted: false })),
         logMemberJoin(member).catch(() => false),
       ]);
-      if (granted) {
+      for (const [label, applied] of [['autorole', granted], ['novato', newbie.granted]] as const) {
+        if (!applied) continue;
         logInteraction({
-          label: 'autorole',
-          name: 'join',
-          status: 'ok',
-          ms: Math.max(0.1, performance.now() - startedAt),
-          inputBytes: Buffer.byteLength(input, 'utf8'),
-          outputBytes: 0,
-          ...(member.user?.username ? { author: member.user.username } : {}),
-        });
-      }
-      if (newbie.granted) {
-        logInteraction({
-          label: 'novato',
+          label,
           name: 'join',
           status: 'ok',
           ms: Math.max(0.1, performance.now() - startedAt),
