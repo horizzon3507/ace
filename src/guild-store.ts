@@ -1,4 +1,5 @@
 import type { Store } from 'yuzuha';
+import { readVariable } from './variables.js';
 
 const DEFAULT_MAX_CACHE = 2_000;
 
@@ -27,7 +28,6 @@ export function createGuildVariableStore<T>(
   const maxCache = Math.max(1, Math.floor(options.maxCache ?? DEFAULT_MAX_CACHE));
 
   let store: Store | undefined;
-  let epoch = 0;
   const cache = new Map<string, T | null>();
   const inFlight = new Map<string, Promise<T | undefined>>();
 
@@ -46,6 +46,10 @@ export function createGuildVariableStore<T>(
 
   return {
     bind(next: Store | undefined): void {
+      if (next !== store) {
+        inFlight.clear();
+        cache.clear();
+      }
       store = next;
     },
 
@@ -62,16 +66,11 @@ export function createGuildVariableStore<T>(
       const pending = inFlight.get(guildID);
       if (pending) return pending;
 
-      const lookupEpoch = epoch;
-      const task = (async () => {
-        const key = variableKey(guildID);
-        const stored = active.readVariable
-          ? await active.readVariable(key, Date.now)
-          : await active.read((state) => state.variables[key]);
-        const resolved = normalize(stored);
-        if (epoch === lookupEpoch) writeCache(guildID, resolved ?? null);
+      const task: Promise<T | undefined> = readVariable(active, variableKey(guildID)).then((raw) => {
+        const resolved = normalize(raw);
+        if (inFlight.get(guildID) === task) writeCache(guildID, resolved ?? null);
         return resolved;
-      })().finally(() => {
+      }).finally(() => {
         if (inFlight.get(guildID) === task) inFlight.delete(guildID);
       });
       inFlight.set(guildID, task);
@@ -79,12 +78,12 @@ export function createGuildVariableStore<T>(
     },
 
     setCache(guildID: string, value: T | undefined): void {
-      epoch += 1;
+      inFlight.delete(guildID);
       writeCache(guildID, value ?? null);
     },
 
     clearCache(): void {
-      epoch += 1;
+      inFlight.clear();
       cache.clear();
     },
 

@@ -172,4 +172,74 @@ describe('createGuildVariableStore', () => {
     assert.equal(await gv.read('g-2'), 'after-clear');
     assert.equal(reads2, 2);
   });
+
+  it('troca de store invalida leitura pendente: leitura nova completa antes e antiga ainda retorna ao caller', async () => {
+    let releaseOld!: () => void;
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    const oldStore = {
+      async readVariable() {
+        await oldGate;
+        return 'old-value';
+      },
+    } as unknown as Store;
+    let newReads = 0;
+    const newStore = {
+      async readVariable() {
+        newReads += 1;
+        return 'new-value';
+      },
+    } as unknown as Store;
+
+    const gv = createGuildVariableStore<string>({
+      name: 'rebind',
+      normalize: (raw) => (typeof raw === 'string' ? raw : undefined),
+    });
+    gv.bind(oldStore);
+    const oldCaller = gv.read('g-rebind');
+
+    gv.bind(newStore);
+    assert.equal(await gv.read('g-rebind'), 'new-value');
+    assert.equal(newReads, 1);
+
+    releaseOld();
+    assert.equal(await oldCaller, 'old-value');
+    assert.equal(await gv.read('g-rebind'), 'new-value');
+    assert.equal(newReads, 1);
+  });
+
+  it('clearCache durante leitura pendente permite leitura fresca imediata sem perder o resultado do caller antigo', async () => {
+    let releaseOld!: () => void;
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    let reads = 0;
+    const store = {
+      async readVariable() {
+        reads += 1;
+        if (reads === 1) {
+          await oldGate;
+          return 'pending-old';
+        }
+        return 'fresh-after-clear';
+      },
+    } as unknown as Store;
+
+    const gv = createGuildVariableStore<string>({
+      name: 'clear-pending',
+      normalize: (raw) => (typeof raw === 'string' ? raw : undefined),
+    });
+    gv.bind(store);
+    const oldCaller = gv.read('g-clear');
+    gv.clearCache();
+
+    assert.equal(await gv.read('g-clear'), 'fresh-after-clear');
+    assert.equal(reads, 2);
+
+    releaseOld();
+    assert.equal(await oldCaller, 'pending-old');
+    assert.equal(await gv.read('g-clear'), 'fresh-after-clear');
+    assert.equal(reads, 2);
+  });
 });
