@@ -19,12 +19,3 @@ export const aceBrandHex = Object.freeze({
   canaryLight: "#f9c697",
   electric: "#165df5",
 } as const);
-
-export type AceBrandHex = typeof aceBrandHex;
-
-/** "ace-blue" | "#648de5" | token de marca do kit → hex; senão, devolve a entrada. */
-export function aceHex(token: string): string {
-  const key = token.trim().toLowerCase().replace(/^--ace-/, "").replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-  const found = (aceBrandHex as Record<string, string>)[key];
-  return found ?? token;
-}

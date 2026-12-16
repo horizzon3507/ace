@@ -1,0 +1,45 @@
+/* Scoped base for Ace UI. Resets inside .ace-ui only; imported before the components. */
+
+[data-system="ace-ui"], .ace-ui {
+  background: var(--page);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  font-weight: var(--weight-normal);
+  text-wrap: pretty;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+}
+/* The same four dark selectors as tokens.css, so native controls and scrollbars turn dark with the tokens. */
+[data-system="ace-ui"][data-theme="dark"], .ace-ui[data-theme="dark"], [data-theme="dark"] [data-system="ace-ui"], [data-theme="dark"] .ace-ui { color-scheme: dark; }
+@layer base {
+  .ace-ui :where(*, ::before, ::after), [data-system="ace-ui"] :where(*, ::before, ::after) { box-sizing: border-box; border: 0 solid var(--line); margin: 0; padding: 0; }
+  .ace-ui :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd, pre) { margin: 0; font: inherit; }
+  .ace-ui :where(ul, ol) { list-style: none; }
+  .ace-ui :where(a) { color: inherit; text-decoration: inherit; }
+  .ace-ui :where(button, input, select, textarea) { font: inherit; letter-spacing: inherit; color: inherit; background: transparent; }
+  .ace-ui :where(button, [role="button"]) { cursor: pointer; }
+  .ace-ui :where(button:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
+  .ace-ui :where(img, video, canvas, svg) { display: block; max-width: 100%; }
+  .ace-ui :where(table) { border-collapse: collapse; }
+  .ace-ui :where(code, kbd, samp, pre) { font-family: var(--font-mono); }
+  .ace-ui :where(td, th, time, data, output) { font-variant-numeric: tabular-nums; }
+  .ace-ui :where(a, button, summary, input, select, textarea, label, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"]) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
+  .ace-ui :where(*, ::before, ::after), [data-system="ace-ui"] :where(*, ::before, ::after) { outline-color: var(--ring); }
+}
+.ace-ui ::selection { background: var(--accent); color: var(--on-accent); }
+.ace-ui :where(*):is(:focus-visible, [data-force-focus-visible]) { outline: var(--line-focus) solid var(--ring); outline-offset: var(--focus-offset); }
+.ace-ui, .ace-ui * { scrollbar-color: var(--scrollbar-thumb) transparent; }
+
+/* iOS Safari zooms the page when a field under 16px takes focus. On a coarse pointer every text field is at least 16px. */
+@media (pointer: coarse) {
+  .ace-ui input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="file"]),
+  .ace-ui textarea,
+  .ace-ui select { font-size: max(16px, 1em); }
+}

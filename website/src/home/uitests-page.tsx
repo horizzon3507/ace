@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import "./pages.css";
+import { copyText } from "@/lib/clipboard";
 import { aceBrandHex } from "@/brand/ace-brand";
 import {
   AceBadge,
@@ -18,6 +20,7 @@ import {
   ACE_STUDIO_STATES,
   ACE_STUDIO_STATE_LABEL,
   ACE_STUDIO_STATE_USAGE,
+  AceIdleSvg,
   AceStudioSvg,
   type AceExpressionId,
   type AceGazeMode,
@@ -26,22 +29,12 @@ import {
   type AceStudioState,
 } from "./ace-studio";
 import { ArrowUpRightIcon } from "./icons";
-import "@/brand/ace-ui.css";
-import {
-  ACE_OPEN_DEFINITION,
-  ACE_OPEN_STATE_LABEL,
-  ACE_OPEN_STATE_USAGE,
-  ACE_OPEN_STATES,
-  AceOpenSvg,
-  type AceOpenMood,
-  type AceOpenState,
-} from "./ace-open-studio";
 import "./uitests.css";
 
 /* Ace Brandkit — uma marca, duas superfícies.
-   00 Tese · 01 Núcleo (primitivas + papéis + espelho do bot) · 02 O Ace (spec)
-   Bot (open) · 03 Superfície Bot · 04 Superfície Site
-   05 Sistema e regras · Apêndice: Estúdio interativo.
+   00 Tese · 01 Núcleo (primitivas + papéis + espelho do bot)
+   02 Superfície Bot · 03 Superfície Site
+   04 Sistema e regras · Apêndice: Estúdio interativo.
    Fonte única: ace-brand.css / ace-brand.ts; o bot lê o espelho em src/brand.ts. */
 
 type Hue = "ace" | "canary" | "electric";
@@ -158,7 +151,6 @@ const STUDIO_COLORS: readonly { readonly label: string; readonly hex: string }[]
   { label: "Instável", hex: aceBrandHex.unstable },
 ];
 
-const EXPRESSION_IDS = ACE_EXPRESSION_IDS;
 const STUDIO_EXPRESSION_IDS = ACE_EXPRESSION_IDS.filter((id) => id !== "working");
 
 const GAZE_OPTIONS: readonly (readonly [string, AceGazeMode])[] = [
@@ -190,7 +182,7 @@ function AceStudioSection() {
   // Apêndice interativo: estado isolado — arrastar o olhar não rerenderiza o kit.
   const [expression, setExpression] = useState<AceExpressionId>("normal");
   const [studioState, setStudioState] = useState<AceStudioState>("idle");
-  const [gestureMode, setGestureMode] = useState<StudioGesture>("breathe");
+  const [gestureMode, setGestureMode] = useState<StudioGesture>("none");
   const [studioColor, setStudioColor] = useState<string>(aceBrandHex.blue);
   const [gazeMode, setGazeMode] = useState<AceGazeMode>("auto");
   const [gaze, setGaze] = useState<readonly [number, number]>([0, 0]);
@@ -199,10 +191,12 @@ function AceStudioSection() {
   const [blink, setBlink] = useState(true);
   const [blinkAt, setBlinkAt] = useState(0);
   const [blinkHeld, setBlinkHeld] = useState(false);
+  const [fastMode, setFastMode] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const gesture = gestureMode === "excited" ? "excited" : gestureMode === "sleepy" ? "sleepy" : null;
   const breathe = gestureMode === "breathe";
+  const lookSpeed = fastMode ? "fast" : "normal";
 
   useEffect(() => () => {
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -213,7 +207,7 @@ function AceStudioSection() {
   }, []);
 
   const copyColor = useCallback(async () => {
-    try { await navigator.clipboard.writeText(studioColor); } catch { /* sem permissão: o toast avisa */ }
+    if (!(await copyText(studioColor))) return;
     setCopied(true);
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     copyTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
@@ -224,8 +218,7 @@ function AceStudioSection() {
       index="A"
       kicker="Apêndice · Estúdio interativo"
       title="Mexa no Ace"
-      lede="Ferramenta, não abertura: expressão, cor de estado e olhar ao vivo. A spec fica na seção 02 — aqui é só para testar."
-      note="Arrastar no palco ou usar as setas move o olhar no modo manual; 0 centra."
+      lede="Ferramenta, não abertura: expressão, cor de estado e olhar ao vivo — aqui é só para testar."
     >
       <div className="uit-studio">
         <div className="uit-stage-col">
@@ -241,6 +234,7 @@ function AceStudioSection() {
               blink={blink}
               breathe={breathe}
               gesture={gesture}
+              lookSpeed={lookSpeed}
               state={studioState}
               size={450}
               onGazeChange={setStudioGaze}
@@ -248,7 +242,11 @@ function AceStudioSection() {
           </div>
           <div className="uit-studio-info">
             <b>{studioState === "idle" ? ACE_EXPRESSION_LABEL[expression] : ACE_STUDIO_STATE_LABEL[studioState]}</b>
-            <span>{studioState === "idle" ? ACE_EXPRESSION_USAGE[expression] : ACE_STUDIO_STATE_USAGE[studioState]}</span>
+            <span>
+              {studioState === "idle"
+                ? ACE_EXPRESSION_USAGE[expression]
+                : ACE_STUDIO_STATE_USAGE[studioState]}
+            </span>
             <span className="uit-studio-info-hex">{studioColor}</span>
           </div>
         </div>
@@ -388,6 +386,14 @@ function AceStudioSection() {
                 <input type="checkbox" checked={blink} onChange={(e) => setBlink(e.target.checked)} />
                 Piscar automático
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={fastMode}
+                  onChange={(e) => setFastMode(e.target.checked)}
+                />
+                Fast mode
+              </label>
               <span className="uit-studio-blink-actions">
                 <AceButton size="sm" variant="outline" onClick={() => setBlinkAt(performance.now())}>
                   Piscar agora
@@ -438,137 +444,6 @@ function AceStudioSection() {
   );
 }
 
-function ExpressionGallery() {
-  // Spec não-interativa do personagem: cada expressão com o seu uso oficial.
-  const [active, setActive] = useState<AceExpressionId>("feliz");
-  return (
-    <div className="uit-spec-expressoes">
-      <div className="uit-spec-stage">
-        <AceStudioSvg
-          expression={active}
-          color={aceBrandHex.blue}
-          gazeMode="auto"
-          gaze={[0, 0]}
-          pose="ass"
-          blink
-          breathe
-          size={240}
-        />
-        <p className="uit-spec-stage-cap">
-          <b>{ACE_EXPRESSION_LABEL[active]}</b>
-          <span>{ACE_EXPRESSION_USAGE[active]}</span>
-        </p>
-      </div>
-      <ul className="uit-spec-list">
-        {EXPRESSION_IDS.map((id) => (
-          <li key={id}>
-            <button
-              type="button"
-              aria-pressed={active === id}
-              onClick={() => setActive(id)}
-            >
-              <span>{ACE_EXPRESSION_LABEL[id]}</span>
-              <small>{ACE_EXPRESSION_USAGE[id]}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="uit-note">
-        Esfera na cor do estado; olhos sempre Eye White (<code>--ace-eye</code>). Pose “assinatura” (ass) é a
-        canônica; “frontal” (fro) só para avatar/sistema.
-      </p>
-    </div>
-  );
-}
-
-function OpenAceStudio() {
-  // Bot no molde open-bot-avatar: definição = path + olhos; estado/mood são pose.
-  const [state, setState] = useState<AceOpenState>("working");
-  const [mood, setMood] = useState<AceOpenMood>("neutral");
-  const [follow, setFollow] = useState(true);
-
-  return (
-    <div className="uit-round">
-      <div className="uit-round-stage">
-        <AceOpenSvg
-          definition={ACE_OPEN_DEFINITION}
-          state={state}
-          mood={mood}
-          color={aceBrandHex.blue}
-          eyeColor={aceBrandHex.eye}
-          size={320}
-          followPointer={follow}
-        />
-        <p className="uit-spec-stage-cap">
-          <b>{ACE_OPEN_STATE_LABEL[state]}</b>
-          <span>{ACE_OPEN_STATE_USAGE[state]}{mood === "happy" ? " · mood happy" : ""}</span>
-        </p>
-      </div>
-
-      <div className="uit-panel">
-        <fieldset className="uit-group">
-          <legend>Estado — o que o bot está fazendo</legend>
-          <div className="uit-studio-chips" role="group" aria-label="Estado do bot open">
-            {ACE_OPEN_STATES.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={state === id}
-                onClick={() => setState(id)}
-              >
-                {ACE_OPEN_STATE_LABEL[id]}
-              </button>
-            ))}
-          </div>
-          <p className="uit-field-hint">
-            <code>working</code> balança trabalhando com o olhar dartindo e, a cada ~7,5s, fitas varrem ao redor do
-            corpo; <code>done</code> celebra em voltas; <code>thinking</code> e <code>blocked</code> trocam o corpo
-            pela marca.
-          </p>
-        </fieldset>
-
-        <fieldset className="uit-group">
-          <legend>Mood — como ele se sente</legend>
-          <div className="uit-studio-chips" role="group" aria-label="Mood do bot open">
-            {(["neutral", "happy"] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={mood === id}
-                onClick={() => setMood(id)}
-              >
-                {id === "happy" ? "Happy" : "Neutral"}
-              </button>
-            ))}
-          </div>
-          <p className="uit-field-hint">
-            Mood veste os olhos por cima de qualquer estado — menos quando a marca substitui o corpo.
-          </p>
-        </fieldset>
-
-        <fieldset className="uit-group">
-          <legend>Olhar</legend>
-          <div className="uit-studio-toggles">
-            <label>
-              <input
-                type="checkbox"
-                checked={follow}
-                onChange={(e) => setFollow(e.target.checked)}
-              />
-              Seguir o cursor
-            </label>
-          </div>
-          <p className="uit-field-hint">
-            Definição: <code>ace-open-studio.tsx</code> — ovo redondo em 100×100, olhos em (50, 50), espaçamento
-            16, escala 1.15, validada pelo <code>validateAvatar</code>. O leve ovo (em vez de círculo perfeito) é
-            o que dá volume ao girar; trocar o path troca o bot, o renderer oficial não muda.
-          </p>
-        </fieldset>
-      </div>
-    </div>
-  );
-}
-
 function BotSurfaceDemo() {
   const [stateId, setStateId] = useState("primary");
   const current = BOT_STATES.find((s) => s.id === stateId) ?? BOT_STATES[0]!;
@@ -576,7 +451,7 @@ function BotSurfaceDemo() {
     <div className="uit-bot-demo">
       <div className="uit-embed" style={{ "--embed-accent": current.hex } as CSSProperties}>
         <span className="uit-embed-author">
-          <img src="./assets/ace.svg" alt="" width={20} height={20} />
+          <AceIdleSvg size={20} decorative />
           Ace <span className="uit-note" style={{ margin: 0 }}>· agora</span>
         </span>
         <strong>Comando executado</strong>
@@ -643,10 +518,10 @@ function SiteSurfaceDemo({
           <AceBadge variant="outline">Outline</AceBadge>
         </div>
         <div className="uit-row">
-          <AceChip pressed={chips.mod} onPressedChange={(v) => setChips((c) => ({ ...c, mod: v }))}>
+          <AceChip indicator="glyph" pressed={chips.mod} onPressedChange={(v) => setChips((c) => ({ ...c, mod: v }))}>
             Moderação
           </AceChip>
-          <AceChip pressed={chips.ia} onPressedChange={(v) => setChips((c) => ({ ...c, ia: v }))}>
+          <AceChip indicator="glyph" pressed={chips.ia} onPressedChange={(v) => setChips((c) => ({ ...c, ia: v }))}>
             Agente de IA
           </AceChip>
           <span className="uit-row" style={{ gap: 8 }}>
@@ -702,14 +577,11 @@ function SiteSurfaceDemo({
           da camada.
         </p>
         <div className="uit-row uit-dark-stage">
-          <a className="pill pill-primary" href={ACE_META.inviteUrl} target="_blank" rel="noopener noreferrer">
+          <a className="pill pill-solid" href={ACE_META.inviteUrl} target="_blank" rel="noopener noreferrer">
             Adicionar ao Fluxer
           </a>
-          <a className="pill pill-light" href="#/comandos">
-            Explorar comandos
-          </a>
-          <a className="text-link" href="#/comandos" style={{ color: "#ffffff", borderBottomColor: "rgba(255,255,255,0.4)" }}>
-            Ver comandos <ArrowUpRightIcon />
+          <a className="pill pill-ghost" href="#/comandos">
+            Explorar comandos <ArrowUpRightIcon />
           </a>
         </div>
         <div className="uit-row uit-hero-row">
@@ -722,8 +594,8 @@ function SiteSurfaceDemo({
           <AceCardText>O glow como acento único: ação primária ou cartão em destaque.</AceCardText>
         </AceCard>
         <p className="uit-note">
-          O pill do hero usa hex chapado no <code>home.css</code>; aqui em cima ele segue <code>--ace-accent</code>{" "}
-          só dentro desta página, para o hue valer como spec.
+          O pill do hero é branco chapado no <code>home.css</code> para destacar do céu azul; o acento azul fica
+          para superfícies claras.
         </p>
       </div>
     </div>
@@ -736,7 +608,7 @@ export function UiTestsPage() {
   const [chips, setChips] = useState<Record<string, boolean>>({ mod: true, ia: false });
 
   return (
-    <main id="conteudo" className="uitests ace-ui" data-hue={hue} tabIndex={-1}>
+    <main id="conteudo" className="uitests" data-hue={hue} tabIndex={-1}>
       <div className="uit-wrap">
         {/* 00 — Tese */}
         <header className="uit-hero">
@@ -794,11 +666,9 @@ export function UiTestsPage() {
               <nav className="uit-index" aria-label="Índice do brandkit">
                 {([
                   ["uit-nucleo", "01 Núcleo"],
-                  ["uit-o-ace", "02 O Ace"],
-                  ["uit-open", "Bot (open)"],
-                  ["uit-superficie-bot", "03 Bot"],
-                  ["uit-superficie-site", "04 Site"],
-                  ["uit-sistema", "05 Sistema"],
+                  ["uit-superficie-bot", "02 Bot"],
+                  ["uit-superficie-site", "03 Site"],
+                  ["uit-sistema", "04 Sistema"],
                   ["uit-apendice", "Apêndice"],
                 ] as const).map(([target, label]) => (
                   <button
@@ -901,34 +771,10 @@ export function UiTestsPage() {
           </p>
         </Section>
 
-        {/* 02 — O Ace */}
-        <Section
-          id="uit-o-ace"
-          index="02"
-          kicker="O Ace"
-          title="O personagem é a marca"
-          lede="Esfera Ace Blue, cor de estado e olhos Eye White. Cada expressão tem um uso oficial — não é enfeite, é vocabulário."
-          note="A esfera base é sempre Ace Blue (brand.primary); online/erro/instável são estados, não o corpo. A expressão segue o evento. Electric nunca entra aqui — é cor de UI."
-        >
-          <ExpressionGallery />
-        </Section>
-
-        {/* Bot (open) — renderer completo no molde deles */}
-        <Section
-          id="uit-open"
-          index="02·"
-          kicker="Bot (open)"
-          title="Um bot no molde open-bot-avatar"
-          lede="O terceiro corpo — o fiel: monta o renderer oficial do open-bot-avatar (volume 3D inferido pela silhueta, olhos que morpham entre pill, arco e fenda, fitas varrendo o corpo no working e celebrando no done) a partir da definição redonda do Ace."
-          note="Componente em home/ace-open-studio.tsx sobre o pacote open-bot-avatar (MIT) — sem reimplementação. Trocar de bot é trocar a definição; o motor de pose/olhos/marcas/fitas não muda."
-        >
-          <OpenAceStudio />
-        </Section>
-
-        {/* 03 — Superfície Bot */}
+        {/* 02 — Superfície Bot */}
         <Section
           id="uit-superficie-bot"
-          index="03"
+          index="02"
           kicker="Superfície Bot"
           title="A marca reduzida ao embed"
           lede="No Fluxer, a identidade é: faixa lateral em brand.primary, autor com avatar, a imagem do recurso. Sem gradiente, sem dither, sem Electric — cor plana e estado."
@@ -936,10 +782,10 @@ export function UiTestsPage() {
           <BotSurfaceDemo />
         </Section>
 
-        {/* 04 — Superfície Site */}
+        {/* 03 — Superfície Site */}
         <Section
           id="uit-superficie-site"
-          index="04"
+          index="03"
           kicker="Superfície Site"
           title="A UI no azul do hero; o Ace, intacto"
           lede="Botões, foco, badges e ação falam Electric (--ace-accent) no site inteiro — comandos e dashboard inclusive. A esfera do personagem continua Ace Blue: o hero veste a página, não o Ace. Halftone/dither seguem só na abertura."
@@ -947,10 +793,10 @@ export function UiTestsPage() {
           <SiteSurfaceDemo events={events} setEvents={setEvents} chips={chips} setChips={setChips} />
         </Section>
 
-        {/* 05 — Sistema e regras */}
+        {/* 04 — Sistema e regras */}
         <Section
           id="uit-sistema"
-          index="05"
+          index="04"
           kicker="Sistema e regras"
           title="Tipo, componentes e o que nunca fazer"
           lede="Geist é a voz escrita do Ace; os componentes são os papéis acima vestidos. As regras fecham o kit: o que é padrão, o que é camada e o que é proibido."

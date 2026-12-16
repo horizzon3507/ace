@@ -1,0 +1,135 @@
+/* Ace UI tokens, bound to the Ace brandkit (src/brand/ace-brand.css).
+   Brand primitives live in ace-brand.css (--ace-*); here they become UI roles.
+   A white page, warm-grey surfaces, near-black text, and Ace Blue as the one accent.
+
+   Rules
+   - The accent is for the primary action, the chosen thing, a highlight and focus. Never a page, card or
+     section background. Everything else is white, warm grey and ink.
+   - Text on the accent is --on-accent, near-black, in both themes.
+   - Status keeps its own hues (green, amber, red).
+   - Components read roles, never hex and never a dark: variant. The dark theme redefines the roles.
+   - Font: Geist (brandkit, via @fontsource-variable/geist). */
+
+[data-system="ace-ui"], .ace-ui {
+  /* == Surfaces == */
+  --page: #ffffff;
+  --surface: #f6f5f2;
+  --surface-2: #efeeea;
+  --raised: #ffffff;
+  --field: #f6f5f2;
+
+  /* == Text == */
+  --fg: #0f0f0d;
+  --fg-2: #4a4943;
+  --fg-3: #6b6a63;
+  --fg-disabled: #a6a49b;
+  --fg-inverse: #ffffff;
+  --on-accent: #0f0f0d;
+
+  /* == Lines == */
+  --line: #e6e4df;
+  --line-strong: #cfcdc6;
+  --control: #85827a;
+
+  /* == Solid ink == */
+  --ink: #0f0f0d;
+  --ink-hover: #2a2a26;
+  --ink-active: #3f3f3a;
+
+  /* == Accent: Ace Blue == */
+  --accent: var(--ace-accent);
+  --accent-hover: var(--ace-accent-hover);
+  --accent-active: var(--ace-accent-active);
+  --accent-wash: var(--ace-accent-wash);
+  --accent-line: var(--ace-accent-line);
+  --ring: var(--accent-line);
+
+  /* == Status: mark, tint and text step == */
+  --success: #1e8e4a;
+  --success-tint: #e5f5ea;
+  --success-text: #17703a;
+  --danger: #d93636;
+  --danger-tint: #fdebeb;
+  --on-danger: #ffffff;
+  --danger-text: #b42323;
+
+  /* == Elevation == */
+  --shadow-ink: 40 36 20;
+  --shadow-card: 0 1px 2px rgb(var(--shadow-ink) / 0.06), 0 1px 1px rgb(var(--shadow-ink) / 0.04);
+
+  /* == Type == */
+  --font-sans: var(--ace-font-sans);
+  --font-mono: var(--ace-font-mono);
+  --text-sm: 14px;
+  --leading-normal: 1.5;
+  --weight-normal: 400;
+
+  /* == Size: the control height ramp == */
+  --control-sm: 32px;
+  --control-md: 40px;
+
+  /* == Radius == */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-field: 12px;
+  --radius-panel: 16px;
+  --radius-control: 999px;
+
+  /* == Motion == */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-spin: 900ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --scale-press: 0.98;
+
+  /* == Focus == */
+  --focus-offset: 2px;
+  --line-focus: 2px;
+  --scrollbar-thumb: var(--line-strong);
+}
+
+[data-system="ace-ui"][data-theme="dark"], .ace-ui[data-theme="dark"], [data-theme="dark"] [data-system="ace-ui"], [data-theme="dark"] .ace-ui {
+  --page: #0e0e0c;
+  --surface: #1a1a17;
+  --surface-2: #262622;
+  --raised: #1f1f1c;
+  --field: #1a1a17;
+
+  --fg: #f4f3ee;
+  --fg-2: #c9c7be;
+  --fg-3: #9a9890;
+  --fg-disabled: #5e5d57;
+  --fg-inverse: #0f0f0d;
+  --on-accent: #0f0f0d;
+
+  --line: #2e2e29;
+  --line-strong: #3f3f39;
+  --control: #8a8880;
+
+  --ink: #f4f3ee;
+  --ink-hover: #e1dfd7;
+  --ink-active: #cfcdc4;
+
+  --accent: var(--ace-accent);
+  --accent-hover: var(--ace-accent-hover);
+  --accent-active: var(--ace-accent-active);
+  --accent-wash: var(--ace-accent-wash);
+  --accent-line: var(--ace-accent-line);
+
+  --success: #4ade80;
+  --success-tint: #12281a;
+  --success-text: #6ee79b;
+  --danger: #e5484d;
+  --danger-tint: #2d1415;
+  --on-danger: #0f0f0d;
+  --danger-text: #ff8a8a;
+
+  --shadow-ink: 0 0 0;
+  --shadow-card: 0 1px 2px rgb(var(--shadow-ink) / 0.4);
+}
+
+/* Reduced motion zeroes every duration except the spinner, the only signal that work is running. */
+@media (prefers-reduced-motion: reduce) {
+  [data-system="ace-ui"], .ace-ui { --dur-instant: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --scale-press: 1; }
+}

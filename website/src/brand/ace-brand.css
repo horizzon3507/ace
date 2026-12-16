@@ -5,8 +5,7 @@
 
    Primitivas --ace-*: cor crua do kit. Papéis semânticos (--ace-accent,
    --ace-accent-hover...) resolvem claro/escuro. ace-ui.css consome estes nomes —
-   retunar a marca é trocar aqui. (O Lime é legado em extinção: sai do playground
-   e do dashboard conforme ace-ui.css assumir.)
+   retunar a marca é trocar aqui.
 
    Canary (#F5841F) é canal, não padrão: só entra via [data-hue="canary"]
    (ver home/uitests.css) ou em src/brand.ts como brand.canary. */

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { aceBrandHex } from "@/brand/ace-brand";
 import { aceRoundDoneRibbon, aceRoundWorkingRibbon, ribbonDash, shadeHex } from "./ace-round-studio";
 
 /* Ace Studio em SVG vetorial: esfera e olhos como paths/polígonos projetados
@@ -73,8 +74,6 @@ export const ACE_EXPRESSION_IDS = [
   "instavel", "working",
 ] as const satisfies readonly AceExpressionId[];
 
-export const ACE_WORKING_EXPRESSION_ID = "working" as const satisfies AceExpressionId;
-
 export const ACE_EXPRESSIONS: Record<AceExpressionId, (s: number) => Poly[]> = {
   normal: () => cap(RU, HH),
   feliz: () => stk(HAPPY),
@@ -92,7 +91,7 @@ export const ACE_EXPRESSIONS: Record<AceExpressionId, (s: number) => Poly[]> = {
 };
 
 export const ACE_EXPRESSION_USAGE: Record<AceExpressionId, string> = {
-  normal: "Padrão; avatar; resposta neutra",
+  normal: "",
   feliz: "Comando concluído com sucesso",
   sonolento: "Ociosidade; modo de espera",
   surpreso: "Novo evento",
@@ -127,14 +126,6 @@ const POSE: Record<AcePoseId, readonly [number, number, number]> = {
   fro: [0.3, 0.24, -0.18],
 };
 
-function rot(x0: number, y0: number, z0: number, a: number, b: number, c: number): [number, number, number] {
-  let x = x0; let y = y0; let z = z0;
-  let t = x * Math.cos(c) - y * Math.sin(c); y = x * Math.sin(c) + y * Math.cos(c); x = t;
-  t = x * Math.cos(a) + z * Math.sin(a); z = -x * Math.sin(a) + z * Math.cos(a); x = t;
-  t = y * Math.cos(b) - z * Math.sin(b); z = y * Math.sin(b) + z * Math.cos(b); y = t;
-  return [x, y, z];
-}
-
 /* ViewBox lógico 0–100: a esfera ocupa R=44 no centro; os olhos são projetados
    da mesma forma 3D do Estúdio original, mas emitidos como <path> vetorial. */
 const VB = 100;
@@ -167,6 +158,17 @@ const spin360 = (age: number, cycle: number): number => {
   return k * k * (3 - 2 * k) * TAU;
 };
 
+const POLY_CACHE = new Map<string, readonly Poly[]>();
+function expressionPolys(ex: AceExpressionId, s: number): readonly Poly[] {
+  const key = `${ex}:${s}`;
+  let cached = POLY_CACHE.get(key);
+  if (!cached) {
+    cached = ACE_EXPRESSIONS[ex](s);
+    POLY_CACHE.set(key, cached);
+  }
+  return cached;
+}
+
 export function aceEyePaths(
   ex: AceExpressionId,
   poseId: AcePoseId,
@@ -175,16 +177,26 @@ export function aceEyePaths(
   yaw = 0,
 ): string[] {
   const pose = POSE[poseId];
-  const P: readonly [number, number, number] = [pose[0] + yaw + g[0] * 0.45, pose[1] - g[1] * 0.4, pose[2]];
+  const a = pose[0] + yaw + g[0] * 0.45;
+  const b = pose[1] - g[1] * 0.4;
+  const c = pose[2];
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const cb = Math.cos(b), sb = Math.sin(b);
+  const cc = Math.cos(c), sc = Math.sin(c);
   const paths: string[] = [];
   for (const s of [-1, 1]) {
-    for (const poly of ACE_EXPRESSIONS[ex](s)) {
+    for (const poly of expressionPolys(ex, s)) {
       let d = "";
       let n = 0;
       for (const [du, dv] of poly) {
         const u = s * U0 + du;
         const v = dv * q;
-        const [x, y, z] = rot(Math.sin(u) * Math.cos(v), Math.sin(v), Math.cos(u) * Math.cos(v), P[0], P[1], P[2]);
+        let x = Math.sin(u) * Math.cos(v);
+        let y = Math.sin(v);
+        let z = Math.cos(u) * Math.cos(v);
+        let t = x * cc - y * sc; y = x * sc + y * cc; x = t;
+        t = x * ca + z * sa; z = -x * sa + z * ca; x = t;
+        t = y * cb - z * sb; z = y * sb + z * cb; y = t;
         if (z < 0.02) continue;
         const px = CENTER + SPHERE_R * x;
         const py = CENTER + SPHERE_R * y;
@@ -195,6 +207,168 @@ export function aceEyePaths(
     }
   }
   return paths;
+}
+
+
+type AceFrame = {
+  readonly g: readonly [number, number];
+  readonly k: number;
+  readonly sc: number;
+  readonly t: number;
+  readonly exprAge: number;
+  readonly gestureAge: number;
+  readonly ribbonWeight: number;
+  readonly ribbonSweep: number;
+  readonly swell: number;
+  readonly still: boolean;
+};
+
+type AceDot = { readonly cx: number; readonly cy: number; readonly r: number };
+type AceBang = { readonly barW: number; readonly barH: number; readonly dotR: number; readonly barY: number; readonly dotY: number; readonly turnDeg: number };
+
+type AceGeometry = {
+  readonly bodyVisible: boolean;
+  readonly bodyTransform: string;
+  readonly sphereR: number;
+  readonly paths: readonly string[];
+  readonly thinking: boolean;
+  readonly blocked: boolean;
+  readonly dots: readonly AceDot[];
+  readonly bang: AceBang | null;
+  readonly showRibbon: boolean;
+  readonly ribbonScale: string;
+  readonly sweepDeg: number;
+  readonly ribbonWeight: number;
+};
+
+function computeAceGeometry(
+  frame: AceFrame,
+  expression: AceExpressionId,
+  pose: AcePoseId,
+  state: AceStudioState,
+  gesture: "excited" | "sleepy" | null,
+): AceGeometry {
+  const thinking = state === "thinking";
+  const blocked = state === "blocked";
+  const bodyVisible = !thinking && !blocked;
+  const t = frame.t;
+  let roll = 0;
+  let lift = 0;
+  let sx = 1;
+  let sy = 1;
+  let eyeNarrow = 1;
+  let donePulse = 1;
+  let yaw = 0;
+  let eyeGaze: readonly [number, number] = frame.g;
+  if (bodyVisible && !frame.still) {
+    if (state === "done") {
+      roll = 1.6 * Math.sin((TAU * t) / 6.6 + 2);
+      lift = -0.45 * (1 - Math.cos((TAU * t) / 4.25));
+      const breath = Math.sin((TAU * t) / 4.25 - Math.PI / 2);
+      sx = 1 - 0.008 * breath;
+      sy = 1 + 0.012 * breath;
+      lift -= 2.2 * frame.swell;
+      sy += 0.04 * frame.swell;
+      donePulse = 1 + 0.012 * Math.sin(TAU * t * 0.9);
+      if (frame.ribbonWeight > 0.01) {
+        yaw = frame.ribbonSweep / 3;
+        eyeGaze = [0, 0];
+      }
+    } else if (state === "waiting") {
+      const p = (((t % 6.5) + 6.5) % 6.5) / 6.5;
+      const sigh = Math.sin(TAU * Math.min(1, Math.max(0, p / 0.33)));
+      roll = 7 + 1.2 * Math.sin((TAU * t) / 6.4 + 2);
+      lift = -0.3 * (1 - Math.cos((TAU * t) / 6.5));
+      sy = 1 + 0.025 * sigh;
+      sx = 1 - 0.012 * sigh;
+      eyeNarrow = 0.47;
+      eyeGaze = [
+        Math.max(-1, Math.min(1, frame.g[0] + 0.5 + 0.15 * Math.sin((TAU * t) / 8.2))),
+        Math.max(-1, Math.min(1, frame.g[1] + 0.1)),
+      ];
+    } else if (gesture === "excited") {
+      const period = 0.92;
+      const gAge = frame.gestureAge;
+      const p = (((gAge % period) + period) % period) / period;
+      const air = 4 * p * (1 - p);
+      const land = Math.min(1, Math.max(0, 1 - Math.min(p, 1 - p) / 0.12));
+      lift = -3.2 * air;
+      sy = 1 - 0.09 * land + 0.03 * air;
+      sx = 1 + 0.07 * land - 0.015 * air;
+      roll = 4.5 * Math.sin((TAU * gAge) / (period * 2));
+      yaw = spin360(gAge, period);
+      eyeGaze = [0, 0];
+    } else if (gesture === "sleepy") {
+      roll = 6 + 1.4 * Math.sin((TAU * t) / 6);
+      lift = -0.2 * (1 - Math.cos((TAU * t) / 5));
+      eyeNarrow = 0.45;
+    } else if (state === "idle") {
+      const restBreath = Math.sin((TAU * t) / 3.4 - Math.PI / 2);
+      roll = 1.6 * Math.sin((TAU * t) / 5.3 + 2);
+      lift = -0.45 * (1 - Math.cos((TAU * t) / 3.4));
+      sx = 1 - 0.008 * restBreath;
+      sy = 1 + 0.012 * restBreath;
+    }
+  }
+  const paths = aceEyePaths(expression, pose, eyeGaze, (1 - 0.93 * frame.k) * eyeNarrow, yaw);
+  const radiusScale = state === "done" ? frame.sc * donePulse : frame.sc;
+  const sphereR = SPHERE_R * radiusScale;
+  const showRibbon = (state === "working" || state === "done") && frame.ribbonWeight > 0.01;
+  const bodyTransform = `translate(${CENTER} ${CENTER + lift}) rotate(${roll} ${CENTER} ${CENTER}) scale(${sx} ${sy}) translate(${-CENTER} ${-CENTER})`;
+
+  const dots: AceDot[] = thinking
+    ? [0, 1, 2].map((i) => {
+        const r = 0.1 * MARK_UNIT;
+        const step = 0.31 * MARK_UNIT;
+        const p = frame.still ? 0 : (((frame.t - i * 0.17) % 1.25) + 1.25) % 1.25 / 1.25;
+        const hop = p < 0.4 ? Math.sin(Math.PI * (p / 0.4)) : 0;
+        return {
+          cx: CENTER + (i - 1) * step,
+          cy: CENTER - 0.16 * MARK_UNIT * hop,
+          r: r * (1 + 0.12 * hop),
+        };
+      })
+    : [];
+
+  let bang: AceBang | null = null;
+  if (blocked) {
+    const barW = 0.21 * MARK_UNIT;
+    const barH = 0.5 * MARK_UNIT;
+    const dotR = 0.115 * MARK_UNIT;
+    const gap = 0.1 * MARK_UNIT;
+    const total = barH + gap + 2 * dotR;
+    const p = frame.still ? 1 : (((frame.t % 2.6) + 2.6) % 2.6) / 2.6;
+    const alarm = p < 0.3 ? p / 0.3 : 1;
+    const jump = frame.still ? 0 : Math.sin(Math.PI * alarm);
+    const turn = frame.still ? 0 : 0.2 * Math.sin(TAU * 3 * alarm) * (1 - alarm);
+    const lift = -0.09 * MARK_UNIT * jump;
+    bang = {
+      barW,
+      barH,
+      dotR,
+      barY: CENTER - total / 2 + barH / 2 + lift,
+      dotY: CENTER + total / 2 - dotR + lift * 0.45,
+      turnDeg: (turn * 180) / Math.PI,
+    };
+  }
+
+  const ribbonScale = `translate(${CENTER} ${CENTER}) scale(${radiusScale}) translate(${-CENTER} ${-CENTER})`;
+  const sweepDeg = (frame.ribbonSweep * 180) / Math.PI;
+
+  return {
+    bodyVisible,
+    bodyTransform,
+    sphereR,
+    paths,
+    thinking,
+    blocked,
+    dots,
+    bang,
+    showRibbon,
+    ribbonScale,
+    sweepDeg,
+    ribbonWeight: frame.ribbonWeight,
+  };
 }
 
 export type AceStudioProps = {
@@ -211,8 +385,16 @@ export type AceStudioProps = {
   readonly breathe: boolean;
   /** Gesto do corpo: "excited" salta; "sleepy" inclina e estreita os olhos. */
   readonly gesture?: "excited" | "sleepy" | null;
+  /** Velocidade do olhar: normal ou fast (2× mais rápido). */
+  readonly lookSpeed?: "normal" | "fast";
   /** Estado do bot: thinking/blocked cedem o corpo à marca; working/done vestem fitas. */
   readonly state?: AceStudioState;
+  /** Corpo parado: sem olhar automático, balanço ou respiração; pisca só se blink/blinkAt pedir. */
+  readonly still?: boolean;
+  /** Margem do viewBox em unidades (padrão do estúdio; 0 para ícones/avatares). */
+  readonly pad?: number;
+  /** Imagem decorativa (sem role/aria-label, aria-hidden). */
+  readonly decorative?: boolean;
   readonly size?: number;
   readonly className?: string;
   /** Arrastar no palco move o olhar (só no modo manual). */
@@ -231,7 +413,11 @@ export function AceStudioSvg({
   blink,
   breathe,
   gesture = null,
+  lookSpeed = "normal",
   state = "idle",
+  still = false,
+  pad = VIEW_PAD,
+  decorative = false,
   size = 340,
   className,
   onGazeChange,
@@ -255,25 +441,14 @@ export function AceStudioSvg({
   });
   const gazeRef = useRef(gaze);
   const modeRef = useRef(gazeMode);
-  const propsRef = useRef({ expression, color, pose, blink, breathe, blinkAt, blinkHeld, gesture, state });
+  const propsRef = useRef({ expression, color, pose, blink, breathe, blinkAt, blinkHeld, gesture, lookSpeed, state, still });
   const gazeChangeRef = useRef(onGazeChange);
   gazeRef.current = gaze;
   modeRef.current = gazeMode;
   gazeChangeRef.current = onGazeChange;
-  propsRef.current = { expression, color, pose, blink, breathe, blinkAt, blinkHeld, gesture, state };
+  propsRef.current = { expression, color, pose, blink, breathe, blinkAt, blinkHeld, gesture, lookSpeed, state, still };
 
-  const [frame, setFrame] = useState<{
-    g: readonly [number, number];
-    k: number;
-    sc: number;
-    t: number;
-    exprAge: number;
-    gestureAge: number;
-    ribbonWeight: number;
-    ribbonSweep: number;
-    swell: number;
-    still: boolean;
-  }>({
+  const frameRef = useRef<AceFrame>({
     g: [0, 0],
     k: 0,
     sc: 1,
@@ -285,15 +460,29 @@ export function AceStudioSvg({
     swell: 0,
     still: false,
   });
+  const [, setRenderTick] = useState(0);
+  const bodyRef = useRef<SVGGElement | null>(null);
+  const sphereRef = useRef<SVGCircleElement | null>(null);
+  const pathRefs = useRef<Array<SVGPathElement | null>>([]);
+  const renderedPathCount = useRef(0);
+  const wakeRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduce = motionQuery.matches;
     const st = stateRef.current;
     let rafId = 0;
     let alive = true;
     let visible = true;
+
+    const stop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
 
     const onPointerMove = (e: PointerEvent) => {
       if (modeRef.current !== "mouse" || !visible) return;
@@ -337,79 +526,145 @@ export function AceStudioSvg({
     svg.addEventListener("pointerup", onPointerUp);
     svg.addEventListener("pointercancel", onPointerUp);
 
-    // Pausa quando o palco sai da tela (economiza bateria/CPU em páginas longas).
-    const intersectionObserver = new IntersectionObserver(
-      (entries) => { visible = entries[0]?.isIntersecting ?? true; },
-      { threshold: 0.05 },
-    );
-    intersectionObserver.observe(svg);
+    const applyFast = (fv: AceFrame) => {
+      const p = propsRef.current;
+      const geo = computeAceGeometry(fv, p.expression, p.pose, p.state, p.gesture);
+      if (geo.paths.length !== renderedPathCount.current) {
+        setRenderTick((n) => n + 1);
+        return;
+      }
+      const body = bodyRef.current;
+      if (body) {
+        const next = geo.bodyTransform;
+        if (body.getAttribute("transform") !== next) body.setAttribute("transform", next);
+      }
+      const sphere = sphereRef.current;
+      if (sphere) {
+        const next = String(geo.sphereR);
+        if (sphere.getAttribute("r") !== next) sphere.setAttribute("r", next);
+      }
+      for (let i = 0; i < geo.paths.length; i += 1) {
+        const el = pathRefs.current[i];
+        if (el) {
+          const next = geo.paths[i]!;
+          if (el.getAttribute("d") !== next) el.setAttribute("d", next);
+        }
+      }
+    };
 
     const tick = (ms: number) => {
+      rafId = 0;
       if (!alive) return;
       const t = ms / 1000;
       const dt = Math.min(0.05, st.last === 0 ? 0.016 : t - st.last);
       st.last = t;
       const g = gazeRef.current;
-      if (modeRef.current === "auto") st.tgt = [Math.sin(t * 0.6) * 0.85, Math.cos(t * 0.43) * 0.55];
-      else if (modeRef.current === "man") st.tgt = [g[0], g[1]];
+      const p = propsRef.current;
+      const speed = p.lookSpeed;
+      const rate = speed === "normal" ? 1 : 2;
+      if (modeRef.current === "auto") {
+        // Olhar visível: vai até 0.85 pra direita, meia volta pra esquerda (-0.425)
+        // e um pouco mais de amplitude pra cima/baixo (±0.5).
+        const ta = t * rate;
+        st.tgt = [0.2125 + 0.6375 * Math.sin(ta * 1.2), Math.sin(ta * 0.86) * 0.5];
+      } else if (modeRef.current === "man") st.tgt = [g[0], g[1]];
+      const kSpring = speed === "fast" ? 70 * 2 * 2 : 70;
+      const cSpring = speed === "fast" ? 13 * 2 : 13;
       for (let i = 0; i < 2; i += 1) {
-        st.v[i]! += (70 * (st.tgt[i]! - st.g[i]!) - 13 * st.v[i]!) * dt;
+        st.v[i]! += (kSpring * (st.tgt[i]! - st.g[i]!) - cSpring * st.v[i]!) * dt;
         st.g[i]! += st.v[i]! * dt;
       }
       if (t > st.nb) { st.bt = t; st.nb = t + 3 + Math.random() * 3; }
-      const p = propsRef.current;
       // Piscada: automática (3–6s), forçada (blinkAt novo) ou segurada (blinkHeld).
       const forced = p.blinkAt > 0 ? Math.max(0, 1 - (performance.now() - p.blinkAt) / 220) : 0;
-      const auto = p.blink && t - st.bt < 0.2 ? 0.5 - 0.5 * Math.cos((TAU * (t - st.bt)) / 0.2) : 0;
+      const stillNow = reduce || p.still;
+      const auto = !reduce && p.blink && t - st.bt < 0.2 ? 0.5 - 0.5 * Math.cos((TAU * (t - st.bt)) / 0.2) : 0;
       const k = p.blinkHeld ? 1 : Math.max(forced, auto);
-      const sc = p.breathe ? 1 + 0.014 * Math.sin(t * 1.6) : 1;
-      if (st.lastState !== p.state) {
-        st.lastState = p.state;
-        st.stateBorn = t;
-      }
-      if (st.lastExpression !== p.expression) {
-        st.lastExpression = p.expression;
-        st.expressionBorn = t;
-      }
-      if (st.lastGesture !== p.gesture) {
-        st.lastGesture = p.gesture;
-        st.gestureBorn = t;
-      }
+      const sc = p.breathe && !stillNow ? 1 + 0.014 * Math.sin(t * 1.6) : 1;
+      if (st.lastState !== p.state) { st.lastState = p.state; st.stateBorn = t; }
+      if (st.lastExpression !== p.expression) { st.lastExpression = p.expression; st.expressionBorn = t; }
+      if (st.lastGesture !== p.gesture) { st.lastGesture = p.gesture; st.gestureBorn = t; }
       const age = t - st.stateBorn;
-      const workingRibbon =
-        p.state === "working" && !reduce ? aceRoundWorkingRibbon(WORKING_RIBBON_SEED, age) : null;
-      const doneRibbon =
-        p.state === "done" && !reduce ? aceRoundDoneRibbon(WORKING_RIBBON_SEED, age) : null;
+      const workingRibbon = p.state === "working" && !reduce ? aceRoundWorkingRibbon(WORKING_RIBBON_SEED, age) : null;
+      const doneRibbon = p.state === "done" && !reduce ? aceRoundDoneRibbon(WORKING_RIBBON_SEED, age) : null;
       const ribbon = workingRibbon ?? doneRibbon;
-      if (visible || reduce) {
-        setFrame({
-          g: reduce ? [0, 0] : [st.g[0]!, st.g[1]!],
-          k,
-          sc,
-          t,
-          exprAge: t - st.expressionBorn,
-          gestureAge: t - st.gestureBorn,
-          ribbonWeight: ribbon?.weight ?? 0,
-          ribbonSweep: ribbon?.sweep ?? 0,
-          swell: doneRibbon?.swell ?? 0,
-          still: reduce,
-        });
+      const fv: AceFrame = {
+        g: stillNow ? [0, 0] : [st.g[0]!, st.g[1]!],
+        k,
+        sc,
+        t,
+        exprAge: t - st.expressionBorn,
+        gestureAge: t - st.gestureBorn,
+        ribbonWeight: ribbon?.weight ?? 0,
+        ribbonSweep: ribbon?.sweep ?? 0,
+        swell: doneRibbon?.swell ?? 0,
+        still: stillNow,
+      };
+      frameRef.current = fv;
+      if (visible) {
+        if (p.state === "idle" && p.gesture === null) {
+          applyFast(fv);
+        } else {
+          setRenderTick((n) => n + 1);
+        }
       }
+      if ((reduce || (p.still && !p.blink)) && !p.blinkHeld && forced === 0) return;
+      if (!visible || document.hidden) return;
       rafId = window.requestAnimationFrame(tick);
     };
-    rafId = window.requestAnimationFrame(tick);
+
+    const start = () => {
+      if (!alive || rafId !== 0 || !visible || document.hidden) return;
+      rafId = window.requestAnimationFrame(tick);
+    };
+    wakeRef.current = start;
+
+    // Pausa quando o palco sai da tela (economiza bateria/CPU em páginas longas).
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        visible = entries[0]?.isIntersecting ?? true;
+        if (visible) start(); else stop();
+      },
+      { threshold: 0.05 },
+    );
+    intersectionObserver.observe(svg);
+
+    const handleVisibility = () => {
+      if (document.hidden) stop(); else start();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    const handleReduce = (event: MediaQueryListEvent) => {
+      reduce = event.matches;
+      if (reduce) {
+        frameRef.current = { ...frameRef.current, g: [0, 0], k: 0, sc: 1, ribbonWeight: 0, ribbonSweep: 0, swell: 0, still: true };
+        setRenderTick((n) => n + 1);
+        stop();
+      } else {
+        start();
+      }
+    };
+    motionQuery.addEventListener("change", handleReduce);
+
+    start();
 
     return () => {
       alive = false;
-      window.cancelAnimationFrame(rafId);
+      stop();
+      wakeRef.current = () => {};
       window.removeEventListener("pointermove", onPointerMove);
       svg.removeEventListener("pointerdown", onPointerDown);
       svg.removeEventListener("pointermove", onDragMove);
       svg.removeEventListener("pointerup", onPointerUp);
       svg.removeEventListener("pointercancel", onPointerUp);
       intersectionObserver.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibility);
+      motionQuery.removeEventListener("change", handleReduce);
     };
   }, []);
+
+  useEffect(() => {
+    wakeRef.current();
+  }, [blinkAt, blinkHeld, state, gesture, expression, pose, gazeMode, gaze, blink, breathe, lookSpeed, still]);
 
   // Teclado no palco (modo manual): setas movem o olhar em passos de 0.1.
   const onKeyDown = (e: React.KeyboardEvent<SVGSVGElement>) => {
@@ -425,109 +680,23 @@ export function AceStudioSvg({
     if (next) { e.preventDefault(); onGazeChange(next); }
   };
 
-  const thinking = state === "thinking";
-  const blocked = state === "blocked";
-  const bodyVisible = !thinking && !blocked;
-  const t = frame.t;
-  let roll = 0;
-  let lift = 0;
-  let sx = 1;
-  let sy = 1;
-  let eyeNarrow = 1;
-  let donePulse = 1;
-  let yaw = 0;
-  let eyeGaze: readonly [number, number] = frame.g;
-  if (bodyVisible && !frame.still) {
-    if (state === "done") {
-      roll = 1.6 * Math.sin((TAU * t) / 6.6 + 2);
-      lift = -0.45 * (1 - Math.cos((TAU * t) / 4.25));
-      const breath = Math.sin((TAU * t) / 4.25 - Math.PI / 2);
-      sx = 1 - 0.008 * breath;
-      sy = 1 + 0.012 * breath;
-      lift -= 2.2 * frame.swell;
-      sy += 0.04 * frame.swell;
-      donePulse = 1 + 0.012 * Math.sin(TAU * t * 0.9);
-      if (frame.ribbonWeight > 0.01) {
-        // Olhos dão voltas em torno da esfera: somem atrás e voltam.
-        yaw = frame.ribbonSweep / 3;
-      }
-    } else if (state === "waiting") {
-      const p = (((t % 6.5) + 6.5) % 6.5) / 6.5;
-      const sigh = Math.sin(TAU * Math.min(1, Math.max(0, p / 0.33)));
-      roll = 7 + 1.2 * Math.sin((TAU * t) / 6.4 + 2);
-      lift = -0.3 * (1 - Math.cos((TAU * t) / 6.5));
-      sy = 1 + 0.025 * sigh;
-      sx = 1 - 0.012 * sigh;
-      eyeNarrow = 0.47;
-      eyeGaze = [
-        Math.max(-1, Math.min(1, frame.g[0] + 0.5 + 0.15 * Math.sin((TAU * t) / 8.2))),
-        Math.max(-1, Math.min(1, frame.g[1] + 0.1)),
-      ];
-    } else if (gesture === "excited") {
-      const period = 0.92;
-      const gAge = frame.gestureAge;
-      const p = (((gAge % period) + period) % period) / period;
-      const air = 4 * p * (1 - p);
-      const land = Math.min(1, Math.max(0, 1 - Math.min(p, 1 - p) / 0.12));
-      lift = -3.2 * air;
-      sy = 1 - 0.09 * land + 0.03 * air;
-      sx = 1 + 0.07 * land - 0.015 * air;
-      roll = 4.5 * Math.sin((TAU * gAge) / (period * 2));
-      yaw = spin360(gAge, period);
-    } else if (gesture === "sleepy") {
-      roll = 6 + 1.4 * Math.sin((TAU * t) / 6);
-      lift = -0.2 * (1 - Math.cos((TAU * t) / 5));
-      eyeNarrow = 0.45;
-    } else if (expression === "feliz") {
-      // Feliz fica no lugar: os olhos dão uma volta completa em torno da esfera,
-      // começando e terminando na pose signature.
-      yaw = spin360(frame.exprAge, 2.4);
-    }
-  }
-  const paths = aceEyePaths(expression, pose, eyeGaze, (1 - 0.93 * frame.k) * eyeNarrow, yaw);
-  const radiusScale = state === "done" ? frame.sc * donePulse : frame.sc;
-  const sphereR = SPHERE_R * radiusScale;
-  const showRibbon = (state === "working" || state === "done") && frame.ribbonWeight > 0.01;
-  const bodyTransform = `translate(${CENTER} ${CENTER + lift}) rotate(${roll} ${CENTER} ${CENTER}) scale(${sx} ${sy}) translate(${-CENTER} ${-CENTER})`;
-
-  const dotsMark = thinking
-    ? [0, 1, 2].map((i) => {
-        const r = 0.1 * MARK_UNIT;
-        const step = 0.31 * MARK_UNIT;
-        const p = frame.still ? 0 : (((frame.t - i * 0.17) % 1.25) + 1.25) % 1.25 / 1.25;
-        const hop = p < 0.4 ? Math.sin(Math.PI * (p / 0.4)) : 0;
-        return {
-          cx: CENTER + (i - 1) * step,
-          cy: CENTER - 0.16 * MARK_UNIT * hop,
-          r: r * (1 + 0.12 * hop),
-        };
-      })
-    : [];
-
-  const bangMark = (() => {
-    if (!blocked) return null;
-    const barW = 0.21 * MARK_UNIT;
-    const barH = 0.5 * MARK_UNIT;
-    const dotR = 0.115 * MARK_UNIT;
-    const gap = 0.1 * MARK_UNIT;
-    const total = barH + gap + 2 * dotR;
-    const p = frame.still ? 1 : (((frame.t % 2.6) + 2.6) % 2.6) / 2.6;
-    const alarm = p < 0.3 ? p / 0.3 : 1;
-    const jump = frame.still ? 0 : Math.sin(Math.PI * alarm);
-    const turn = frame.still ? 0 : 0.2 * Math.sin(TAU * 3 * alarm) * (1 - alarm);
-    const lift = -0.09 * MARK_UNIT * jump;
-    return {
-      barW,
-      barH,
-      dotR,
-      barY: CENTER - total / 2 + barH / 2 + lift,
-      dotY: CENTER + total / 2 - dotR + lift * 0.45,
-      turnDeg: (turn * 180) / Math.PI,
-    };
-  })();
-
-  const ribbonScale = `translate(${CENTER} ${CENTER}) scale(${radiusScale}) translate(${-CENTER} ${-CENTER})`;
-  const sweepDeg = (frame.ribbonSweep * 180) / Math.PI;
+  const frame = frameRef.current;
+  const geo = computeAceGeometry(frame, expression, pose, state, gesture);
+  renderedPathCount.current = geo.paths.length;
+  const {
+    bodyVisible,
+    bodyTransform,
+    sphereR,
+    paths,
+    thinking,
+    blocked,
+    dots: dotsMark,
+    bang: bangMark,
+    showRibbon,
+    ribbonScale,
+    sweepDeg,
+    ribbonWeight,
+  } = geo;
   const ribbonRings =
     state === "done"
       ? [-32, 0, 32].map((tilt, idx) => ({ tilt, count: 3, idx }))
@@ -536,7 +705,7 @@ export function AceStudioSvg({
     side: "front" | "back",
     ring: { readonly tilt: number; readonly count: number; readonly idx: number },
   ) => (
-    <g key={`${side}-${ring.idx}`} clipPath={`url(#${clipUid}-${side})`} opacity={frame.ribbonWeight}>
+    <g key={`${side}-${ring.idx}`} clipPath={`url(#${clipUid}-${side})`} opacity={ribbonWeight}>
       <g transform={`rotate(${ring.tilt} ${CENTER} ${CENTER})`}>
         <g transform={`rotate(${sweepDeg} ${CENTER} ${CENTER})`}>
           <circle
@@ -560,14 +729,17 @@ export function AceStudioSvg({
     <svg
       ref={svgRef}
       className={className}
-      viewBox={`${-VIEW_PAD} ${-VIEW_PAD} ${VB + VIEW_PAD * 2} ${VB + VIEW_PAD * 2}`}
+      viewBox={`${-pad} ${-pad} ${VB + pad * 2} ${VB + pad * 2}`}
       width={size}
       height={size}
-      role="img"
+      role={decorative ? undefined : "img"}
+      aria-hidden={decorative ? true : undefined}
       aria-label={
-        gazeMode === "man"
-          ? "Ace em SVG. No modo manual, arraste ou use as setas para mover o olhar; 0 centra."
-          : "Ace em SVG"
+        decorative
+          ? undefined
+          : gazeMode === "man"
+            ? "Ace em SVG. No modo manual, arraste ou use as setas para mover o olhar; 0 centra."
+            : "Ace em SVG"
       }
       tabIndex={gazeMode === "man" ? 0 : undefined}
       onKeyDown={gazeMode === "man" ? onKeyDown : undefined}
@@ -583,18 +755,18 @@ export function AceStudioSvg({
           {showRibbon && (
             <defs>
               <clipPath id={`${clipUid}-front`}>
-                <rect x={-VIEW_PAD} y={-VIEW_PAD} width={VB + VIEW_PAD * 2} height={CENTER + VIEW_PAD} />
+                <rect x={-pad} y={-pad} width={VB + pad * 2} height={CENTER + pad} />
               </clipPath>
               <clipPath id={`${clipUid}-back`}>
-                <rect x={-VIEW_PAD} y={CENTER} width={VB + VIEW_PAD * 2} height={CENTER + VIEW_PAD} />
+                <rect x={-pad} y={CENTER} width={VB + pad * 2} height={CENTER + pad} />
               </clipPath>
             </defs>
           )}
-          <g transform={bodyTransform}>
+          <g ref={bodyRef} transform={bodyTransform}>
             {showRibbon && ribbonRings.map((ring) => renderRibbon("back", ring))}
-            <circle cx={CENTER} cy={CENTER} r={sphereR} fill={color} />
+            <circle ref={sphereRef} cx={CENTER} cy={CENTER} r={sphereR} fill={color} />
             {paths.map((d, i) => (
-              <path key={i} d={d} fill="#F1F1F1" />
+              <path key={i} ref={(el) => { pathRefs.current[i] = el; }} d={d} fill="#F1F1F1" />
             ))}
             {showRibbon && ribbonRings.map((ring) => renderRibbon("front", ring))}
           </g>
@@ -613,5 +785,54 @@ export function AceStudioSvg({
         </g>
       )}
     </svg>
+  );
+}
+
+export type AceIdleSvgProps = {
+  readonly expression?: AceExpressionId;
+  readonly color?: string;
+  readonly size?: number;
+  readonly className?: string;
+  readonly decorative?: boolean;
+  readonly gazeMode?: AceGazeMode;
+  readonly blinkAt?: number;
+  readonly blink?: boolean;
+  readonly gesture?: "excited" | "sleepy" | null;
+  readonly breathe?: boolean;
+  readonly still?: boolean;
+};
+
+/** Ace parado no idle, com a expressão padrão (normal), na base geométrica do estúdio. */
+export function AceIdleSvg({
+  expression = "normal",
+  color = aceBrandHex.blue,
+  size = 32,
+  className,
+  decorative = true,
+  gazeMode = "auto",
+  blinkAt = 0,
+  blink = true,
+  gesture = null,
+  breathe = false,
+  still = false,
+}: AceIdleSvgProps) {
+  return (
+    <AceStudioSvg
+      expression={expression}
+      color={color}
+      gazeMode={gazeMode}
+      gaze={[0, 0]}
+      blinkAt={blinkAt}
+      pose="ass"
+      blink={blink}
+      breathe={breathe}
+      gesture={gesture}
+      state="idle"
+      still={still}
+      pad={0}
+      decorative={decorative}
+      size={size}
+      className={className}
+    />
   );
 }
