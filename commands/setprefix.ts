@@ -1,4 +1,5 @@
 import { defineCommand } from 'yuzuha';
+import { MAX_PREFIX_LEN } from '../src/dashboard/types.js';
 import { setGuildPrefixCache } from '../src/guild-prefix.js';
 import { prefix } from '../src/live.js';
 
@@ -25,8 +26,8 @@ export default defineCommand({
       await ctx.reply(`${ctx.emoji.happy} O prefixo do servidor voltou para **\`${prefix()}\`**!`);
       return;
     }
-    if (next.length > 10) {
-      await ctx.reply(`${ctx.emoji.unhappy} Este prefixo é muito longo! Use até 10 caracteres, sem espaços...`);
+    if (next.length > MAX_PREFIX_LEN) {
+      await ctx.reply(`${ctx.emoji.unhappy} Este prefixo é muito longo! Use até ${MAX_PREFIX_LEN} caracteres, sem espaços...`);
       return;
     }
     await ctx.data.guild.set('prefix', next);
