@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { canvasTool, renderCanvasImage } from '../src/ai/tools/canvas.js';
+import { evaluateMath, preparePlot } from '../src/ai/tools/calc.js';
+import { diagramLayers } from '../src/ai/tools/canvas/diagram.js';
+import { wrapText } from '../src/ai/tools/canvas/shared.js';
 import type { AiConfig, ToolExecutionContext } from '../src/ai/types.js';
 
 function readPngDimensions(bytes: Uint8Array): { width: number; height: number } {
@@ -466,5 +469,59 @@ describe('render_canvas (yuzuha/canvas)', () => {
     });
     assert.equal(longTable.ok, true, longTable.error);
     assertValidPng(longTable.files![0]!.data);
+  });
+});
+
+describe('wrapText', () => {
+  it('trunca strings longas por busca binária sem cortar grafemas', () => {
+    let measurements = 0;
+    const ctx = {
+      measureText(text: string) {
+        measurements += 1;
+        return { width: [...text].length * 10 };
+      },
+    } as unknown as Parameters<typeof wrapText>[0];
+
+    const [truncated] = wrapText(ctx, 'W'.repeat(1024), 160, 1);
+    assert.equal(truncated, `${'W'.repeat(15)}…`);
+    assert.ok(measurements < 20, `measurements=${measurements}`);
+
+    const graphemeMeasurementsCtx = {
+      measureText(text: string) {
+        return { width: [...text].length * 10 };
+      },
+    } as unknown as Parameters<typeof wrapText>[0];
+    const [graphemeTruncated] = wrapText(graphemeMeasurementsCtx, '👩‍💻'.repeat(20), 50, 1);
+    assert.equal(graphemeTruncated, '👩‍💻…');
+  });
+});
+
+describe('diagramLayers', () => {
+  it('calcula camadas pelo caminho mais longo e quebra ciclos deterministicamente', () => {
+    const layers = diagramLayers(
+      ['A', 'B', 'C', 'D', 'E'],
+      [
+        { from: 'A', to: 'C' },
+        { from: 'A', to: 'B' },
+        { from: 'B', to: 'C' },
+        { from: 'D', to: 'E' },
+        { from: 'E', to: 'D' },
+        { from: 'C', to: 'C' },
+      ],
+    );
+    assert.deepEqual(
+      ['A', 'B', 'C', 'D', 'E'].map((id) => layers.get(id)),
+      [0, 1, 2, 0, 1],
+    );
+  });
+});
+
+describe('preparePlot', () => {
+  it('reutiliza tokens e avalia x sem expor a variável em evaluateMath', () => {
+    const plot = preparePlot('1/x');
+    assert.throws(() => plot(0));
+    assert.equal(plot(1e-10), 1e10);
+    assert.equal(preparePlot('x^2')(-3), 9);
+    assert.throws(() => evaluateMath('x'));
   });
 });
