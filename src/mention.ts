@@ -2,18 +2,19 @@ import { emoji } from './emoji.js';
 
 export const INVITE_URL = 'https://web.fluxer.app/oauth2/authorize?client_id=1565400101596172288&scope=bot&permissions=18014398509829120';
 const FIRST_TOKEN_RE = /^(\S+)/;
+const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
 const MAX_REGEX_CACHE = 64;
 const mentionRegexCache = new Map<string, RegExp>();
 const knownNamesCache = new WeakMap<readonly string[], Set<string>>();
 
-function getMentionRegex(selfId: string): RegExp {
+export function getMentionRegex(selfId: string): RegExp {
   let re = mentionRegexCache.get(selfId);
   if (!re) {
     if (mentionRegexCache.size >= MAX_REGEX_CACHE) {
       const oldest = mentionRegexCache.keys().next().value;
       if (oldest !== undefined) mentionRegexCache.delete(oldest);
     }
-    re = new RegExp(`<@!?${selfId}>`, 'g');
+    re = new RegExp(`<@!?${selfId.replace(REGEXP_SPECIAL_RE, '\\$&')}>`, 'g');
     mentionRegexCache.set(selfId, re);
   }
   return re;

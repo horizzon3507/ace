@@ -35,3 +35,8 @@ test('cacheia regex de mencao por selfId e ignora prefixo seguido apenas de espa
   assert.equal(stripMention(`<@${self}> qual o clima?`, self), 'qual o clima?');
   assert.equal(stripMention(`<@!${self}>   `, self), '');
 });
+
+test('regex de menção escapa caracteres especiais do selfId sem casar IDs parecidos', () => {
+  assert.equal(stripMention('<@a.b> qual o clima?', 'a.b'), 'qual o clima?');
+  assert.equal(stripMention('<@aXb> qual o clima?', 'a.b'), '<@aXb> qual o clima?');
+});
