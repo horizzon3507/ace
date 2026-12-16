@@ -7,532 +7,58 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { ChevronRight, Delete, Renew, Send } from "@/brand/ace-icons";
 import {
-  ChevronRight,
-  Delete,
-  Icon,
-  Renew,
-  Send,
-} from "@/components/lime/icon";
+  AceAccordion,
+  AceAccordionContent,
+  AceAccordionItem,
+  AceAccordionTrigger,
+  AceAvatar,
+  AceBadge,
+  AceButton,
+  AceCard,
+  AceCardContent,
+  AceCardDescription,
+  AceCardFooter,
+  AceCardHeader,
+  AceCardTitle,
+  AceChip,
+  AceFieldDescription,
+  AceFieldGroup,
+  AceFieldLabel,
+  AceIcon,
+  AceInput,
+  AceSegmented,
+  AceSegmentedItem,
+  AceSeparator,
+  AceSwitch,
+} from "@/brand/ace-ui";
+import type { DashboardHeaderSession } from "@/lib/dashboard-session";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/lime/ui/accordion";
-import { Avatar } from "@/components/lime/ui/avatar";
-import { Badge } from "@/components/lime/ui/badge";
-import { Button } from "@/components/lime/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/lime/ui/card";
-import { Chip } from "@/components/lime/ui/chip";
-import { Field, FieldDescription, FieldLabel } from "@/components/lime/ui/field";
-import { Input } from "@/components/lime/ui/input";
-import { Segmented, SegmentedItem } from "@/components/lime/ui/segmented";
-import { Separator } from "@/components/lime/ui/separator";
-import { Switch } from "@/components/lime/ui/switch";
-import type { DashboardHeaderSession } from "@/components/site-shell";
-import {
-  DashboardNavigation, dashboardRoute, guildHref, sections, useDraftGuard, type DashboardSection,
+  DashboardNavigation, dashboardRoute, guildHref, sections, useDraftGuard,
 } from "@/home/dashboard-navigation";
 import { ResourceChoices } from "@/home/resource-choices";
 import { DashboardOverview } from "@/home/dashboard-overview";
+import { DashboardContentSkeleton, DashboardSkeleton } from "@/home/page-skeleton";
+import { AceIdleSvg } from "@/home/ace-studio";
 import type { RouteGuard } from "@/lib/router";
 import { ACE_META } from "@/data/ace";
+import {
+  AUTOROLE_META, DEFAULT_GUILDS, DURATION_PRESETS, EMPTY_PENDING_NEWBIES, EMPTY_RESOURCES, ID_RE,
+  LOG_CATEGORIES, PREVIEW_AI_RUNTIME, PREVIEW_MEMOS, PREVIEW_RESOURCES, STORAGE_KEY,
+  formatRemainingMs, loadSavedGuilds, mapApiConfigToGuild, parseDurationToMs, readAuthErrorFromHash,
+  validateDraft,
+  type AiRuntimeInfo, type AuthState, type AutoroleCategory, type DashboardBotInfo,
+  type DashboardGuildSummary, type DashboardUser, type GuildAiStyle, type GuildChannel,
+  type GuildConfigApiResponse, type GuildResources, type GuildRole, type GuildSettings,
+  type LogCategory, type NewbieTarget, type PendingNewbiesInfo,
+} from "@/home/dashboard-model";
 
-type GuildAiStyle = "padrao" | "curto" | "tecnico";
-type NewbieTarget = "user" | "all" | "app";
-type AutoroleCategory = "user" | "app" | "all";
-type LogCategory = "messages" | "members" | "moderation" | "server" | "voice";
 type DashboardPageProps = {
   readonly hash: string;
   readonly guard: RefObject<RouteGuard | null>;
   readonly onSessionChange?: (session: DashboardHeaderSession | null) => void;
 };
-
-const LOG_CATEGORIES: readonly {
-  readonly id: LogCategory;
-  readonly label: string;
-  readonly description: string;
-}[] = [
-  { id: "messages", label: "Mensagens", description: "Edições e exclusões" },
-  { id: "members", label: "Membros", description: "Entradas, saídas, apelidos e cargos" },
-  { id: "moderation", label: "Moderação", description: "Banimentos, expulsões e punições" },
-  { id: "server", label: "Servidor", description: "Canais e cargos criados ou editados" },
-  { id: "voice", label: "Voz", description: "Entradas, saídas e trocas de call" },
-];
-
-type DashboardUser = {
-  readonly id: string;
-  readonly username: string;
-  readonly discriminator?: string | null;
-  readonly globalName: string | null;
-  readonly avatarUrl: string | null;
-};
-
-type DashboardGuildSummary = {
-  readonly id: string;
-  readonly name: string;
-  readonly iconUrl: string | null;
-  readonly botPresent: boolean;
-};
-
-type DashboardBotInfo = {
-  readonly id: string;
-  readonly username: string;
-};
-
-type GuildChannel = {
-  readonly category?: string;
-  readonly categoryPosition?: number;
-  readonly parentID?: string;
-  readonly id: string;
-  readonly name: string;
-  readonly type: number;
-  readonly position: number;
-};
-
-type GuildRole = {
-  readonly hoist?: boolean;
-  readonly category?: string;
-  readonly id: string;
-  readonly name: string;
-  readonly color: number;
-  readonly position: number;
-  readonly managed: boolean;
-};
-
-type GuildResources = {
-  readonly unavailableChannels?: readonly GuildChannel[];
-  readonly unavailableRoles?: readonly GuildRole[];
-  readonly channels: readonly GuildChannel[];
-  readonly roles: readonly GuildRole[];
-};
-
-type PendingNewbieEntry = {
-  readonly userId: string;
-  readonly roleId: string;
-  readonly expiresAt: number;
-};
-
-type PendingNewbiesInfo = {
-  readonly count: number;
-  readonly entries: readonly PendingNewbieEntry[];
-};
-
-type AiRuntimeInfo = {
-  readonly enabled: boolean;
-  readonly accountsCount: number;
-  readonly providers?: string;
-  readonly classifierEnabled?: boolean;
-  readonly models: {
-    readonly ultraFast: string;
-    readonly fast: string;
-    readonly agent: string;
-    readonly deep: string;
-    readonly fallback: string;
-    readonly classifier: string;
-  };
-};
-
-type AuthState = {
-  readonly loading: boolean;
-  readonly apiReachable: boolean;
-  readonly configured: boolean;
-  readonly authenticated: boolean;
-  readonly redirectUri: string;
-  readonly bot: DashboardBotInfo | null;
-  readonly user: DashboardUser | null;
-  readonly guilds: readonly DashboardGuildSummary[];
-};
-
-type GuildLogsSettings = {
-  readonly enabled: boolean;
-  readonly channelId: string;
-  readonly channels: Partial<Record<LogCategory, string>>;
-  readonly disabled: readonly LogCategory[];
-  readonly ignoredChannels: readonly string[];
-  readonly ignoreBots: boolean;
-};
-
-type GuildSettings = {
-  readonly id: string;
-  readonly name: string;
-  readonly prefix: string;
-  readonly ai: {
-    readonly enabled: boolean;
-    readonly style: GuildAiStyle;
-    readonly cooldownSec: number;
-    readonly canvas: boolean;
-    readonly web: boolean;
-    readonly memory: boolean;
-    readonly channels: readonly string[];
-  };
-  readonly autorole: {
-    readonly user: readonly string[] | "off";
-    readonly app: readonly string[] | "off";
-    readonly all: readonly string[] | "off";
-  };
-  readonly newbie: {
-    readonly enabled: boolean;
-    readonly role: string;
-    readonly duration: string;
-    readonly target: NewbieTarget;
-  };
-  readonly logs: GuildLogsSettings;
-};
-
-type GuildConfigApiResponse = {
-  readonly prefix?: string;
-  readonly ai?: {
-    readonly enabled?: boolean;
-    readonly style?: GuildAiStyle;
-    readonly cooldownSec?: number;
-    readonly canvas?: boolean;
-    readonly web?: boolean;
-    readonly memory?: boolean;
-    readonly channels?: string[];
-  };
-  readonly autorole?: {
-    readonly user?: string[] | "off";
-    readonly app?: string[] | "off";
-    readonly all?: string[] | "off";
-  };
-  readonly newbie?: {
-    readonly enabled?: boolean;
-    readonly roleId?: string;
-    readonly durationMs?: number;
-    readonly target?: NewbieTarget;
-  } | null;
-  readonly logs?: {
-    readonly enabled?: boolean;
-    readonly channelId?: string;
-    readonly channels?: Partial<Record<LogCategory, string>>;
-    readonly disabled?: LogCategory[];
-    readonly ignoredChannels?: string[];
-    readonly ignoreBots?: boolean;
-  } | null;
-  readonly pendingNewbies?: PendingNewbiesInfo;
-  readonly guildMemos?: readonly string[];
-  readonly aiRuntime?: AiRuntimeInfo;
-};
-
-const STORAGE_KEY = "ace-dashboard-guilds-v1";
-const ID_RE = /^\d+$/;
-
-const EMPTY_LOGS: GuildLogsSettings = {
-  enabled: false,
-  channelId: "",
-  channels: {},
-  disabled: [],
-  ignoredChannels: [],
-  ignoreBots: true,
-};
-
-const EMPTY_RESOURCES: GuildResources = {
-  channels: [],
-  roles: [],
-};
-
-const EMPTY_PENDING_NEWBIES: PendingNewbiesInfo = {
-  count: 0,
-  entries: [],
-};
-
-const PREVIEW_RESOURCES: GuildResources = {
-  channels: [
-    { id: "100100100100100101", name: "geral", type: 0, position: 0, category: "Comunidade" },
-    { id: "100100100100100102", name: "papo-ia", type: 0, position: 1, category: "Comunidade" },
-    { id: "100100100100100103", name: "ajuda", type: 0, position: 2, category: "Suporte" },
-    { id: "100100100100100104", name: "comandos", type: 0, position: 3, category: "Suporte" },
-    { id: "100100100100100105", name: "logs", type: 0, position: 4, category: "Equipe" },
-    { id: "100100100100100106", name: "log-moderacao", type: 0, position: 5, category: "Equipe" },
-    { id: "100100100100100107", name: "staff", type: 0, position: 6, category: "Equipe" },
-  ],
-  roles: [
-    { id: "200200200200200201", name: "Membro", color: 0x648de5, position: 5, managed: false, category: "Comunidade" },
-    { id: "200200200200200202", name: "Comunidade", color: 0x34b878, position: 4, managed: false, category: "Comunidade" },
-    { id: "200200200200200203", name: "Visitante", color: 0x8c919a, position: 3, managed: false, category: "Entrada" },
-    { id: "200200200200200204", name: "Novato", color: 0xf5841f, position: 2, managed: false, category: "Entrada" },
-    { id: "200200200200200205", name: "Bot", color: 0x9eb7e5, position: 1, managed: false, category: "Aplicativos" },
-  ],
-};
-
-const PREVIEW_MEMOS: readonly string[] = [
-  "A comunidade faz encontros semanais às sextas às 20h.",
-  "O canal #ajuda é focado em dúvidas sobre Fluxer e bots.",
-];
-
-const PREVIEW_AI_RUNTIME: AiRuntimeInfo = {
-  enabled: true,
-  accountsCount: 2,
-  providers: "2 credenciais Cloudflare",
-  classifierEnabled: true,
-  models: {
-    ultraFast: "gemma-4-26b-a4b-it",
-    fast: "glm-4.7-flash",
-    agent: "glm-4.7-flash",
-    deep: "gpt-oss-120b",
-    fallback: "gemma-4-26b-a4b-it",
-    classifier: "clef-flash",
-  },
-};
-
-const DURATION_PRESETS: readonly string[] = ["10m", "1h", "24h", "3d", "7d", "30d"];
-
-const DEFAULT_GUILDS: readonly GuildSettings[] = [
-  {
-    id: "comunidade-fluxer",
-    name: "Comunidade Fluxer",
-    prefix: "a.",
-    ai: {
-      enabled: true,
-      style: "padrao",
-      cooldownSec: 5,
-      canvas: true,
-      web: true,
-      memory: true,
-      channels: ["100100100100100102", "100100100100100101"],
-    },
-    autorole: {
-      user: ["200200200200200201"],
-      app: ["200200200200200205"],
-      all: "off",
-    },
-    newbie: {
-      enabled: true,
-      role: "200200200200200204",
-      duration: "24h",
-      target: "user",
-    },
-    logs: {
-      enabled: true,
-      channelId: "100100100100100105",
-      channels: { moderation: "100100100100100106" },
-      disabled: ["voice"],
-      ignoredChannels: ["100100100100100107"],
-      ignoreBots: true,
-    },
-  },
-  {
-    id: "servidor-testes",
-    name: "Servidor de Testes",
-    prefix: "!",
-    ai: {
-      enabled: true,
-      style: "curto",
-      cooldownSec: 3,
-      canvas: true,
-      web: false,
-      memory: false,
-      channels: [],
-    },
-    autorole: {
-      user: "off",
-      app: "off",
-      all: ["200200200200200203"],
-    },
-    newbie: {
-      enabled: false,
-      role: "200200200200200204",
-      duration: "1h",
-      target: "all",
-    },
-    logs: { ...EMPTY_LOGS },
-  },
-];
-
-function formatDurationMs(ms: number): string {
-  const mins = Math.round(ms / 60_000);
-  if (mins % (60 * 24) === 0) return `${mins / (60 * 24)}d`;
-  if (mins % 60 === 0) return `${mins / 60}h`;
-  return `${Math.max(1, mins)}m`;
-}
-
-function formatRemainingMs(expiresAt: number, now: number): string {
-  const diffMs = expiresAt - now;
-  if (diffMs <= 60_000) return "em breve";
-  const totalMins = Math.ceil(diffMs / 60_000);
-  const days = Math.floor(totalMins / (60 * 24));
-  const hours = Math.floor((totalMins % (60 * 24)) / 60);
-  const mins = totalMins % 60;
-  if (days > 0) return hours > 0 ? `em ${days}d ${hours}h` : `em ${days}d`;
-  if (hours > 0) return mins > 0 ? `em ${hours}h ${mins}m` : `em ${hours}h`;
-  return `em ${mins}m`;
-}
-
-function parseDurationToMs(raw: string): number {
-  const m = /^(\d+)\s*([mhd])$/i.exec(raw.trim());
-  if (!m) return 0;
-  const n = Number.parseInt(m[1]!, 10);
-  const unit = m[2]!.toLowerCase();
-  const mult = unit === "d" ? 86_400_000 : unit === "h" ? 3_600_000 : 60_000;
-  return n * mult;
-}
-
-function normalizeSavedGuild(item: Partial<GuildSettings>, fallback: GuildSettings): GuildSettings {
-  return {
-    id: item.id ?? fallback.id,
-    name: item.name ?? fallback.name,
-    prefix: item.prefix ?? fallback.prefix,
-    ai: {
-      ...fallback.ai,
-      ...(item.ai ?? {}),
-      channels: Array.isArray(item.ai?.channels) ? item.ai.channels : fallback.ai.channels,
-    },
-    autorole: {
-      ...fallback.autorole,
-      ...(item.autorole ?? {}),
-    },
-    newbie: {
-      ...fallback.newbie,
-      ...(item.newbie ?? {}),
-    },
-    logs: {
-      ...fallback.logs,
-      ...(item.logs ?? {}),
-      channels: item.logs?.channels ?? fallback.logs.channels,
-      disabled: Array.isArray(item.logs?.disabled) ? item.logs.disabled : fallback.logs.disabled,
-      ignoredChannels: Array.isArray(item.logs?.ignoredChannels)
-        ? item.logs.ignoredChannels
-        : fallback.logs.ignoredChannels,
-    },
-  };
-}
-
-function loadSavedGuilds(): GuildSettings[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [...DEFAULT_GUILDS];
-    const parsed = JSON.parse(raw) as Partial<GuildSettings>[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.map((item, idx) =>
-        normalizeSavedGuild(item, DEFAULT_GUILDS[idx] ?? DEFAULT_GUILDS[0]!),
-      );
-    }
-  } catch {
-    return [...DEFAULT_GUILDS];
-  }
-  return [...DEFAULT_GUILDS];
-}
-
-function mapApiConfigToGuild(
-  guildMeta: { readonly id: string; readonly name: string },
-  data: GuildConfigApiResponse,
-): GuildSettings {
-  return {
-    id: guildMeta.id,
-    name: guildMeta.name,
-    prefix: data.prefix ?? "a.",
-    ai: {
-      enabled: data.ai?.enabled ?? true,
-      style: data.ai?.style ?? "padrao",
-      cooldownSec: data.ai?.cooldownSec ?? 5,
-      canvas: data.ai?.canvas ?? true,
-      web: data.ai?.web ?? true,
-      memory: data.ai?.memory ?? true,
-      channels: data.ai?.channels ?? [],
-    },
-    autorole: {
-      user: data.autorole?.user ?? "off",
-      app: data.autorole?.app ?? "off",
-      all: data.autorole?.all ?? "off",
-    },
-    newbie: {
-      enabled: data.newbie?.enabled ?? false,
-      role: data.newbie?.roleId ?? "",
-      duration: data.newbie?.durationMs ? formatDurationMs(data.newbie.durationMs) : "24h",
-      target: data.newbie?.target ?? "user",
-    },
-    logs: {
-      enabled: data.logs?.enabled ?? false,
-      channelId: data.logs?.channelId ?? "",
-      channels: data.logs?.channels ?? {},
-      disabled: data.logs?.disabled ?? [],
-      ignoredChannels: data.logs?.ignoredChannels ?? [],
-      ignoreBots: data.logs?.ignoreBots ?? true,
-    },
-  };
-}
-
-function readAuthErrorFromHash(hash: string): string | null {
-  const idx = hash.indexOf("?");
-  if (idx === -1) return null;
-  const params = new URLSearchParams(hash.slice(idx + 1));
-  const code = params.get("auth_error");
-  const detail = params.get("auth_detail");
-  if (!code) return null;
-  if (code === "missing_secret") {
-    return "Configure FLUXER_CLIENT_SECRET no .env do bot para habilitar o login OAuth2.";
-  }
-  if (code === "invalid_state") {
-    return "Sessão de login expirada ou inválida. Tente entrar novamente.";
-  }
-  const base =
-    "Não foi possível concluir o login com o Fluxer. Verifique o redirect URI e as credenciais.";
-  return detail ? `${base} (${detail})` : base;
-}
-
-const AUTOROLE_META: readonly {
-  readonly key: AutoroleCategory;
-  readonly title: string;
-  readonly description: string;
-}[] = [
-  {
-    key: "user",
-    title: "Pessoas",
-    description: "Cargos entregues automaticamente para novos membros humanos.",
-  },
-  {
-    key: "app",
-    title: "Bots",
-    description: "Cargos entregues quando um bot entra no servidor.",
-  },
-  {
-    key: "all",
-    title: "Todos",
-    description: "Cargos aplicados tanto para pessoas quanto para bots.",
-  },
-];
-
-function validateDraft(draft: GuildSettings, live: boolean, saved: GuildSettings): { section: DashboardSection; text: string } | null {
-  const invalidId = (value: string) => live && value.trim() && !ID_RE.test(value.trim());
-  if (!draft.prefix || draft.prefix.length > 16) {
-    return { section: "general", text: "Use um prefixo de 1 a 16 caracteres." };
-  }
-  if (draft.ai.cooldownSec < 1 || draft.ai.cooldownSec > 120) {
-    return { section: "ai", text: "Use um intervalo de 1 a 120 segundos." };
-  }
-  for (const { key, title } of AUTOROLE_META) {
-    const roles = draft.autorole[key];
-    if (roles !== saved.autorole[key] && roles !== "off" && !roles.length) {
-      return { section: "autorole", text: `Selecione um cargo para o grupo “${title}”.` };
-    }
-  }
-  if (invalidId(draft.newbie.role) || (draft.newbie.enabled && !draft.newbie.role.trim())) {
-    return { section: "newbie", text: "Escolha um cargo de novato ou informe o ID numérico." };
-  }
-  const duration = parseDurationToMs(draft.newbie.duration);
-  if (draft.newbie.role.trim() && (duration < 60_000 || duration > 30 * 86_400_000)) {
-    return { section: "newbie", text: "Informe uma duração entre 1m e 30d, como 24h." };
-  }
-  const logs = draft.logs;
-  if (logs === saved.logs) return null;
-  if ([logs.channelId, ...Object.values(logs.channels)].some(invalidId)) {
-    return { section: "logs", text: "Informe um ID numérico para cada canal de logs." };
-  }
-  if (logs.enabled && !LOG_CATEGORIES.some(({ id }) =>
-    !logs.disabled.includes(id) && (logs.channelId.trim() || logs.channels[id]?.trim()))) {
-    return { section: "logs", text: "Escolha um canal para pelo menos uma categoria ativa de logs." };
-  }
-  return null;
-}
 
 function DashboardFrame({ children }: { readonly children: ReactNode }) {
   return <main id="conteudo" tabIndex={-1} className="dash-frame">{children}</main>;
@@ -820,9 +346,13 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
   const dirty = selectedId === draft.id && JSON.stringify(draft) !== JSON.stringify(savedCurrent);
   const busy = saving || clearingMemos || testingLogs;
   useDraftGuard(guard, selectedId, dirty, busy, isLive ? null : savedGuilds[0].id);
+  const dirtyRef = useRef(dirty);
+  const busyRef = useRef(busy);
+  dirtyRef.current = dirty;
+  busyRef.current = busy;
 
   const handleLogout = useCallback(async () => {
-    if (busy || !window.confirm(dirty
+    if (busyRef.current || !window.confirm(dirtyRef.current
       ? "Descartar as alterações não salvas e sair da conta?"
       : "Sair da sua conta do Fluxer no painel?")) return;
     try {
@@ -845,7 +375,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
     setGuildMemos([]);
     guard.current = null;
     window.location.replace("#/dashboard");
-  }, [dirty, busy, guard]);
+  }, [guard]);
 
   useEffect(() => {
     if (!onSessionChange) return;
@@ -1267,21 +797,21 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
   );
 
   if (auth.loading) {
-    return <DashboardFrame><p role="status">Carregando servidores…</p></DashboardFrame>;
+    return <DashboardSkeleton />;
   }
 
   if (!isLive && (server === "entrar" || (server && ID_RE.test(server)) || (authError && !server))) {
     return (
       <DashboardFrame>
-        <Card variant="outline" className="gap-5 p-6">
-          <CardHeader className="gap-3">
-            <img src="./assets/expressions/ace-01-normal.png" alt="Ace" width={48} height={48} />
+        <AceCard variant="outline" className="ace-card-pad-lg ace-card-gap-lg">
+          <AceCardHeader className="ace-card-header-gap-3">
+            <AceIdleSvg size={48} decorative={false} />
             <h1>Entrar com o Fluxer</h1>
-            <CardDescription>
+            <AceCardDescription>
               Conecte sua conta para gerenciar os servidores em que você tem a permissão Gerenciar servidor.
-            </CardDescription>
-          </CardHeader>
-          {authError && <p role="alert" className="text-danger-text">{authError}</p>}
+            </AceCardDescription>
+          </AceCardHeader>
+          {authError && <p role="alert" className="dash-text-danger">{authError}</p>}
           {!auth.apiReachable ? (
             <p role="alert">O serviço de login está indisponível. Verifique a conexão com a API do Ace e tente novamente.</p>
           ) : !auth.configured ? (
@@ -1291,14 +821,14 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
             </p>
           ) : null}
           {auth.apiReachable && auth.configured ? (
-            <Button variant="solid" render={<a href="/api/auth/login" />} nativeButton={false}>
-              Entrar com Fluxer
-            </Button>
+            <a className="ace-btn" data-slot="button" data-variant="solid" data-size="md" href="/api/auth/login">
+              <span className="ace-btn-text">Entrar com Fluxer</span>
+            </a>
           ) : (
-            <Button variant="outline" onClick={() => window.location.reload()}>Tentar novamente</Button>
+            <AceButton variant="outline" onClick={() => window.location.reload()}>Tentar novamente</AceButton>
           )}
-          <Button variant="ghost" render={<a href="#/dashboard" />} nativeButton={false}>Voltar à prévia local</Button>
-        </Card>
+          <a className="ace-btn" data-slot="button" data-variant="ghost" data-size="md" href="#/dashboard"><span className="ace-btn-text">Voltar à prévia local</span></a>
+        </AceCard>
       </DashboardFrame>
     );
   }
@@ -1313,18 +843,18 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
         <section className="dash-directory">
           <header className="dash-title">
             <h1>Meus servidores</h1>
-            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Atualizar</Button>
+            <AceButton variant="outline" size="sm" onClick={() => window.location.reload()}>Atualizar</AceButton>
           </header>
-          <Input type="search" aria-label="Buscar servidor" value={serverSearch}
+          <AceInput type="search" aria-label="Buscar servidor" value={serverSearch}
             onValueChange={setServerSearch} placeholder="Buscar servidor" />
           {available.length > 0 && (
             <div className="dash-list">
               {available.map((guild) => (
                 <a key={guild.id} href={guildHref(guild.id)}>
-                  <Avatar src={guild.iconUrl ?? undefined} name={guild.name} />
+                  <AceAvatar src={guild.iconUrl ?? undefined} name={guild.name} />
                   <strong>{guild.name}</strong>
                   <span>Gerenciar</span>
-                  <Icon icon={ChevronRight} />
+                  <AceIcon icon={ChevronRight} />
                 </a>
               ))}
             </div>
@@ -1335,10 +865,10 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
               <div className="dash-list">
                 {others.map((guild) => (
                   <a key={guild.id} href={`${botInviteBase}&guild_id=${guild.id}`} target="_blank" rel="noopener noreferrer">
-                    <Avatar src={guild.iconUrl ?? undefined} name={guild.name} />
+                    <AceAvatar src={guild.iconUrl ?? undefined} name={guild.name} />
                     <strong>{guild.name}</strong>
                     <span>Adicionar</span>
-                    <Icon icon={ChevronRight} />
+                    <AceIcon icon={ChevronRight} />
                   </a>
                 ))}
               </div>
@@ -1396,19 +926,22 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
               : "Servidor de exemplo. As alterações ficam só neste navegador.")}</p>
           </div>
           {isLive && !configError && (
-            <Button variant="outline" size="sm" disabled={dirty || busy || waiting}
-              onClick={() => setConfigReloadKey((n) => n + 1)} icon={<Icon icon={Renew} />}>
+            <AceButton variant="outline" size="sm" disabled={dirty || busy || waiting}
+              onClick={() => setConfigReloadKey((n) => n + 1)} icon={<AceIcon icon={Renew} />}>
               Atualizar
-            </Button>
+            </AceButton>
           )}
         </header>
         {isLive && configError ? (
-          <Card variant="outline">
+          <AceCard variant="outline">
             <p role="alert">{configError}</p>
-            <Button variant="outline" onClick={() => setConfigReloadKey((n) => n + 1)}>Tentar novamente</Button>
-          </Card>
+            <AceButton variant="outline" onClick={() => setConfigReloadKey((n) => n + 1)}>Tentar novamente</AceButton>
+          </AceCard>
         ) : waiting ? (
-          <p role="status">Carregando configurações de {activeGuildName}…</p>
+          <>
+            <p className="sr-only" role="status">Carregando configurações de {activeGuildName}…</p>
+            <DashboardContentSkeleton />
+          </>
         ) : (
           <>
             {resourcesUnavailable && isLive && (
@@ -1458,17 +991,17 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
             )}
 
             {activeSection === "ai" && (
-              <div className="flex flex-col gap-5">
-                <Card variant="outline" className="p-6">
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="dash-stack dash-gap-5">
+                <AceCard variant="outline" className="ace-card-pad-lg">
+                  <AceCardHeader>
+                    <div className="dash-head-row">
                       <div>
-                        <CardTitle>Agente no servidor</CardTitle>
-                        <CardDescription>
+                        <AceCardTitle>Agente no servidor</AceCardTitle>
+                        <AceCardDescription>
                           Controla se o Ace responde quando mencionado com @Ace.
-                        </CardDescription>
+                        </AceCardDescription>
                       </div>
-                      <Switch
+                      <AceSwitch
                         aria-label="Estado do agente no servidor"
                         checked={draft.ai.enabled}
                         onCheckedChange={(checked) =>
@@ -1479,16 +1012,16 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         }
                       />
                     </div>
-                  </CardHeader>
+                  </AceCardHeader>
 
-                  <Separator decorative />
+                  <AceSeparator decorative />
 
-                  <CardContent className="flex flex-col gap-6">
-                    <div className="flex flex-col gap-2">
-                      <span className="text-sm font-medium text-fg">
+                  <AceCardContent className="dash-stack dash-gap-6">
+                    <div className="dash-stack dash-gap-2">
+                      <span className="dash-field-label">
                         Estilo de resposta
                       </span>
-                      <Segmented
+                      <AceSegmented
                         aria-label="Estilo de resposta do agente"
                         value={draft.ai.style}
                         onValueChange={(value) =>
@@ -1499,16 +1032,16 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         }
                         fill
                       >
-                        <SegmentedItem value="padrao">Padrão</SegmentedItem>
-                        <SegmentedItem value="curto">Curto</SegmentedItem>
-                        <SegmentedItem value="tecnico">Técnico</SegmentedItem>
-                      </Segmented>
+                        <AceSegmentedItem value="padrao">Padrão</AceSegmentedItem>
+                        <AceSegmentedItem value="curto">Curto</AceSegmentedItem>
+                        <AceSegmentedItem value="tecnico">Técnico</AceSegmentedItem>
+                      </AceSegmented>
                     </div>
 
-                    <div className="max-w-xs">
-                      <Field name="ai-cooldown">
-                        <FieldLabel>Intervalo por usuário (segundos)</FieldLabel>
-                        <Input
+                    <div className="dash-max-xs">
+                      <AceFieldGroup name="ai-cooldown">
+                        <AceFieldLabel>Intervalo por usuário (segundos)</AceFieldLabel>
+                        <AceInput
                           type="number"
                           min={1}
                           max={120}
@@ -1521,22 +1054,22 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             }));
                           }}
                         />
-                        <FieldDescription>
+                        <AceFieldDescription>
                           Entre 1 e 120 segundos entre mensagens da mesma pessoa.
-                        </FieldDescription>
-                      </Field>
+                        </AceFieldDescription>
+                      </AceFieldGroup>
                     </div>
 
-                    <div className="flex flex-col gap-2.5">
-                      <span className="text-sm font-medium text-fg">
+                    <div className="dash-stack dash-gap-25">
+                      <span className="dash-field-label">
                         Recursos ativos
                       </span>
                       <div
                         role="group"
                         aria-label="Recursos do agente"
-                        className="flex flex-wrap gap-2"
+                        className="dash-wrap"
                       >
-                        <Chip
+                        <AceChip
                           pressed={draft.ai.canvas}
                           onPressedChange={(pressed) =>
                             setDraft((prev) => ({
@@ -1546,8 +1079,8 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           }
                         >
                           Gráficos e imagens
-                        </Chip>
-                        <Chip
+                        </AceChip>
+                        <AceChip
                           pressed={draft.ai.web}
                           onPressedChange={(pressed) =>
                             setDraft((prev) => ({
@@ -1557,8 +1090,8 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           }
                         >
                           Pesquisa na web
-                        </Chip>
-                        <Chip
+                        </AceChip>
+                        <AceChip
                           pressed={draft.ai.memory}
                           onPressedChange={(pressed) =>
                             setDraft((prev) => ({
@@ -1568,16 +1101,16 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           }
                         >
                           Memória do servidor
-                        </Chip>
+                        </AceChip>
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                    <div className="dash-stack dash-gap-3">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Canais permitidos
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           Sem seleção, o Ace responde em todos os canais. Selecione até 20.
                         </span>
                       </div>
@@ -1592,13 +1125,13 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           limit={20}
                         />
                       ) : (
-                        <p className="text-xs text-fg-3">
+                        <p className="dash-caption">
                           Nenhum canal listado. Informe um ID numérico abaixo se quiser restringir.
                         </p>
                       )}
 
-                      <div className="flex max-w-sm items-center gap-2">
-                        <Input
+                      <div className="dash-input-row">
+                        <AceInput
                           aria-label="Adicionar canal por ID numérico"
                           value={customChannel}
                           onValueChange={(val) => {
@@ -1607,32 +1140,32 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           }}
                           placeholder="Adicionar por ID do canal"
                         />
-                        <Button
+                        <AceButton
                           variant="outline"
                           size="sm"
                           onClick={addCustomChannel}
                         >
                           Adicionar
-                        </Button>
+                        </AceButton>
                       </div>
                       {inputHint && (
-                        <p role="alert" className="text-xs text-danger-text">
+                        <p role="alert" className="dash-hint dash-hint-error">
                           {inputHint}
                         </p>
                       )}
                     </div>
-                  </CardContent>
+                  </AceCardContent>
 
                   {activeAiRuntime && (
                     <>
-                      <Separator decorative />
-                      <CardFooter className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs text-fg-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={activeAiRuntime.enabled ? "success" : "neutral"}>
+                      <AceSeparator decorative />
+                      <AceCardFooter className="dash-runtime-meta">
+                        <div className="dash-inline-wrap">
+                          <AceBadge variant={activeAiRuntime.enabled ? "success" : "neutral"}>
                             {activeAiRuntime.enabled ? "IA online" : "IA desativada"}
-                          </Badge>
+                          </AceBadge>
                           {activeAiRuntime.enabled && (
-                            <span className="font-mono">
+                            <span className="dash-mono">
                               {activeAiRuntime.accountsCount} conta
                               {activeAiRuntime.accountsCount === 1 ? "" : "s"}
                               {activeAiRuntime.providers
@@ -1641,67 +1174,67 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             </span>
                           )}
                         </div>
-                        <span className="font-mono">
+                        <span className="dash-mono">
                           rápido: {activeAiRuntime.models.fast} · profundo:{" "}
                           {activeAiRuntime.models.deep}
                         </span>
-                      </CardFooter>
+                      </AceCardFooter>
                     </>
                   )}
-                </Card>
+                </AceCard>
 
-                <Card variant="outline" className="p-6">
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
-                          <CardTitle>Memórias do servidor</CardTitle>
-                          <Badge variant="neutral">{activeMemos.length}</Badge>
+                <AceCard variant="outline" className="ace-card-pad-lg">
+                  <AceCardHeader>
+                    <div className="dash-head-row">
+                      <div className="dash-stack dash-gap-1">
+                        <div className="dash-inline">
+                          <AceCardTitle>Memórias do servidor</AceCardTitle>
+                          <AceBadge variant="neutral">{activeMemos.length}</AceBadge>
                         </div>
-                        <CardDescription>
+                        <AceCardDescription>
                           Fatos salvos pelo Ace para manter contexto nas conversas deste servidor.
-                        </CardDescription>
+                        </AceCardDescription>
                       </div>
-                      <Button
+                      <AceButton
                         variant="outline"
                         size="sm"
                         pending={clearingMemos}
                         disabled={activeMemos.length === 0 || busy}
-                        icon={<Icon icon={Delete} size={16} />}
+                        icon={<AceIcon icon={Delete} size={16} />}
                         onClick={() => void handleClearMemos()}
                       >
                         Limpar memórias
-                      </Button>
+                      </AceButton>
                     </div>
-                  </CardHeader>
+                  </AceCardHeader>
 
-                  <CardContent>
+                  <AceCardContent>
                     {activeMemos.length === 0 ? (
-                      <p className="text-sm text-fg-3">
+                      <p className="dash-empty-text">
                         Nenhuma memória registrada para este servidor ainda.
                       </p>
                     ) : (
                       <ul
                         role="list"
-                        className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface"
+                        className="dash-panel-list dash-panel-list-surface"
                       >
                         {activeMemos.map((memo, index) => (
                           <li
                             key={`${index}-${memo.slice(0, 24)}`}
-                            className="px-4 py-3 text-sm text-fg"
+                            className="dash-panel-item"
                           >
                             {memo}
                           </li>
                         ))}
                       </ul>
                     )}
-                  </CardContent>
-                </Card>
+                  </AceCardContent>
+                </AceCard>
               </div>
             )}
 
             {activeSection === "autorole" && (
-              <div className="flex flex-col gap-4">
+              <div className="dash-stack dash-gap-4">
                 {AUTOROLE_META.map((cat) => {
                   const value = draft.autorole[cat.key];
                   const enabled = Array.isArray(value);
@@ -1714,14 +1247,14 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                   ];
 
                   return (
-                    <Card key={cat.key} variant="outline" className="p-6">
-                      <CardHeader>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+                    <AceCard key={cat.key} variant="outline" className="ace-card-pad-lg">
+                      <AceCardHeader>
+                        <div className="dash-head-row">
                           <div>
-                            <CardTitle>{cat.title}</CardTitle>
-                            <CardDescription>{cat.description}</CardDescription>
+                            <AceCardTitle>{cat.title}</AceCardTitle>
+                            <AceCardDescription>{cat.description}</AceCardDescription>
                           </div>
-                          <Switch
+                          <AceSwitch
                             aria-label={`Autorole para ${cat.title}`}
                             checked={enabled}
                             onCheckedChange={(checked) =>
@@ -1729,10 +1262,10 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             }
                           />
                         </div>
-                      </CardHeader>
+                      </AceCardHeader>
 
                       {enabled && (
-                        <CardContent className="flex flex-col gap-3">
+                        <AceCardContent className="dash-stack dash-gap-3">
                           {roleChoices.length > 0 ? (
                             <ResourceChoices
                               ids={roleChoices}
@@ -1743,23 +1276,23 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                               limit={15}
                             />
                           ) : (
-                            <p className="text-xs text-fg-3">
+                            <p className="dash-caption">
                               Nenhum cargo carregado ainda. Informe o ID numérico abaixo.
                             </p>
                           )}
-                        </CardContent>
+                        </AceCardContent>
                       )}
-                    </Card>
+                    </AceCard>
                   );
                 })}
 
-                <Card variant="surface" className="p-5">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-end gap-2">
-                      <div className="min-w-0 flex-1 sm:max-w-xs">
-                        <Field name="custom-role">
-                          <FieldLabel>Adicionar cargo por ID numérico</FieldLabel>
-                          <Input
+                <AceCard variant="surface" className="ace-card-pad-md">
+                  <div className="dash-stack dash-gap-2">
+                    <div className="dash-role-add-row">
+                      <div className="dash-role-field">
+                        <AceFieldGroup name="custom-role">
+                          <AceFieldLabel>Adicionar cargo por ID numérico</AceFieldLabel>
+                          <AceInput
                             value={customRole}
                             onValueChange={(val) => {
                               setCustomRole(val);
@@ -1767,53 +1300,53 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             }}
                             placeholder="ID numérico do cargo"
                           />
-                        </Field>
+                        </AceFieldGroup>
                       </div>
-                      <Button
+                      <AceButton
                         variant="outline"
                         size="sm"
                         onClick={() => addCustomAutorole("user")}
                       >
                         + Pessoas
-                      </Button>
-                      <Button
+                      </AceButton>
+                      <AceButton
                         variant="outline"
                         size="sm"
                         onClick={() => addCustomAutorole("app")}
                       >
                         + Bots
-                      </Button>
-                      <Button
+                      </AceButton>
+                      <AceButton
                         variant="outline"
                         size="sm"
                         onClick={() => addCustomAutorole("all")}
                       >
                         + Todos
-                      </Button>
+                      </AceButton>
                     </div>
                     {inputHint && (
-                      <p role="alert" className="text-xs text-danger-text">
+                      <p role="alert" className="dash-hint dash-hint-error">
                         {inputHint}
                       </p>
                     )}
                   </div>
-                </Card>
+                </AceCard>
               </div>
             )}
 
             {activeSection === "newbie" && (
-              <div className="flex flex-col gap-5">
-                <Card variant="outline" className="p-6">
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="dash-stack dash-gap-5">
+                <AceCard variant="outline" className="ace-card-pad-lg">
+                  <AceCardHeader>
+                    <div className="dash-head-row">
                       <div>
-                        <CardTitle>Cargo temporário de novato</CardTitle>
-                        <CardDescription>
+                        <AceCardTitle>Cargo temporário de novato</AceCardTitle>
+                        <AceCardDescription>
                           Entrega um cargo ao entrar e remove automaticamente
                           depois do tempo definido (1m até 30d).
-                        </CardDescription>
+                        </AceCardDescription>
                       </div>
-                      <Switch
+                      <AceSwitch
                         aria-label="Estado do cargo de novato"
                         checked={draft.newbie.enabled}
                         onCheckedChange={(checked) =>
@@ -1824,17 +1357,17 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         }
                       />
                     </div>
-                  </CardHeader>
+                  </AceCardHeader>
 
-                  <Separator decorative />
+                  <AceSeparator decorative />
 
-                  <CardContent className="flex flex-col gap-6">
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                  <AceCardContent className="dash-stack dash-gap-6">
+                    <div className="dash-stack dash-gap-3">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Cargo de novato
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           {draft.newbie.role.trim()
                             ? `Selecionado: ${formatRoleLabel(draft.newbie.role.trim())}`
                             : "Escolha um cargo abaixo ou informe o ID numérico."}
@@ -1851,10 +1384,10 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         />
                       )}
 
-                      <div className="max-w-xs">
-                        <Field name="newbie-role">
-                          <FieldLabel>ID manual do cargo (opcional)</FieldLabel>
-                          <Input
+                      <div className="dash-max-xs">
+                        <AceFieldGroup name="newbie-role">
+                          <AceFieldLabel>ID manual do cargo (opcional)</AceFieldLabel>
+                          <AceInput
                             value={draft.newbie.role}
                             onValueChange={(value) =>
                               setDraft((prev) => ({
@@ -1864,14 +1397,14 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             }
                             placeholder="ID numérico do cargo"
                           />
-                        </Field>
+                        </AceFieldGroup>
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-2.5">
-                      <Field name="newbie-duration">
-                        <FieldLabel>Duração até remover o cargo</FieldLabel>
-                        <Input
+                    <div className="dash-stack dash-gap-25">
+                      <AceFieldGroup name="newbie-duration">
+                        <AceFieldLabel>Duração até remover o cargo</AceFieldLabel>
+                        <AceInput
                           value={draft.newbie.duration}
                           onValueChange={(value) =>
                             setDraft((prev) => ({
@@ -1881,13 +1414,13 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           }
                           placeholder="Ex.: 24h, 3d, 7d"
                         />
-                        <FieldDescription>
+                        <AceFieldDescription>
                           Mínimo de 1 minuto (1m) e máximo de 30 dias (30d).
-                        </FieldDescription>
-                      </Field>
-                      <div className="flex flex-wrap gap-2">
+                        </AceFieldDescription>
+                      </AceFieldGroup>
+                      <div className="dash-wrap">
                         {DURATION_PRESETS.map((preset) => (
-                          <Chip
+                          <AceChip
                             key={preset}
                             pressed={draft.newbie.duration === preset}
                             onPressedChange={() =>
@@ -1898,16 +1431,16 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             }
                           >
                             {preset}
-                          </Chip>
+                          </AceChip>
                         ))}
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-2">
-                      <span className="text-sm font-medium text-fg">
+                    <div className="dash-stack dash-gap-2">
+                      <span className="dash-field-label">
                         Quem recebe o cargo
                       </span>
-                      <Segmented
+                      <AceSegmented
                         aria-label="Público alvo do cargo de novato"
                         value={draft.newbie.target}
                         onValueChange={(value) =>
@@ -1921,47 +1454,47 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         }
                         fill
                       >
-                        <SegmentedItem value="user">Pessoas</SegmentedItem>
-                        <SegmentedItem value="all">Todos</SegmentedItem>
-                        <SegmentedItem value="app">Bots</SegmentedItem>
-                      </Segmented>
+                        <AceSegmentedItem value="user">Pessoas</AceSegmentedItem>
+                        <AceSegmentedItem value="all">Todos</AceSegmentedItem>
+                        <AceSegmentedItem value="app">Bots</AceSegmentedItem>
+                      </AceSegmented>
                     </div>
-                  </CardContent>
-                </Card>
+                  </AceCardContent>
+                </AceCard>
 
-                <Card variant="surface" className="p-5">
-                  <div ref={queueRef} tabIndex={-1} className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                <AceCard variant="surface" className="ace-card-pad-md">
+                  <div ref={queueRef} tabIndex={-1} className="dash-stack dash-gap-3">
+                    <div className="dash-head-row dash-head-tight">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Fila de remoção automática
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           {activePendingNewbies.count === 0
                             ? "Nenhum membro aguardando remoção do cargo de novato no momento."
                             : `Exibindo ${activePendingNewbies.entries.length} de ${activePendingNewbies.count}.`}
                         </span>
                       </div>
-                      <Badge variant={activePendingNewbies.count > 0 ? "accent" : "neutral"}>
+                      <AceBadge variant={activePendingNewbies.count > 0 ? "accent" : "neutral"}>
                         {activePendingNewbies.count} pendente
                         {activePendingNewbies.count === 1 ? "" : "s"}
-                      </Badge>
+                      </AceBadge>
                     </div>
 
                     {activePendingNewbies.entries.length > 0 && (
                       <ul
                         role="list"
-                        className="flex flex-col divide-y divide-line rounded-panel border border-line bg-page"
+                        className="dash-panel-list"
                       >
                         {activePendingNewbies.entries.map((entry) => (
                           <li
                             key={`${entry.userId}:${entry.roleId}`}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                            className="dash-queue-item"
                           >
-                            <span className="font-mono text-fg">
+                            <span className="dash-mono dash-text-fg">
                               ID {entry.userId} · {formatRoleLabel(entry.roleId)}
                             </span>
-                            <span className="text-fg-3">
+                            <span className="dash-text-muted">
                               {formatRemainingMs(entry.expiresAt, now)}
                             </span>
                           </li>
@@ -1969,23 +1502,23 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                       </ul>
                     )}
                   </div>
-                </Card>
+                </AceCard>
               </div>
             )}
 
             {activeSection === "logs" && (
-              <div className="flex flex-col gap-5">
-                <Card variant="outline" className="p-6">
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="dash-stack dash-gap-5">
+                <AceCard variant="outline" className="ace-card-pad-lg">
+                  <AceCardHeader>
+                    <div className="dash-head-row">
                       <div>
-                        <CardTitle>Logs do servidor</CardTitle>
-                        <CardDescription>
+                        <AceCardTitle>Logs do servidor</AceCardTitle>
+                        <AceCardDescription>
                           Registra eventos nos canais escolhidos. Mensagens dos
                           próprios canais de log são ignoradas automaticamente.
-                        </CardDescription>
+                        </AceCardDescription>
                       </div>
-                      <Switch
+                      <AceSwitch
                         aria-label="Estado dos logs do servidor"
                         checked={draft.logs.enabled}
                         onCheckedChange={(checked) =>
@@ -1996,17 +1529,17 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         }
                       />
                     </div>
-                  </CardHeader>
+                  </AceCardHeader>
 
-                  <Separator decorative />
+                  <AceSeparator decorative />
 
-                  <CardContent className="flex flex-col gap-6">
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                  <AceCardContent className="dash-stack dash-gap-6">
+                    <div className="dash-stack dash-gap-3">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Canal padrão de logs
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           {draft.logs.channelId.trim()
                             ? `Selecionado: ${formatChannelLabel(draft.logs.channelId.trim())}`
                             : "Usado por todas as categorias ativas sem canal dedicado."}
@@ -2023,10 +1556,10 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         />
                       )}
 
-                      <div className="max-w-xs">
-                        <Field name="logs-default-channel">
-                          <FieldLabel>ID manual do canal (opcional)</FieldLabel>
-                          <Input
+                      <div className="dash-max-xs">
+                        <AceFieldGroup name="logs-default-channel">
+                          <AceFieldLabel>ID manual do canal (opcional)</AceFieldLabel>
+                          <AceInput
                             value={draft.logs.channelId}
                             onValueChange={(value) => {
                               setLogsTestFeedback(null);
@@ -2037,52 +1570,52 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                             }}
                             placeholder="ID numérico do canal"
                           />
-                        </Field>
+                        </AceFieldGroup>
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-2.5">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                    <div className="dash-stack dash-gap-25">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Categorias monitoradas
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           Escolha quais eventos o Ace registra no servidor.
                         </span>
                       </div>
                       <div
                         role="group"
                         aria-label="Categorias de logs"
-                        className="flex flex-wrap gap-2"
+                        className="dash-wrap"
                       >
                         {LOG_CATEGORIES.map((cat) => (
-                          <Chip
+                          <AceChip
                             key={cat.id}
                             pressed={!draft.logs.disabled.includes(cat.id)}
                             onPressedChange={() => toggleLogCategory(cat.id)}
                           >
                             {cat.label}
-                          </Chip>
+                          </AceChip>
                         ))}
                       </div>
                     </div>
 
-                    <div className="rounded-panel border border-line bg-surface px-4">
-                      <Accordion>
-                        <AccordionItem value="dedicated-channels">
-                          <AccordionTrigger className="py-3 text-sm">
-                            <span className="flex items-center gap-2">
+                    <div className="dash-accordion-panel">
+                      <AceAccordion>
+                        <AceAccordionItem value="dedicated-channels">
+                          <AceAccordionTrigger className="ace-accordion-trigger-compact">
+                            <span className="dash-inline">
                               <span>Canais dedicados por categoria</span>
                               {dedicatedOverridesCount > 0 && (
-                                <Badge variant="accent">
+                                <AceBadge variant="accent">
                                   {dedicatedOverridesCount} dedicado
                                   {dedicatedOverridesCount === 1 ? "" : "s"}
-                                </Badge>
+                                </AceBadge>
                               )}
                             </span>
-                          </AccordionTrigger>
-                          <AccordionContent>
-                            <div className="flex flex-col gap-4 pt-1">
+                          </AceAccordionTrigger>
+                          <AceAccordionContent>
+                            <div className="dash-accordion-list">
                               {LOG_CATEGORIES.map((cat) => {
                                 const currentOverride = draft.logs.channels[cat.id] ?? "";
                                 const categoryChannels = [
@@ -2094,22 +1627,22 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                                 return (
                                   <div
                                     key={cat.id}
-                                    className="flex flex-col gap-2 border-t border-line pt-3 first:border-t-0 first:pt-0"
+                                    className="dash-log-category"
                                   >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex flex-col">
-                                        <span className="text-sm font-medium text-fg">
+                                    <div className="dash-head-row dash-head-tight">
+                                      <div className="dash-stack">
+                                        <span className="dash-field-label">
                                           {cat.label}
                                         </span>
-                                        <span className="text-xs text-fg-3">
+                                        <span className="dash-caption">
                                           {cat.description}
                                         </span>
                                       </div>
-                                      <Badge variant={currentOverride ? "accent" : "neutral"}>
+                                      <AceBadge variant={currentOverride ? "accent" : "neutral"}>
                                         {currentOverride
                                           ? formatChannelLabel(currentOverride)
                                           : "Canal padrão"}
-                                      </Badge>
+                                      </AceBadge>
                                     </div>
 
                                     {channelMap.size > 0 ? (
@@ -2122,8 +1655,8 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                                         clearLabel="Usar padrão"
                                       />
                                     ) : (
-                                      <div className="max-w-xs">
-                                        <Input
+                                      <div className="dash-max-xs">
+                                        <AceInput
                                           aria-label={`Canal dedicado para ${cat.label}`}
                                           value={currentOverride}
                                           onValueChange={(val) =>
@@ -2137,17 +1670,17 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                                 );
                               })}
                             </div>
-                          </AccordionContent>
-                        </AccordionItem>
-                      </Accordion>
+                          </AceAccordionContent>
+                        </AceAccordionItem>
+                      </AceAccordion>
                     </div>
 
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                    <div className="dash-stack dash-gap-3">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Canais ignorados (mensagens)
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           Edições e exclusões nestes canais não serão registradas
                           (máximo de 30).
                         </span>
@@ -2164,8 +1697,8 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         />
                       )}
 
-                      <div className="flex max-w-sm items-center gap-2">
-                        <Input
+                      <div className="dash-input-row">
+                        <AceInput
                           aria-label="Adicionar canal ignorado por ID numérico"
                           value={customIgnoredChannel}
                           onValueChange={(val) => {
@@ -2174,31 +1707,31 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                           }}
                           placeholder="Ignorar por ID do canal"
                         />
-                        <Button
+                        <AceButton
                           variant="outline"
                           size="sm"
                           onClick={addCustomIgnoredChannel}
                         >
                           Adicionar
-                        </Button>
+                        </AceButton>
                       </div>
                       {inputHint && (
-                        <p role="alert" className="text-xs text-danger-text">
+                        <p role="alert" className="dash-hint dash-hint-error">
                           {inputHint}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 rounded-panel border border-line bg-surface px-4 py-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                    <div className="dash-setting-row">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Ignorar mensagens de bots
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           Evita ruído de mensagens editadas ou apagadas por outros bots.
                         </span>
                       </div>
-                      <Switch
+                      <AceSwitch
                         aria-label="Ignorar mensagens de bots nos logs"
                         checked={draft.logs.ignoreBots}
                         onCheckedChange={(checked) =>
@@ -2209,32 +1742,32 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         }
                       />
                     </div>
-                  </CardContent>
+                  </AceCardContent>
 
-                  <Separator decorative />
+                  <AceSeparator decorative />
 
-                  <CardFooter className="flex flex-col items-stretch gap-3 pt-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-fg">
+                  <AceCardFooter className="dash-card-footer-stack">
+                    <div className="dash-head-row">
+                      <div className="dash-stack dash-gap-05">
+                        <span className="dash-field-label">
                           Testar envio de logs
                         </span>
-                        <span className="text-xs text-fg-2">
+                        <span className="dash-hint">
                           {resolvedDraftLogChannel
                             ? `Envia um embed de teste em ${formatChannelLabel(resolvedDraftLogChannel)}.`
                             : "Selecione um canal padrão ou dedicado para habilitar o teste."}
                         </span>
                       </div>
-                      <Button
+                      <AceButton
                         variant="outline"
                         size="sm"
                         pending={testingLogs}
                         disabled={!resolvedDraftLogChannel || (isLive && !ID_RE.test(resolvedDraftLogChannel))}
-                        icon={<Icon icon={Send} size={16} />}
+                        icon={<AceIcon icon={Send} size={16} />}
                         onClick={() => void handleSendLogsTest()}
                       >
                         Enviar teste
-                      </Button>
+                      </AceButton>
                     </div>
 
                     {logsTestFeedback && (
@@ -2242,32 +1775,32 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                         role={logsTestFeedback.tone === "error" ? "alert" : "status"}
                         className={
                           logsTestFeedback.tone === "error"
-                            ? "rounded-control border border-line bg-danger-tint px-3.5 py-2 text-xs text-danger-text"
-                            : "rounded-control border border-line bg-success-tint px-3.5 py-2 text-xs text-success-text"
+                            ? "dash-feedback dash-feedback-error"
+                            : "dash-feedback dash-feedback-success"
                         }
                       >
                         {logsTestFeedback.text}
                       </div>
                     )}
-                  </CardFooter>
-                </Card>
+                  </AceCardFooter>
+                </AceCard>
               </div>
             )}
 
             {activeSection === "general" && (
-              <div className="flex max-w-md flex-col gap-4">
-                <Field name="guild-prefix">
-                  <FieldLabel>Prefixo dos comandos</FieldLabel>
-                  <Input
-                    maxLength={16}
+              <div className="dash-form-narrow">
+                <AceFieldGroup name="guild-prefix">
+                  <AceFieldLabel>Prefixo dos comandos</AceFieldLabel>
+                  <AceInput
+                    maxLength={10}
                     value={draft.prefix}
                     onValueChange={(value) =>
                       setDraft((prev) => ({ ...prev, prefix: value.replace(/\s+/g, "") }))
                     }
                     placeholder="a."
                   />
-                  <FieldDescription>De 1 a 16 caracteres, sem espaços.</FieldDescription>
-                </Field>
+                  <AceFieldDescription>De 1 a 10 caracteres, sem espaços.</AceFieldDescription>
+                </AceFieldGroup>
               </div>
             )}
 
@@ -2277,16 +1810,16 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                 {issue ? (
                   <span role="alert"><a href={guildHref(draft.id, issue.section)}>{issue.text}</a></span>
                 ) : <span className="dash-unsaved">Alterações não salvas</span>}
-                <div className="flex items-center gap-2">
-                  <Button
+                <div className="dash-inline">
+                  <AceButton
                     variant="ghost"
                     size="sm"
                     disabled={busy}
                     onClick={handleReset}
                   >
                     Descartar
-                  </Button>
-                  <Button
+                  </AceButton>
+                  <AceButton
                     variant="primary"
                     size="sm"
                     pending={saving}
@@ -2294,7 +1827,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                     onClick={() => void handleSave()}
                   >
                     Salvar alterações
-                  </Button>
+                  </AceButton>
                 </div>
               </div>
             )}
@@ -2307,9 +1840,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
           onTransitionEnd={(event) => {
             if (!noticeVisible && event.propertyName === "opacity") setNotice(null);
           }}>
-          <img src={notice.tone === "ok"
-            ? "./assets/expressions/ace-02-feliz.png"
-            : "./assets/expressions/ace-12-pensativo.png"} width={28} height={28} alt="" />
+          <AceIdleSvg size={28} decorative />
           {notice.message}
         </div>
       )}

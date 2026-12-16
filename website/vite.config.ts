@@ -1,7 +1,6 @@
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -16,24 +15,24 @@ function readBotVersion(): string {
   }
 }
 
-function readMainCommit(): string {
+function readCommit(): string {
   try {
-    return execSync("git rev-parse --short main", {
+    return execFileSync("git", ["rev-parse", "--short=7", "HEAD"], {
       cwd: path.resolve(__dirname, ".."),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
   } catch {
-    return "8d72656";
+    return "";
   }
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   base: "./",
   define: {
     __ACE_VERSION__: JSON.stringify(readBotVersion()),
-    __ACE_MAIN_COMMIT__: JSON.stringify(readMainCommit()),
+    __ACE_COMMIT__: JSON.stringify(readCommit()),
   },
   server: {
     proxy: {
@@ -53,20 +52,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;
-          if (
-            /\/node_modules\/(react|react-dom|scheduler)\//.test(id)
-          ) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
             return "react-vendor";
-          }
-          if (
-            /\/node_modules\/(@base-ui|@carbon|lucide-react|@fortawesome)\//.test(
-              id,
-            )
-          ) {
-            return "ui-vendor";
-          }
-          if (id.includes("/node_modules/@tanstack/")) {
-            return "table-vendor";
           }
           return undefined;
         },

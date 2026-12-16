@@ -2,11 +2,11 @@ import { useEffect, useRef, type RefObject } from "react";
 import {
   ArrowLeft, BookOpen, Check, Server, ChevronRight, ChevronsUpDown,
   Menu, Plus, X,
-} from "lucide-react";
+} from "./ui-icons";
 import {
   AgentIcon, AutoroleIcon, LogsIcon, NewbieIcon, OverviewIcon, PrefixIcon,
 } from "./dashboard-icons";
-import { Avatar } from "@/components/lime/ui/avatar";
+import { AceAvatar } from "@/brand/ace-ui";
 import type { RouteGuard } from "@/lib/router";
 
 export const sections = {
@@ -68,7 +68,7 @@ export function DashboardNavigation({ guild, guilds, current, invite, live, enab
   const close = () => drawer.current?.close();
   const switcher = (
     <button className="dash-picker" aria-haspopup="dialog" onClick={() => picker.current?.showModal()} aria-label={`Trocar servidor, atual ${guild.name}`}>
-      <Avatar src={guild.iconUrl ?? undefined} name={guild.name} size="sm" />
+      <AceAvatar src={guild.iconUrl ?? undefined} name={guild.name} size="sm" />
       <span>{guild.name}</span>
       <ChevronsUpDown size={16} />
     </button>
@@ -98,7 +98,7 @@ export function DashboardNavigation({ guild, guilds, current, invite, live, enab
       <div className="dash-links">
         <a href="#/dashboard/servidores"><Server size={18} />Meus servidores</a>
         <a href={invite} target="_blank" rel="noopener noreferrer"><Plus size={18} />Adicionar Ace</a>
-        <a href="#/docs"><BookOpen size={18} />Documentação</a>
+        <a href="#/docs/dashboard"><BookOpen size={18} />Documentação</a>
         <a href="#/"><ArrowLeft size={18} />Voltar ao site</a>
       </div>
     </nav>
@@ -129,7 +129,7 @@ export function DashboardNavigation({ guild, guilds, current, invite, live, enab
           <div className="dash-choices">
             {guilds.map((item) => (
               <a key={item.id} href={guildHref(item.id, current)} onClick={() => picker.current?.close()}>
-                <Avatar src={item.iconUrl ?? undefined} name={item.name} size="sm" />
+                <AceAvatar src={item.iconUrl ?? undefined} name={item.name} size="sm" />
                 <span>{item.name}</span>
                 {item.id === guild.id && <Check size={18} />}
               </a>

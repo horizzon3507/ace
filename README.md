@@ -84,14 +84,14 @@ Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando 
 
 ## Website
 
-O website multi-página (landing, catálogo de comandos, página do agente de IA, documentação completa, changelog e dashboard OAuth) fica em [`website/`](website/), construído com Bun, React, TypeScript, Tailwind CSS v4 e o design system **Lime** (`design.how`) retunado para o **Ace Blue** (`#648DE5`). A API da dashboard é iniciada apenas pelo CLI em `dev`/`start`, nunca pela simples importação de `yuzuha.config.ts`; atrás de proxy reverso, `ACE_DASHBOARD_TRUST_PROXY=1` ativa explicitamente `X-Forwarded-*`.
+O website multi-página (landing, catálogo de comandos, página do agente de IA, documentação do bot e do painel, changelog e dashboard OAuth) fica em [`website/`](website/), construído com Bun, React, TypeScript e o design system próprio **Ace UI** na paleta **Ace Blue** (`#648DE5`). A API da dashboard é iniciada apenas pelo CLI em `dev`/`start`, nunca pela simples importação de `yuzuha.config.ts`; atrás de proxy reverso, `ACE_DASHBOARD_TRUST_PROXY=1` ativa explicitamente `X-Forwarded-*`.
 
 ```sh
 cd website
 bun install
 bun run dev        # servidor local do site
 bun run build      # typecheck + build de produção
-bun run lint       # npx eslint -c lime.eslint.config.mjs .
+bun run typecheck  # tsc sem gerar build
 ```
 
 ## Dados

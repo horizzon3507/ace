@@ -154,14 +154,27 @@ export function useRoute() {
   const [route, setRoute] = useState<ParsedRoute>(() =>
     parseRoute(window.location.hash),
   );
+  const routeRef = useRef(route);
+  const lastOutsideRef = useRef<string | null>(
+    route.page === "docs" ? null : route.hash,
+  );
+  const lastUrl = useRef(window.location.href);
 
   useEffect(() => {
     const onHashChange = (event: HashChangeEvent) => {
       const next = parseRoute(window.location.hash);
       if (guard.current && !guard.current(next)) {
-        history.replaceState(history.state, "", event.oldURL);
+        history.replaceState(history.state, "", event.oldURL || lastUrl.current);
         return;
       }
+      const previousRoute = routeRef.current;
+      if (next.page !== "docs") {
+        lastOutsideRef.current = next.hash;
+      } else if (previousRoute.page !== "docs") {
+        lastOutsideRef.current = previousRoute.hash;
+      }
+      lastUrl.current = window.location.href;
+      routeRef.current = next;
       setRoute(next);
       if (!next.anchor) {
         window.scrollTo({ top: 0, behavior: "auto" });
@@ -171,5 +184,9 @@ export function useRoute() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  return { route, guard };
+  const exitDocs = () => {
+    window.location.hash = lastOutsideRef.current ?? routeHref("home");
+  };
+
+  return { route, guard, exitDocs };
 }

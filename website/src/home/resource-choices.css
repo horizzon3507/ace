@@ -16,7 +16,7 @@
     button { max-width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 13px; }
   }
 }
-.resource-position { z-index: 70; width: min(var(--anchor-width), var(--available-width)); }
+.resource-position { position: fixed; left: 0; top: 0; z-index: 70; width: min(var(--anchor-width), var(--available-width)); }
 .ace-home .resource-popup {
   display: flex; flex-direction: column; max-height: min(420px, var(--available-height), 64dvh);
   border: 1px solid var(--line); background: var(--raised); color: var(--fg);
@@ -45,7 +45,8 @@
   .resource-trigger > svg:last-child { transition: transform 160ms var(--dash-out); }
   .ace-home .resource-popup {
     transition: opacity 150ms ease, transform 180ms var(--dash-out);
-    &[data-starting-style], &[data-ending-style] { transform: scale(.98); }
+    @starting-style { opacity: 0; transform: scale(.98); }
+    &[data-ending-style] { opacity: 0; transform: scale(.98); }
   }
 }
 .resource-field { max-width: 36rem; }

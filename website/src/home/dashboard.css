@@ -62,8 +62,10 @@
   height: var(--bar);
   padding-inline: 24px;
   gap: 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--page);
+  border-bottom: 1px solid var(--nav-glass-border);
+  background: var(--nav-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
 }
 
 .ace-home .dash-bar .brand-word { font-size: 23px; }
@@ -77,10 +79,10 @@
   background: var(--ink);
   color: var(--fg-inverse);
   font-weight: 500;
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   &:hover { background: var(--ink-hover); }
 }
-.dash-icon { justify-content: center; width: 36px; height: 36px; border-radius: 9px; flex: none; }
+.dash-icon { justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-pill); flex: none; }
 .dash-icon:hover { background: var(--surface-2); }
 
 .dashboard-editor {
@@ -147,7 +149,7 @@
 .dash-dot[data-active="true"] { background: #34b878; }
 .dash-links { margin-top: auto; padding-top: 28px; font-size: 13px; }
 .dash-links a:first-child { border-top: 1px solid var(--line); border-radius: 0; padding-top: 16px; }
-.dash-menu, .dash-side > .dash-nav .dash-links a[href="#/docs"] { display: none; }
+.dash-menu, .dash-side > .dash-nav .dash-links a[href^="#/docs"] { display: none; }
 .dash-side dialog {
   margin: auto;
   background: var(--page);
@@ -346,7 +348,8 @@ html:has(.dash-side dialog[open]) { overflow: hidden; }
   }
   .dash-label, .dash-account .nav-session-name, .dash-action span { display: none; }
   .dash-bar { gap: 6px; }
-  .dash-bar .brand img { width: 25px; height: 25px; }
+  .dash-bar .brand img,
+  .dash-bar .brand svg { width: 25px; height: 25px; }
   .dash-actions { gap: 6px; font-size: 12px; }
   .dash-preview { border: 0; padding: 0 4px; }
   .dash-stats {
@@ -522,4 +525,244 @@ html:has(.dash-side dialog[open]) { overflow: hidden; }
 .ace-home .dashboard-home-scope:is([data-keyboard], [data-switching-theme]) *::after {
   transition-duration: 0s !important;
   animation-duration: 0s !important;
+}
+
+/* Ace UI on the dashboard ------------------------------------------------- */
+
+.dashboard-home-scope .dash-stack { display: flex; flex-direction: column; }
+.dashboard-home-scope .dash-gap-05 { gap: 2px; }
+.dashboard-home-scope .dash-gap-1 { gap: 4px; }
+.dashboard-home-scope .dash-gap-2 { gap: 8px; }
+.dashboard-home-scope .dash-gap-25 { gap: 10px; }
+.dashboard-home-scope .dash-gap-3 { gap: 12px; }
+.dashboard-home-scope .dash-gap-4 { gap: 16px; }
+.dashboard-home-scope .dash-gap-5 { gap: 20px; }
+.dashboard-home-scope .dash-gap-6 { gap: 24px; }
+
+.dashboard-home-scope .dash-inline { display: flex; align-items: center; gap: 8px; }
+.dashboard-home-scope .dash-inline-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dashboard-home-scope .dash-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.dashboard-home-scope .dash-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.dashboard-home-scope .dash-head-tight { gap: 8px; }
+
+.dashboard-home-scope .dash-field-label { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--fg); }
+.dashboard-home-scope .dash-hint { font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.dashboard-home-scope .dash-caption { font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.dashboard-home-scope .dash-hint-error { color: var(--danger-text); }
+.dashboard-home-scope .dash-empty-text { font-size: 14px; line-height: 20px; color: var(--fg-3); }
+.dashboard-home-scope .dash-text-muted { color: var(--fg-3); }
+.dashboard-home-scope .dash-text-danger { color: var(--danger-text); }
+.dashboard-home-scope .dash-text-fg { color: var(--fg); }
+.dashboard-home-scope .dash-mono { font-family: var(--font-mono); }
+
+.dashboard-home-scope .dash-max-xs { max-width: 20rem; }
+.dashboard-home-scope .dash-input-row { display: flex; max-width: 24rem; align-items: center; gap: 8px; }
+.dashboard-home-scope .dash-form-narrow { display: flex; max-width: 28rem; flex-direction: column; gap: 16px; }
+.dashboard-home-scope .dash-role-field { min-width: 0; flex: 1; }
+@media (min-width: 640px) {
+  .dashboard-home-scope .dash-role-field { max-width: 20rem; }
+}
+.dashboard-home-scope .dash-role-add-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.dashboard-home-scope .dash-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  padding: 12px 16px;
+}
+
+.dashboard-home-scope .dash-accordion-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  padding-inline: 16px;
+}
+.dashboard-home-scope .dash-accordion-list { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.dashboard-home-scope .dash-log-category { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.dashboard-home-scope .dash-log-category:first-child { border-top: 0; padding-top: 0; }
+
+.dashboard-home-scope .dash-panel-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--page);
+}
+.dashboard-home-scope .dash-panel-list > * + * { border-top: 1px solid var(--line); }
+.dashboard-home-scope .dash-panel-list-surface { background: var(--surface); }
+.dashboard-home-scope .dash-panel-item { padding: 12px 16px; font-size: 14px; line-height: 20px; color: var(--fg); }
+.dashboard-home-scope .dash-queue-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.dashboard-home-scope .dash-runtime-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-3);
+}
+.dashboard-home-scope .dash-card-footer-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding-top: 16px;
+}
+.dashboard-home-scope .dash-feedback {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 8px 14px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.dashboard-home-scope .dash-feedback-error { background: var(--danger-tint); color: var(--danger-text); }
+.dashboard-home-scope .dash-feedback-success { background: var(--success-tint); color: var(--success-text); }
+
+.ace-card.ace-card-pad-md { padding: 20px; }
+.ace-card.ace-card-pad-lg { padding: 24px; }
+.ace-card.ace-card-gap-lg { gap: 20px; }
+.ace-card-header.ace-card-header-gap-3 { gap: 12px; }
+
+/* Component parity with the dashboard's previous look. */
+.dashboard-home-scope .ace-badge { font-weight: 500; }
+.dashboard-home-scope .ace-badge[data-variant="success"] { background: var(--success-tint); color: var(--success-text); }
+
+.dashboard-home-scope .ace-chip { padding: 0 12px; background: var(--page); }
+.dashboard-home-scope .ace-chip:hover:not([data-pressed]):not(:disabled):not([data-disabled]) { background: var(--surface); }
+.dashboard-home-scope .ace-chip[data-pressed],
+.dashboard-home-scope .ace-chip[data-pressed]:hover:not(:disabled):not([data-disabled]) { background: var(--accent-wash); }
+
+.dashboard-home-scope .ace-field-label { font-weight: 500; line-height: 20px; color: var(--fg); }
+.dashboard-home-scope .ace-input { background: var(--field); }
+.dashboard-home-scope .ace-input:hover:not(:disabled):not([aria-invalid="true"]) { border-color: var(--control); }
+.dashboard-home-scope .ace-input:focus-visible {
+  outline: var(--line-focus) solid var(--ring);
+  outline-offset: var(--focus-offset);
+  box-shadow: none;
+}
+.dashboard-home-scope .ace-input:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  background: var(--surface-2);
+  color: var(--fg-disabled);
+}
+.dashboard-home-scope .ace-input:disabled::placeholder { color: var(--fg-disabled); }
+
+.dashboard-home-scope .ace-card-title { line-height: 1.2; }
+
+.dashboard-home-scope .ace-btn[data-variant="primary"]:active:not([data-disabled]) { background-color: var(--accent-line); }
+.dashboard-home-scope .ace-btn[data-variant="primary"][data-disabled][aria-busy="true"] {
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+.dashboard-home-scope .ace-switch:active:not(:disabled):not([data-disabled]) { scale: var(--scale-press); }
+
+/* Dashboard on the home shell (moved from home.css) */
+
+/* Dashboard on the home shell --------------------------------------------- */
+
+.ace-home .dashboard-home-scope {
+  /* Ace UI roles scoped back onto the warm home palette, with Geist inherited by
+     every Ace UI control inside the dashboard. */
+  --page: #ffffff;
+  --surface: #f6f5f2;
+  --surface-2: #efeeea;
+  --raised: #ffffff;
+  --field: #f6f5f2;
+  --fg: #0f0f0d;
+  --fg-2: #4a4943;
+  --fg-3: #6b6a63;
+  --fg-disabled: #a6a49b;
+  --fg-inverse: #ffffff;
+  --line: #e6e4df;
+  --line-strong: #cfcdc6;
+  --ink: #0f0f0d;
+  --ink-hover: #2a2a26;
+  --ink-active: #3f3f3a;
+  --accent: var(--ace-accent);
+  --accent-hover: var(--ace-accent-hover);
+  --accent-active: var(--ace-accent-active);
+  --accent-wash: var(--ace-accent-wash);
+  --accent-line: var(--ace-accent-line);
+  --ring: var(--accent-line);
+  --font-sans: var(--ace-font-sans);
+  --font-mono: var(--ace-font-mono);
+  --radius-control: 999px;
+  --radius-field: 10px;
+  --radius-panel: 14px;
+  --shadow-card: none;
+  padding: 0;
+  background: var(--page);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+
+html[data-theme="dark"] .ace-home .dashboard-home-scope {
+  --page: #0e0e0c;
+  --surface: #1a1a17;
+  --surface-2: #262622;
+  --raised: #1f1f1c;
+  --field: #1a1a17;
+  --fg: #f4f3ee;
+  --fg-2: #c9c7be;
+  --fg-3: #9a9890;
+  --fg-disabled: #5e5d57;
+  --fg-inverse: #0f0f0d;
+  --line: #2e2e29;
+  --line-strong: #3f3f39;
+  --ink: #f4f3ee;
+  --ink-hover: #e1dfd7;
+  --ink-active: #cfcdc4;
+  --accent: var(--ace-accent);
+  --accent-hover: var(--ace-accent-hover);
+  --accent-active: var(--ace-accent-active);
+  --accent-wash: var(--ace-accent-wash);
+  --accent-line: var(--ace-accent-line);
+}
+
+/* Home's global control reset must not flatten Ace UI's variant colors. */
+.ace-home .dashboard-home-scope [data-slot="button"][data-variant="primary"] {
+  color: var(--on-accent);
+}
+
+.ace-home .dashboard-home-scope [data-slot="button"][data-variant="solid"] {
+  color: var(--fg-inverse);
+}
+
+.ace-home .dashboard-home-scope [data-slot="button"][data-variant="destructive"] {
+  color: var(--on-danger);
+}
+
+.ace-home .dashboard-home-scope [data-slot="segmented-item"] {
+  color: var(--fg-2);
+}
+
+.ace-home .dashboard-home-scope [data-slot="segmented-item"][data-checked] {
+  color: var(--fg);
+}
+
+.ace-home .dashboard-home-scope :focus-visible {
+  outline: var(--line-focus) solid var(--ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Flat, ruled dashboard panels instead of floating product cards. */
+.ace-home .dashboard-home-scope [data-slot="card"] {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: none;
 }

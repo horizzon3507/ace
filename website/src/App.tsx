@@ -1,6 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from "react";
-import type { DashboardHeaderSession } from "@/components/site-shell";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import type { DashboardHeaderSession } from "@/lib/dashboard-session";
 import { HomeShell } from "@/home/home-shell";
+import { PageSkeleton } from "@/home/page-skeleton";
 import { useRoute } from "@/lib/router";
 import { HomePage } from "@/pages/home-page";
 
@@ -41,18 +43,6 @@ const UiTestsPage = lazy(() =>
   })),
 );
 
-function HomePageFallback() {
-  return (
-    <main id="conteudo" aria-busy="true" className="home-fallback">
-      <div className="home-fallback-inner" aria-hidden="true">
-        <span className="home-fallback-line home-fallback-line-lg" />
-        <span className="home-fallback-line" />
-        <span className="home-fallback-line home-fallback-line-sm" />
-      </div>
-    </main>
-  );
-}
-
 const STORAGE_KEY = "color-scheme";
 
 type ThemeMode = "system" | "light" | "dark";
@@ -71,7 +61,7 @@ function getSystemDark(): boolean {
 }
 
 export function App() {
-  const { route, guard } = useRoute();
+  const { route, guard, exitDocs } = useRoute();
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
   const [dashboardSession, setDashboardSession] =
@@ -97,7 +87,7 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     const dashboard = document.querySelector<HTMLElement>(".dashboard-home-scope");
     if (dashboard) dashboard.dataset.switchingTheme = "true";
@@ -128,23 +118,52 @@ export function App() {
     element.scrollIntoView({ behavior: "auto", block: "start" });
   }, [route]);
 
-  const handleSetTheme = (next: "light" | "dark") => {
+  const applyTheme = (next: "light" | "dark") => {
     setThemeMode(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
+      // sem storage: o tema vale só nesta aba
+    }
+  };
+
+  const handleSetTheme = (
+    next: "light" | "dark",
+    origin?: { readonly x: number; readonly y: number },
+  ) => {
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => {
+        ready: Promise<void>;
+      };
+    };
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (reduced || typeof doc.startViewTransition !== "function") {
+      applyTheme(next);
       return;
     }
+    if (origin) {
+      const root = document.documentElement;
+      root.style.setProperty("--theme-x", `${origin.x}px`);
+      root.style.setProperty("--theme-y", `${origin.y}px`);
+    }
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => applyTheme(next));
+    });
+    void transition.ready.catch(() => {});
   };
 
   return (
     <HomeShell
       dark={dark}
       activePage={route.page}
+      docSlug={route.page === "docs" ? route.docSlug : undefined}
+      onDocsExit={exitDocs}
       onSetTheme={handleSetTheme}
       dashboardSession={dashboardSession}
     >
-      <Suspense fallback={<HomePageFallback />}>
+      <Suspense fallback={<PageSkeleton page={route.page} />}>
         {route.page === "home" && <HomePage />}
         {route.page === "commands" && <CommandsPage />}
         {route.page === "project" && <ProjectPage />}

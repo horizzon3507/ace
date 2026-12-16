@@ -1,6 +1,7 @@
-import { ChevronRight, Pencil } from "lucide-react";
-import { Switch } from "@/components/lime/ui/switch";
+import { ChevronRight, Pencil } from "./ui-icons";
+import { AceSwitch } from "@/brand/ace-ui";
 import { guildHref, modules, sections, type ModuleId } from "./dashboard-navigation";
+import { AceIdleSvg } from "./ace-studio";
 
 type ModuleSummary = {
   enabled: boolean;
@@ -55,7 +56,7 @@ export function DashboardOverview({ id, items, channels, roles, prefix, pending,
                   <ChevronRight size={16} />
                 </a>
                 {toggle
-                  ? <Switch checked={enabled} onCheckedChange={toggle} aria-label={`Ativar ${label}`} />
+                  ? <AceSwitch checked={enabled} onCheckedChange={toggle} aria-label={`Ativar ${label}`} />
                   : <span className="dash-state" data-active={enabled}>{enabled ? "Ativo" : "Inativo"}</span>}
               </div>
             );
@@ -67,7 +68,7 @@ export function DashboardOverview({ id, items, channels, roles, prefix, pending,
         <a href={guildHref(id, "general")} className="dash-extra">
           <strong>Prefixo de comandos <Pencil size={16} /></strong>
           <code>
-            <img src="./assets/ace.svg" width={36} height={36} alt="" />
+            <AceIdleSvg size={36} decorative />
             <b>{prefix || "—"}</b>
           </code>
           <span>Alterar prefixo <ChevronRight size={16} /></span>
