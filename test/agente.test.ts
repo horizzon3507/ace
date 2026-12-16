@@ -161,6 +161,8 @@ test('a.agente on/off, canais, cooldown, estilo, toggles e reset persistem no st
   assert.equal(await fixture.send('a.agente web off'), 'success');
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.agente memoria off'), 'success');
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.agente bots off'), 'success');
 
   const saved = await fixture.store.read((state) => state.variables[VAR]);
   assert.deepEqual(saved, {
@@ -170,7 +172,12 @@ test('a.agente on/off, canais, cooldown, estilo, toggles e reset persistem no st
     canvas: false,
     web: false,
     memory: false,
+    bots: false,
   });
+
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.agente bots on'), 'success');
+  assert.equal((await guildAiConfig('100'))?.bots, undefined);
 
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.agente reset'), 'success');
@@ -295,4 +302,55 @@ test('handleAiMessage respeita enabled=false, lista de canais, estilo e toggles 
   assert.equal(llmCalls, 1);
   assert.match(lastSystemPrompt, /ainda mais curto e direto/);
   assert.equal(lastToolNames.includes('render_canvas'), false);
+});
+
+test('a.agente bots off desliga respostas a outros bots sem afetar humanos', async (t) => {
+  const fixture = makeBot(adminResources);
+  t.after(cleanup(fixture));
+
+  assert.equal(await fixture.send('a.agente bots off'), 'success');
+  assert.match(
+    fixture.messages.at(-1)?.payload.content ?? '',
+    /Respostas a outros bots.*desligado/,
+  );
+  assert.equal((await guildAiConfig('100'))?.bots, false);
+
+  let llmCalls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    llmCalls += 1;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'oi' } }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  };
+  const bot = { client: { user: { id: '9999' } }, owners: [] };
+  const env = { CF_ACCOUNT_ID: 'acc-1', CF_API_TOKEN: 'tok-1', ACE_AI_CLASSIFIER_ENABLED: '0' };
+  const makeMsg = (id: string, authorBot: boolean, authorId: string) => {
+    const replies: unknown[] = [];
+    return {
+      replies,
+      message: {
+        id,
+        content: '<@9999> oi ace',
+        guildId: '100',
+        channelId: 'chan-1',
+        author: { id: authorId, username: authorId, globalName: authorId, bot: authorBot },
+        mentions: [{ id: '9999' }],
+        async reply(payload: unknown) {
+          replies.push(payload);
+          return { id: `bot-${id}` };
+        },
+      },
+    };
+  };
+
+  const botMsg = makeMsg('bot-off', true, 'other-bot');
+  assert.equal(await handleAiMessage(botMsg.message, bot, { env, fetchImpl }), false);
+  assert.equal(botMsg.replies.length, 0);
+  assert.equal(llmCalls, 0);
+
+  const humanMsg = makeMsg('human-on', false, 'user-1');
+  assert.equal(await handleAiMessage(humanMsg.message, bot, { env, fetchImpl }), true);
+  assert.equal(humanMsg.replies.length, 1);
+  assert.equal(llmCalls, 1);
 });

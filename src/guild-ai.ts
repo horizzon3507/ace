@@ -17,6 +17,7 @@ export type GuildAiConfig = {
   canvas?: boolean;
   web?: boolean;
   memory?: boolean;
+  bots?: boolean;
 };
 
 const VALID_STYLES = new Set<string>(['padrao', 'curto', 'tecnico']);
@@ -30,6 +31,7 @@ export function normalizeGuildAiConfig(raw: unknown): GuildAiConfig | undefined 
   if (typeof src.canvas === 'boolean') out.canvas = src.canvas;
   if (typeof src.web === 'boolean') out.web = src.web;
   if (typeof src.memory === 'boolean') out.memory = src.memory;
+  if (typeof src.bots === 'boolean') out.bots = src.bots;
 
   if (
     typeof src.cooldownSec === 'number' &&

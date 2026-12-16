@@ -29,10 +29,13 @@ import {
 import { routeRequest } from './router.js';
 import {
   admitConversation,
+  botChainDepth,
   checkAiRateLimit,
   getSharedPool,
   isAgentMessage,
   isDuplicateMessage,
+  MAX_BOT_CHAIN_TURNS,
+  noteBotChainTurn,
 } from './state.js';
 import { getToolSchemas } from './tools/index.js';
 import { marketTool } from './tools/market.js';
@@ -77,11 +80,14 @@ export function extractAiPrompt(
   selfId: string,
   commandPrefix: string,
 ): ExtractedAiPrompt | null {
-  if (!selfId || message.author.bot) return null;
+  if (!selfId || message.author.id === selfId) return null;
 
   const rawContent = message.content ?? '';
   const trimmed = rawContent.trim();
   if (trimmed.length === 0) return null;
+
+  const guildId = message.guildId ?? message.guildID ?? null;
+  if (!guildId && message.author.bot) return null;
 
   if (
     commandPrefix.length > 0 &&
@@ -117,7 +123,6 @@ export function extractAiPrompt(
     }
   }
 
-  const guildId = message.guildId ?? message.guildID ?? null;
   if (!guildId) {
     return { prompt: trimmed, trigger: 'dm' };
   }
@@ -132,6 +137,7 @@ export async function handleAiMessage(
 ): Promise<boolean> {
   const selfId = bot.client.user?.id;
   if (!selfId) return false;
+  if (message.author.id === selfId) return false;
 
   const guildId = message.guildId ?? message.guildID ?? null;
   if (guildId && message.referencedMessage?.author?.id !== selfId && !message.content?.includes('<@')) return false;
@@ -154,6 +160,7 @@ export async function handleAiMessage(
 
   const guildCfg = guildId ? await guildAiConfig(guildId) : undefined;
   if (guildCfg?.enabled === false) return false;
+  if (message.author.bot && guildCfg?.bots === false) return false;
   if (
     guildCfg?.channels &&
     guildCfg.channels.length > 0 &&
@@ -172,7 +179,19 @@ export async function handleAiMessage(
 
   const nowFn = options?.now ?? Date.now;
   const nowMs = nowFn();
+  if (message.author.bot) {
+    if (botChainDepth(channelId, message.author.id, nowMs) >= MAX_BOT_CHAIN_TURNS) {
+      logAiWarn(`corrente de bots silenciada no canal ${channelId}`);
+      return false;
+    }
+  }
   if (isDuplicateMessage(message.id, nowMs)) return false;
+
+  const noteBotTurn = (): void => {
+    if (message.author.bot) {
+      noteBotChainTurn(channelId, message.author.id, nowFn());
+    }
+  };
 
   const admission = admitConversation({
     userId: message.author.id,
@@ -272,6 +291,7 @@ export async function handleAiMessage(
       if (fastCalc) {
         const calcMs = Math.max(0.1, performance.now() - calcStart);
         await sendAgentReply(message, { text: fastCalc.reply });
+        noteBotTurn();
 
         logAiTurn({
           profile: baseDecision.profile,
@@ -504,6 +524,7 @@ export async function handleAiMessage(
       embeds: collectedEmbeds,
       files: collectedFiles,
     });
+    noteBotTurn();
 
     logAiTurn({
       profile: decision.profile,

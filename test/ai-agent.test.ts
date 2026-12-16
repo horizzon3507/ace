@@ -41,11 +41,15 @@ import {
 } from '../src/ai/prompt.js';
 import {
   bindAiStore,
+  botChainDepth,
   getChannelTurns,
   isAgentMessage,
   markAgentMessage,
+  MAX_BOT_CHAIN_TURNS,
   resetAiState,
+  resetBotChain,
 } from '../src/ai/state.js';
+import { clearGuildAiCache, setGuildAiCache } from '../src/guild-ai.js';
 import { executeToolCalls, getToolSchemas, parseToolArguments } from '../src/ai/tools/index.js';
 import type {
   AiBotLike,
@@ -237,11 +241,13 @@ function createFetchRecorder(
 beforeEach(() => {
   resetAiState();
   bindAiStore(undefined);
+  clearGuildAiCache();
 });
 
 afterEach(() => {
   resetAiState();
   bindAiStore(undefined);
+  clearGuildAiCache();
 });
 
 // ---------------------------------------------------------------------------
@@ -708,19 +714,43 @@ describe('prompt.ts', () => {
 // ---------------------------------------------------------------------------
 
 describe('agent.ts (end-to-end)', () => {
-  it('ignora bots, menção seca, mensagens com prefixo e ausência de credenciais CF', async () => {
+  it('ignora bots sem gatilho válido, menção seca, mensagens com prefixo e ausência de credenciais CF', async () => {
     const bot = makeBot();
     const { fetchImpl, calls } = createFetchRecorder(() =>
       jsonResponse(completionJson({ content: 'não deveria responder' })),
     );
 
-    // Bot
-    const botMsg = makeMessage({ content: `<@${BOT_ID}> oi`, authorBot: true });
+    // Bot em DM é ignorado inteiramente
+    const botDm = makeMessage({ content: `<@${BOT_ID}> oi`, authorBot: true, guildId: null });
     assert.equal(
-      await handleAiMessage(botMsg.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
+      await handleAiMessage(botDm.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
       false,
     );
-    assert.equal(botMsg.replies.length, 0);
+    assert.equal(botDm.replies.length, 0);
+
+    // Bot com menção seca não gera prompt
+    const botBareMention = makeMessage({ content: `   <@!${BOT_ID}>   `, authorBot: true });
+    assert.equal(
+      await handleAiMessage(botBareMention.message, bot, {
+        env: makeEnv(),
+        fetchImpl,
+        commandPrefix: 'a.',
+      }),
+      false,
+    );
+    assert.equal(botBareMention.replies.length, 0);
+
+    // Mensagem do próprio Ace é sempre ignorada
+    const selfMsg = makeMessage({
+      content: `<@${BOT_ID}> falando comigo mesmo`,
+      authorId: BOT_ID,
+      authorBot: true,
+    });
+    assert.equal(
+      await handleAiMessage(selfMsg.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(selfMsg.replies.length, 0);
 
     // Menção seca
     const bareMention = makeMessage({ content: `   <@!${BOT_ID}>   ` });
@@ -2177,6 +2207,249 @@ describe('agent.ts (end-to-end)', () => {
       failLlmPayloads[0]?.tools?.map((t) => t.function.name),
       ['market_quote'],
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4b. agent.ts (bots)
+// ---------------------------------------------------------------------------
+
+describe('agent.ts (bots)', () => {
+  it('extrai prompts de bots apenas por menção com texto ou reply ao Ace, nunca em DM', () => {
+    const mentionMsg = makeMessage({
+      content: `<@${BOT_ID}> bora conversar`,
+      authorId: 'other-bot',
+      authorBot: true,
+      mentions: [{ id: BOT_ID }],
+    });
+    assert.deepEqual(extractAiPrompt(mentionMsg.message, BOT_ID, 'a.'), {
+      prompt: 'bora conversar',
+      trigger: 'mention',
+    });
+
+    const bareMsg = makeMessage({
+      content: `<@${BOT_ID}>`,
+      authorId: 'other-bot',
+      authorBot: true,
+    });
+    assert.equal(extractAiPrompt(bareMsg.message, BOT_ID, 'a.'), null);
+
+    const prefixed = makeMessage({
+      content: `a.ping <@${BOT_ID}>`,
+      authorId: 'other-bot',
+      authorBot: true,
+    });
+    assert.equal(extractAiPrompt(prefixed.message, BOT_ID, 'a.'), null);
+
+    const dmMsg = makeMessage({
+      content: `<@${BOT_ID}> oi`,
+      authorId: 'other-bot',
+      authorBot: true,
+      guildId: null,
+    });
+    assert.equal(extractAiPrompt(dmMsg.message, BOT_ID, 'a.'), null);
+
+    const guildPlain = makeMessage({
+      content: 'só um bate-papo entre bots',
+      authorId: 'other-bot',
+      authorBot: true,
+    });
+    assert.equal(extractAiPrompt(guildPlain.message, BOT_ID, 'a.'), null);
+
+    // Reply a mensagem rastreada do agente
+    markAgentMessage('bot-chain-ref');
+    const replyMsg = makeMessage({
+      content: 'concordo com você',
+      authorId: 'other-bot',
+      authorBot: true,
+      referencedMessage: {
+        id: 'bot-chain-ref',
+        content: 'resposta do Ace',
+        author: { id: BOT_ID, username: 'ace' },
+      },
+    });
+    assert.deepEqual(extractAiPrompt(replyMsg.message, BOT_ID, 'a.'), {
+      prompt: 'concordo com você',
+      trigger: 'reply',
+    });
+
+    // Reply em aviso estático continua sendo ignorado para bots também
+    const staticReply = makeMessage({
+      content: 'ok',
+      authorId: 'other-bot',
+      authorBot: true,
+      referencedMessage: {
+        id: 'static-notice-2',
+        content: 'Heey! Me chamo **Ace** e meu prefixo é `a.`',
+        author: { id: BOT_ID, username: 'ace' },
+      },
+    });
+    assert.equal(extractAiPrompt(staticReply.message, BOT_ID, 'a.'), null);
+
+    // Mensagem do próprio Ace é sempre ignorada
+    const selfMsg = makeMessage({
+      content: `<@${BOT_ID}> falando comigo mesmo`,
+      authorId: BOT_ID,
+      authorBot: true,
+      mentions: [{ id: BOT_ID }],
+    });
+    assert.equal(extractAiPrompt(selfMsg.message, BOT_ID, 'a.'), null);
+  });
+
+  it('responde bot por menção/reply, incrementa a corrente e silencia após MAX_BOT_CHAIN_TURNS até um humano resetar', async () => {
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'resposta do ace' })),
+    );
+    let clock = 1_700_000_000_000;
+    const now = () => {
+      clock += 10_000;
+      return clock;
+    };
+    const env = makeEnv({ ACE_AI_CLASSIFIER_ENABLED: '0' });
+    const otherBotId = 'bot-other-1';
+    const guildId = 'guild-bot';
+    const channelId = 'chan-bot-chain';
+
+    // 1) bot menciona -> responde e incrementa corrente
+    const mention = makeMessage({
+      id: 'bot-m-1',
+      content: `<@${BOT_ID}> oi ace`,
+      authorId: otherBotId,
+      authorBot: true,
+      mentions: [{ id: BOT_ID }],
+      channelId,
+      guildId,
+    });
+    assert.equal(
+      await handleAiMessage(mention.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(mention.replies.length, 1);
+    assert.match(replyText(mention.replies[0]!.payload), /resposta do ace/);
+    assert.equal(isAgentMessage(mention.replies[0]!.sentId), true);
+    assert.equal(botChainDepth(channelId, otherBotId, clock), 1);
+    assert.equal(calls.length, 1);
+
+    // 2) bot dá reply na resposta rastreada do Ace -> trigger reply
+    const reply = makeMessage({
+      id: 'bot-m-2',
+      content: 'e você acha que...',
+      authorId: otherBotId,
+      authorBot: true,
+      channelId,
+      guildId,
+      referencedMessage: {
+        id: mention.replies[0]!.sentId,
+        content: 'resposta do ace',
+        author: { id: BOT_ID, username: 'ace' },
+      },
+    });
+    assert.equal(
+      await handleAiMessage(reply.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(reply.replies.length, 1);
+    assert.equal(botChainDepth(channelId, otherBotId, clock), 2);
+    assert.equal(calls.length, 2);
+
+    // Completa até MAX_BOT_CHAIN_TURNS turnos do mesmo bot no canal
+    for (let i = 2; i < MAX_BOT_CHAIN_TURNS; i += 1) {
+      const turn = makeMessage({
+        id: `bot-m-${i + 1}`,
+        content: `<@${BOT_ID}> turno ${i + 1}`,
+        authorId: otherBotId,
+        authorBot: true,
+        mentions: [{ id: BOT_ID }],
+        channelId,
+        guildId,
+      });
+      assert.equal(
+        await handleAiMessage(turn.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }),
+        true,
+      );
+    }
+    assert.equal(botChainDepth(channelId, otherBotId, clock), MAX_BOT_CHAIN_TURNS);
+    const callsAtLimit = calls.length;
+
+    // Próxima mensagem do bot: ignorada silenciosamente, sem gastar cota nem reply de aviso
+    const blocked = makeMessage({
+      id: 'bot-blocked',
+      content: `<@${BOT_ID}> mais uma`,
+      authorId: otherBotId,
+      authorBot: true,
+      mentions: [{ id: BOT_ID }],
+      channelId,
+      guildId,
+    });
+    assert.equal(
+      await handleAiMessage(blocked.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(blocked.replies.length, 0);
+    assert.equal(calls.length, callsAtLimit);
+    assert.equal(botChainDepth(channelId, otherBotId, clock), MAX_BOT_CHAIN_TURNS);
+
+    // Humano fala no canal -> resetBotChain -> bot volta a ser respondido
+    resetBotChain(channelId);
+    const afterReset = makeMessage({
+      id: 'bot-after-reset',
+      content: `<@${BOT_ID}> voltando`,
+      authorId: otherBotId,
+      authorBot: true,
+      mentions: [{ id: BOT_ID }],
+      channelId,
+      guildId,
+    });
+    assert.equal(
+      await handleAiMessage(afterReset.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }),
+      true,
+    );
+    assert.equal(afterReset.replies.length, 1);
+  });
+
+  it('respeita toggle bots=false da guild: ignora bots e mantém humanos funcionando', async () => {
+    setGuildAiCache('guild-toggle', { bots: false });
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'oi' })),
+    );
+
+    const botMsg = makeMessage({
+      content: `<@${BOT_ID}> oi`,
+      authorId: 'other-bot',
+      authorBot: true,
+      mentions: [{ id: BOT_ID }],
+      guildId: 'guild-toggle',
+      channelId: 'chan-toggle',
+    });
+    assert.equal(
+      await handleAiMessage(botMsg.message, bot, {
+        env: makeEnv({ ACE_AI_CLASSIFIER_ENABLED: '0' }),
+        fetchImpl,
+        commandPrefix: 'a.',
+      }),
+      false,
+    );
+    assert.equal(botMsg.replies.length, 0);
+    assert.equal(calls.length, 0);
+
+    const human = makeMessage({
+      content: `<@${BOT_ID}> oi`,
+      mentions: [{ id: BOT_ID }],
+      guildId: 'guild-toggle',
+      channelId: 'chan-toggle',
+    });
+    assert.equal(
+      await handleAiMessage(human.message, bot, {
+        env: makeEnv({ ACE_AI_CLASSIFIER_ENABLED: '0' }),
+        fetchImpl,
+        commandPrefix: 'a.',
+      }),
+      true,
+    );
+    assert.equal(human.replies.length, 1);
+    assert.equal(calls.length, 1);
   });
 });
 

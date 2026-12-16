@@ -14,6 +14,17 @@ const MAX_TOOL_CACHE = 500;
 const MAX_CHANNELS = 500;
 const MAX_AGENT_MESSAGES = 2_000;
 
+const MAX_BOT_CHAIN_AUTHORS = 32;
+const BOT_CHAIN_TTL_MS = 10 * 60_000;
+export const MAX_BOT_CHAIN_TURNS = 6;
+
+type BotChainAuthorEntry = {
+  count: number;
+  lastAt: number;
+};
+
+const botChains = new Map<string, Map<string, BotChainAuthorEntry>>();
+
 type SharedPoolOptions = {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
@@ -303,6 +314,41 @@ export function appendChannelTurn(channelId: string, turn: AiTurn, maxTurns: num
   return [...next];
 }
 
+export function botChainDepth(channelId: string, authorId: string, now = Date.now()): number {
+  if (!channelId || !authorId) return 0;
+  const authors = botChains.get(channelId);
+  if (!authors) return 0;
+  const entry = authors.get(authorId);
+  if (!entry) return 0;
+  if (now - entry.lastAt >= BOT_CHAIN_TTL_MS) {
+    authors.delete(authorId);
+    if (authors.size === 0) botChains.delete(channelId);
+    return 0;
+  }
+  return entry.count;
+}
+
+export function noteBotChainTurn(channelId: string, authorId: string, now = Date.now()): void {
+  if (!channelId || !authorId) return;
+  let authors = botChains.get(channelId);
+  if (!authors) {
+    authors = new Map<string, BotChainAuthorEntry>();
+  }
+  const entry = authors.get(authorId);
+  const stale = !entry || now - entry.lastAt >= BOT_CHAIN_TTL_MS;
+  const next: BotChainAuthorEntry = {
+    count: stale ? 1 : entry.count + 1,
+    lastAt: now,
+  };
+  setLru(authors, authorId, next, MAX_BOT_CHAIN_AUTHORS);
+  setLru(botChains, channelId, authors, MAX_CHANNELS);
+}
+
+export function resetBotChain(channelId: string): void {
+  if (!channelId) return;
+  botChains.delete(channelId);
+}
+
 export function trimChannelTurns(channelId: string, keepLast: number): AiTurn[] {
   const existing = channelTurns.get(channelId);
   if (!existing || existing.turns.length === 0) return [];
@@ -386,4 +432,5 @@ export function resetAiState(): void {
   toolCaches = new WeakMap();
   channelTurns.clear();
   agentMessages.clear();
+  botChains.clear();
 }

@@ -1,5 +1,5 @@
 import { defineConfig, SDK, type Command } from 'yuzuha';
-import { bindAiStore } from './src/ai/state.js';
+import { bindAiStore, resetBotChain } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { handleAuditLogEntry } from './src/guild-logs-audit.js';
@@ -101,7 +101,17 @@ export default defineConfig({
     bot.on(SDK.Events.MessageCreate, async (message) => {
       rememberMessageForLogs(message);
       const me = bot.client.user;
-      if (!me || message.author.bot || !message.content) return;
+      if (!me || !message.content) return;
+      if (message.author.id === me.id) return;
+      if (message.author.bot) {
+        if (!message.guildId) return;
+        const p = await guildPrefix(message.guildId) ?? prefix();
+        await handleAiMessage(message, bot, { commandPrefix: p });
+        return;
+      }
+      if (message.guildId) {
+        resetBotChain(message.channelId);
+      }
       const startedAt = performance.now();
       const mentioned = message.mentions.some((user) => user.id === me.id);
       if (isBareMention(message.content, me.id, mentioned)) {

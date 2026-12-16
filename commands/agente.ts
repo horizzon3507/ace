@@ -117,6 +117,7 @@ export default defineCommand({
     'agente canais #ia',
     'agente cooldown 10',
     'agente estilo curto',
+    'agente bots off',
     'agente memorias',
     'agente limpar eu',
   ]) as string[],
@@ -170,6 +171,7 @@ export default defineCommand({
       const canvasOn = current.canvas !== false;
       const webOn = current.web !== false;
       const memoryOn = current.memory !== false;
+      const botsOn = current.bots !== false;
 
       const statusText = !globalOnline
         ? 'indisponível (sem credenciais de IA configuradas)'
@@ -193,7 +195,7 @@ export default defineCommand({
           ...(guildID ? [`${ctx.emoji.dot} **Canais**: ${formatChannels(current.channels)}`] : []),
           `${ctx.emoji.dot} **Estilo**: \`${STYLE_LABELS[style]}\``,
           `${ctx.emoji.dot} **Cooldown**: \`${cooldownSec}s\` por usuário · até \`${aiConfig.maxConcurrentAuthors}\` em paralelo · \`${aiConfig.guildMaxPerMinute}/min\` no servidor`,
-          `${ctx.emoji.dot} **Recursos**: canvas **${formatToggle(canvasOn)}** · web **${formatToggle(webOn)}** · memória **${formatToggle(memoryOn)}**`,
+          `${ctx.emoji.dot} **Recursos**: canvas **${formatToggle(canvasOn)}** · web **${formatToggle(webOn)}** · memória **${formatToggle(memoryOn)}** · bots **${formatToggle(botsOn)}**`,
           `${ctx.emoji.dot} **Memórias**: ${userMemos.length} suas${guildID ? ` · ${guildMemos.length} do servidor` : ''}${summary ? ' · resumo ativo neste canal' : ''}`,
         ].join('\n'),
         fields: [
@@ -214,7 +216,7 @@ export default defineCommand({
               `\`${p}agente canais #canal\` / \`todos\` — limita onde o agente responde`,
               `\`${p}agente cooldown <1-120|padrao>\` — ajusta cooldown por usuário`,
               `\`${p}agente estilo <padrao|curto|tecnico>\` — muda o estilo das respostas`,
-              `\`${p}agente canvas|web|memoria <on|off>\` — liga/desliga recursos`,
+              `\`${p}agente canvas|web|memoria|bots <on|off>\` — liga/desliga recursos`,
               `\`${p}agente modelos\` · \`${p}agente memorias\` · \`${p}agente limpar <eu|canal|servidor>\` · \`${p}agente reset\``,
             ].join('\n'),
             inline: false,
@@ -481,30 +483,35 @@ export default defineCommand({
       return;
     }
 
-    // 10. Toggles de recursos: `a.agente canvas|web|memoria <on|off>`
+    // 10. Toggles de recursos: `a.agente canvas|web|memoria|bots <on|off>`
     if (
       action === 'canvas' ||
       action === 'imagens' ||
       action === 'imagem' ||
       action === 'web' ||
       action === 'pesquisa' ||
-      action === 'memoria'
+      action === 'memoria' ||
+      action === 'bots'
     ) {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
 
-      const fieldKey: 'canvas' | 'web' | 'memory' =
+      const fieldKey: 'canvas' | 'web' | 'memory' | 'bots' =
         action === 'canvas' || action === 'imagens' || action === 'imagem'
           ? 'canvas'
           : action === 'web' || action === 'pesquisa'
             ? 'web'
-            : 'memory';
+            : action === 'bots'
+              ? 'bots'
+              : 'memory';
       const fieldLabel =
         fieldKey === 'canvas'
           ? 'Canvas (imagens e gráficos)'
           : fieldKey === 'web'
             ? 'Pesquisa web'
-            : 'Memória persistente';
+            : fieldKey === 'bots'
+              ? 'Respostas a outros bots'
+              : 'Memória persistente';
 
       const toggleArg = rest[0];
       if (!toggleArg) {
