@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Store } from 'yuzuha';
 import { createTestBot, type MockResourceOverrides } from 'yuzuha/testing';
 import novato from '../commands/novato.js';
 import { emoji } from '../src/emoji.js';
@@ -12,6 +13,7 @@ import {
 import {
   bindNewbieStore,
   cancelNewbieRoleForMember,
+  clearGuildNewbieExpirations,
   grantNewbieRole,
   listGuildNewbieExpirations,
   startNewbieRoleSweeper,
@@ -352,4 +354,167 @@ test('startNewbieRoleSweeper remove automaticamente quando timer vence', async (
   await waited;
   assert.deepEqual(removed, ['100:888:42']);
   assert.deepEqual(await listGuildNewbieExpirations('100'), []);
+});
+
+test('grants concorrentes serializam a fila sem perder entradas; cancels concorrentes e ordenação por expiração', async (t) => {
+  const fixture = makeBot(hierarchy);
+  t.after(clean(fixture));
+
+  setGuildNewbieCache('100', {
+    enabled: true,
+    roleId: '42',
+    durationMs: 60_000,
+    target: 'user',
+  });
+
+  const baseNow = 1_700_000_000_000;
+  const makeMember = (id: string) => ({
+    guild: { id: '100' },
+    user: { id, bot: false },
+    roles: { has: () => false, add: async () => undefined },
+  });
+  const ids = ['2001', '2002', '2003', '2004', '2005', '2006', '2007', '2008'];
+
+  const results = await Promise.all(ids.map(id => grantNewbieRole(makeMember(id), baseNow)));
+  assert.equal(results.every(result => result.granted), true);
+  assert.deepEqual((await listGuildNewbieExpirations('100')).map(entry => entry.userId).sort(), ids);
+
+  const cancels = await Promise.all(ids.slice(0, 2).map(id => cancelNewbieRoleForMember('100', id)));
+  assert.deepEqual(cancels, [1, 1]);
+  assert.deepEqual((await listGuildNewbieExpirations('100')).map(entry => entry.userId).sort(), ids.slice(2));
+
+  assert.equal(await clearGuildNewbieExpirations('100'), 6);
+  setGuildNewbieCache('100', { enabled: true, roleId: '42', durationMs: 3 * 60_000, target: 'user' });
+  await grantNewbieRole(makeMember('3003'), baseNow);
+  setGuildNewbieCache('100', { enabled: true, roleId: '42', durationMs: 1 * 60_000, target: 'user' });
+  await grantNewbieRole(makeMember('3001'), baseNow);
+  setGuildNewbieCache('100', { enabled: true, roleId: '42', durationMs: 2 * 60_000, target: 'user' });
+  await grantNewbieRole(makeMember('3002'), baseNow);
+
+  const ordered = await listGuildNewbieExpirations('100');
+  assert.deepEqual(ordered.map(entry => entry.userId), ['3001', '3002', '3003']);
+  assert.deepEqual(
+    ordered.map(entry => entry.expiresAt),
+    [baseNow + 60_000, baseNow + 2 * 60_000, baseNow + 3 * 60_000],
+  );
+});
+
+test('grantNewbieRole não reporta sucesso quando a persistência da fila rejeita', async (t) => {
+  const fixture = makeBot(hierarchy);
+  t.after(clean(fixture));
+
+  setGuildNewbieCache('100', {
+    enabled: true,
+    roleId: '42',
+    durationMs: 60_000,
+    target: 'user',
+  });
+  bindNewbieStore({
+    async read(): Promise<never> { throw new Error('leitura indisponível'); },
+    async update(): Promise<never> { throw new Error('fila indisponível'); },
+  } as unknown as Store);
+
+  let roleAdds = 0;
+  await assert.rejects(
+    grantNewbieRole(
+      {
+        guild: { id: '100' },
+        user: { id: '4001', bot: false },
+        roles: {
+          has: () => false,
+          add: async () => {
+            roleAdds += 1;
+          },
+        },
+      },
+      1_700_000_000_000,
+    ),
+    /fila indisponível/,
+  );
+  assert.equal(roleAdds, 0);
+});
+
+test('falha ao entregar cargo remove reserva nova e falha em renovação restaura expiração anterior', async (t) => {
+  const fixture = makeBot(hierarchy);
+  t.after(clean(fixture));
+
+  setGuildNewbieCache('100', {
+    enabled: true,
+    roleId: '42',
+    durationMs: 60_000,
+    target: 'user',
+  });
+  const baseNow = 1_700_000_000_000;
+  const failingMember = (id: string) => ({
+    guild: { id: '100' },
+    user: { id, bot: false },
+    roles: {
+      has: () => false,
+      add: async () => {
+        throw new Error('cargo indisponível');
+      },
+    },
+  });
+
+  await assert.rejects(grantNewbieRole(failingMember('5001'), baseNow), /cargo indisponível/);
+  assert.deepEqual(await listGuildNewbieExpirations('100'), []);
+
+  const firstMember = {
+    guild: { id: '100' },
+    user: { id: '5002', bot: false },
+    roles: { has: () => false, add: async () => undefined },
+  };
+  const first = await grantNewbieRole(firstMember, baseNow);
+  assert.equal(first.granted, true);
+
+  await assert.rejects(grantNewbieRole(failingMember('5002'), baseNow + 30_000), /cargo indisponível/);
+  const restored = await listGuildNewbieExpirations('100');
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0]?.userId, '5002');
+  assert.equal(restored[0]?.expiresAt, baseNow + 60_000);
+});
+
+test('fila cheia rejeita novato novo sem descartar trabalhos existentes, mas permite renovação', async (t) => {
+  const fixture = makeBot(hierarchy);
+  t.after(clean(fixture));
+
+  setGuildNewbieCache('100', {
+    enabled: true,
+    roleId: '42',
+    durationMs: 60_000,
+    target: 'user',
+  });
+  const baseNow = 1_700_000_000_000;
+  await fixture.store.update(state => {
+    state.variables[JSON.stringify(['global', 'ace', 'newbie_expirations'])] = Array.from(
+      { length: 5_000 },
+      (_, index) => ({
+        guildId: '100',
+        userId: `9${String(index).padStart(15, '0')}`,
+        roleId: '42',
+        expiresAt: baseNow + index + 1,
+      }),
+    );
+  });
+
+  let roleAdds = 0;
+  const member = (id: string) => ({
+    guild: { id: '100' },
+    user: { id, bot: false },
+    roles: {
+      has: () => false,
+      add: async () => {
+        roleAdds += 1;
+      },
+    },
+  });
+
+  await assert.rejects(grantNewbieRole(member('8000000000000000'), baseNow), /Fila de novatos cheia/);
+  assert.equal(roleAdds, 0);
+  assert.equal((await listGuildNewbieExpirations('100')).length, 5_000);
+
+  const renewal = await grantNewbieRole(member('9000000000000000'), baseNow + 30_000);
+  assert.equal(renewal.granted, true);
+  assert.equal(roleAdds, 1);
+  assert.equal((await listGuildNewbieExpirations('100')).length, 5_000);
 });
