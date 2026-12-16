@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type RouteId =
   | "home"
@@ -8,7 +8,8 @@ export type RouteId =
   | "agent"
   | "dashboard"
   | "docs"
-  | "changelog";
+  | "changelog"
+  | "uitests";
 
 export type ParsedRoute = {
   readonly page: RouteId;
@@ -89,7 +90,7 @@ export function parseRoute(rawHash: string): ParsedRoute {
       page: "dashboard",
       docSlug: DEFAULT_DOC_SLUG,
       anchor: "",
-      hash: "#/dashboard",
+      hash: rawHash,
     };
   }
   if (head === "changelog") {
@@ -98,6 +99,14 @@ export function parseRoute(rawHash: string): ParsedRoute {
       docSlug: DEFAULT_DOC_SLUG,
       anchor: "",
       hash: "#/changelog",
+    };
+  }
+  if (head === "uitests") {
+    return {
+      page: "uitests",
+      docSlug: DEFAULT_DOC_SLUG,
+      anchor: "",
+      hash: "#/uitests",
     };
   }
   if (head === "docs") {
@@ -133,17 +142,26 @@ export function routeHref(page: RouteId, docSlug?: string): string {
       return "#/changelog";
     case "docs":
       return `#/docs/${docSlug ?? DEFAULT_DOC_SLUG}`;
+    case "uitests":
+      return "#/uitests";
   }
 }
 
+export type RouteGuard = (next: ParsedRoute) => boolean;
+
 export function useRoute() {
+  const guard = useRef<RouteGuard | null>(null);
   const [route, setRoute] = useState<ParsedRoute>(() =>
     parseRoute(window.location.hash),
   );
 
   useEffect(() => {
-    const onHashChange = () => {
+    const onHashChange = (event: HashChangeEvent) => {
       const next = parseRoute(window.location.hash);
+      if (guard.current && !guard.current(next)) {
+        history.replaceState(history.state, "", event.oldURL);
+        return;
+      }
       setRoute(next);
       if (!next.anchor) {
         window.scrollTo({ top: 0, behavior: "auto" });
@@ -153,5 +171,5 @@ export function useRoute() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  return { route };
+  return { route, guard };
 }

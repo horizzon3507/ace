@@ -1,7 +1,7 @@
-/* Lime tokens. The one file to retune.
-
-   Lime is a light system for consumer apps with one acid yellow-green accent: a white page,
-   warm-grey surfaces, near-black text, no blue. The one gradient is the glow: see Glow below.
+/* Lime tokens, bound to the Ace brandkit (src/brand/ace-brand.css).
+   The one file to retune — brand primitives live in ace-brand.css (--ace-*),
+   here they become Lime roles. A white page, warm-grey surfaces, near-black
+   text, and Ace Blue as the one accent. The one gradient is the glow: see Glow below.
 
    Rules
    - Lime is for the primary action, the chosen thing, a highlight and focus. It is never a page, card or
@@ -21,9 +21,7 @@
    - One declaration per line: --name: value; followed by a comment of the form job | used by.
    - A line that starts with == opens a token group. Keep both formats when you retune.
 
-   Font: Hanken Grotesk, SIL OFL, from Google Fonts. */
-
-@import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap");
+   Font: Geist (brandkit, via @fontsource-variable/geist). */
 
 [data-system="lime"], .lime {
   /* == Surfaces == */
@@ -55,11 +53,11 @@
   --ink-active: #3f3f3a; /* ink pressed | solid button */
 
   /* == Accent: Ace Blue (#648DE5) == */
-  --accent: #648de5; /* the mark: Ace Blue fill for primary action, 5.92:1 with --on-accent | primary button, selected segment, switch on, slider fill, progress */
-  --accent-hover: #547fe0; /* the mark on hover, 5.05:1 with --on-accent | primary button */
-  --accent-active: #4772d6; /* the mark pressed, 4.55:1 with --on-accent | primary button */
-  --accent-wash: #e8effd; /* a soft Ace Blue highlight, 16.63:1 with --fg | selected row, highlighted option, the current answer */
-  --accent-line: #3b63be; /* Ace Blue line step, 5.65:1 on --page and 5.19:1 on --surface | focus ring, outline, icon on white */
+  --accent: var(--ace-accent); /* the mark: Ace Blue fill for primary action, 5.92:1 with --on-accent | primary button, selected segment, switch on, slider fill, progress */
+  --accent-hover: var(--ace-accent-hover); /* the mark on hover, 5.05:1 with --on-accent | primary button */
+  --accent-active: var(--ace-accent-active); /* the mark pressed, 4.55:1 with --on-accent | primary button */
+  --accent-wash: var(--ace-accent-wash); /* a soft Ace Blue highlight, 16.63:1 with --fg | selected row, highlighted option, the current answer */
+  --accent-line: var(--ace-accent-line); /* Ace Blue line step, 5.65:1 on --page and 5.19:1 on --surface | focus ring, outline, icon on white */
   --ring: var(--accent-line); /* the focus ring colour | every focus-visible state */
 
   /* == Status: three hues, each with a mark, a tint and a text step == */
@@ -86,7 +84,7 @@
   --shadow-thumb: 0 2px 5px rgb(var(--shadow-ink) / 0.1), 0 1px 1px rgb(var(--shadow-ink) / 0.07), 0 0 0 0.5px rgb(var(--shadow-ink) / 0.1); /* the knob's lift, like a phone's switch: a soft drop, a contact shadow and a hairline edge | switch */
 
   /* == Glow: a lit surface == */
-  --glow-accent-from: #648de5; /* top of the Ace Blue body, black text 5.92:1 at the darkest stop | primary button, balance chip, featured card */
+  --glow-accent-from: var(--ace-blue); /* top of the Ace Blue body, black text 5.92:1 at the darkest stop | primary button, balance chip, featured card */
   --glow-accent-to: #92b2f5; /* bottom of the Ace Blue body | primary button, balance chip, featured card */
   --glow-accent-edge: rgb(255 255 255 / 0.7); /* the crisp light line on the lower inner edge | glow-accent */
   --glow-accent-bloom: rgb(255 255 255 / 0.28); /* the soft inner bloom | glow-accent */
@@ -125,8 +123,8 @@
   --glow-success-to-press: #157038; /* bottom while pressed | glow-success */
 
   /* == Type == */
-  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; /* every word | all text */
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; /* code and keys only | code, shortcut */
+  --font-sans: var(--ace-font-sans); /* every word | all text */
+  --font-mono: var(--ace-font-mono); /* code and keys only | code, shortcut */
   --text-xs: 12px; /* captions, counters | badge, hint */
   --text-sm: 14px; /* controls and body | button, input, menu item */
   --text-base: 16px; /* prose, large controls | message, large button */
@@ -209,11 +207,11 @@
   --ink-hover: #e1dfd7;
   --ink-active: #cfcdc4;
 
-  --accent: #7ba0ec; /* Ace Blue calmer for a dark page: 7.4:1 on --page, 7.38:1 with --on-accent */
-  --accent-hover: #8fb0f2;
-  --accent-active: #648de5;
-  --accent-wash: #17223b; /* 14.23:1 with --fg */
-  --accent-line: #7ba0ec; /* the line step is the mark on dark */
+  --accent: var(--ace-accent); /* Ace Blue calmer for a dark page: 7.4:1 on --page, 7.38:1 with --on-accent */
+  --accent-hover: var(--ace-accent-hover);
+  --accent-active: var(--ace-accent-active);
+  --accent-wash: var(--ace-accent-wash); /* 14.23:1 with --fg */
+  --accent-line: var(--ace-accent-line); /* the line step is the mark on dark */
   /* A switch's white knob on the lime needs a little more lift on a dark page. */
   --shadow-thumb: 0 2px 5px rgb(0 0 0 / 0.22), 0 1px 1px rgb(0 0 0 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.2);
 
@@ -238,7 +236,7 @@
   /* The glow on a dark page: the same calmer lime with ink on it, lit faintly, so it glows from inside instead of
      shining a light rim on the page. Black text is 9.8:1 or more at the darkest (pressed) stop. */
   --glow-accent-fg: #0f0f0d;
-  --glow-accent-from: #648de5;
+  --glow-accent-from: var(--ace-blue);
   --glow-accent-to: #8eb0f5;
   --glow-accent-from-lit: #7399ea;
   --glow-accent-to-lit: #9dbbf8;

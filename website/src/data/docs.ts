@@ -117,7 +117,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Configuração e .env",
     group: "Primeiros passos",
     summary:
-      "Todas as variáveis de ambiente do Ace, incluindo pool multi-conta da Cloudflare Workers AI compatível com o Son.",
+      "Todas as variáveis de ambiente do Ace, incluindo os provedores Cerebras, Groq e NVIDIA NIM e o fallback Cloudflare Workers AI.",
     sections: [
       {
         id: "essenciais",
@@ -139,18 +139,20 @@ export const DOCS_PAGES: readonly DocPage[] = [
       },
       {
         id: "multi-conta",
-        heading: "Pool multi-conta Workers AI",
+        heading: "Pool de provedores e multi-conta",
         paragraphs: [
-          "Para evitar paradas por limite de cota na Cloudflare Workers AI, você pode informar várias contas separadas por vírgula na mesma posição, no mesmo formato do projeto Son.",
-          "Quando uma conta retorna erro 429 ou trava antes do primeiro byte, o pool aplica cooldown respeitando Retry-After e faz failover automático para a próxima conta.",
+          "Configure CEREBRAS_API_KEY, GROQ_API_KEY e/ou NVIDIA_NIM_API_KEY com listas separadas por vírgula. Quando qualquer uma existe, o pool prefere Cerebras, depois Groq, depois NVIDIA e usa esses provedores no lugar da Cloudflare.",
+          "Sem essas chaves, o modo Cloudflare continua aceitando várias contas na mesma posição. Em qualquer provedor, erro 429 ou travamento antes do primeiro byte aplica cooldown com Retry-After e failover automático.",
         ],
         code: {
           title: ".env, agente de IA",
           copyLabel: "Copiar configuração do agente IA",
           content: [
-            "CF_ACCOUNT_ID=account-1,account-2",
-            "CF_API_TOKEN=token-1,token-2",
-            "CF_AI_GATEWAY=meu-gateway-opcional",
+            "CEREBRAS_API_KEY=cb-chave-1,cb-chave-2",
+            "GROQ_API_KEY=gq-chave-1",
+            "NVIDIA_NIM_API_KEY=nv-chave-1",
+            "# CF_ACCOUNT_ID=account-1,account-2  # fallback sem chaves acima",
+            "# CF_API_TOKEN=token-1,token-2",
             "TAVILY_API_KEY=tvly-chave-1,tvly-chave-2",
             "ACE_AI_MAX_CONCURRENT_AUTHORS=3",
           ].join("\n"),
@@ -160,16 +162,19 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "overrides-modelo",
         heading: "Overrides de modelos",
         paragraphs: [
-          "Os perfis padrão funcionam no plano Free da Cloudflare Workers AI. Se migrar para Workers Paid, sobrescreva qualquer perfil diretamente no .env.",
+          "Com Cerebras, Groq ou NVIDIA, use os overrides específicos de cada provedor. No modo Cloudflare, os perfis ACE_AI_MODEL_* continuam disponíveis para trocar os modelos Workers AI.",
         ],
         table: {
           caption: "Variáveis de seleção de modelos",
           headers: ["Variável", "Modelo padrão"],
           rows: [
+            ["CEREBRAS_MODEL", "inkling-2-small"],
+            ["GROQ_MODEL", "openai/gpt-oss-20b"],
+            ["NVIDIA_NIM_MODEL", "moonshotai/kimi-k3.1-pro"],
             ["ACE_AI_CLASSIFIER_MODEL", "@cf/cloudflare/clef-flash"],
-            ["ACE_AI_MODEL_ULTRA_FAST", "@cf/google/gemma-4-26b-a4b-it"],
-            ["ACE_AI_MODEL_FAST", "@cf/zai-org/glm-4.7-flash"],
-            ["ACE_AI_MODEL_AGENT", "@cf/zai-org/glm-4.7-flash"],
+            ["ACE_AI_MODEL_ULTRA_FAST", "@cf/zai-org/glm-4.7-flash"],
+            ["ACE_AI_MODEL_FAST", "@cf/google/gemma-4-26b-a4b-it"],
+            ["ACE_AI_MODEL_AGENT", "@cf/qwen/qwen3.8-27b"],
             ["ACE_AI_MODEL_DEEP", "@cf/openai/gpt-oss-120b"],
             ["ACE_AI_MODEL_FALLBACK", "@cf/google/gemma-4-26b-a4b-it"],
           ],
@@ -258,7 +263,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Agente de IA (Canary)",
     group: "Agente e marca",
     summary:
-      "Arquitetura multi-modelo com roteamento Clef Flash, execução paralela de 8 ferramentas e geração de imagens via Yuzuha Canvas.",
+      "Arquitetura multi-provedor com Cerebras, Groq e NVIDIA NIM, fallback Cloudflare, execução paralela de 8 ferramentas e geração de imagens via Yuzuha Canvas.",
     sections: [
       {
         id: "acionamento",
@@ -270,9 +275,9 @@ export const DOCS_PAGES: readonly DocPage[] = [
       },
       {
         id: "roteamento",
-        heading: "Roteamento em tempo real com Clef Flash",
+        heading: "Roteamento local e Clef no modo Cloudflare",
         paragraphs: [
-          "Em paralelo com a leitura de memória, o classificador @cf/cloudflare/clef-flash analisa a mensagem em cerca de 300 a 800 ms e escolhe o perfil ideal entre ultra_fast, fast/agent e deep, além de detectar pedidos visuais para render_canvas.",
+          "Com Cerebras, Groq ou NVIDIA, o roteador local escolhe perfil e ferramentas sem chamar o classificador. No modo Cloudflare, @cf/cloudflare/clef-flash analisa a mensagem em paralelo com a leitura de memória e escolhe entre ultra_fast, fast/agent e deep.",
           "Quando a intenção é visual, o agente força tool_choice para render_canvas e bloqueia respostas falsas caso nenhum PNG tenha sido realmente gerado.",
         ],
       },
@@ -281,7 +286,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "Limites, concorrência e segurança",
         paragraphs: [
           "O agente mantém até 3 autores conversando em paralelo, aplica cooldown por usuário (5s) e limites por minuto por usuário (8/min) e por servidor (24/min).",
-          "A ferramenta fetch_page bloqueia IPs privados e redes locais (anti-SSRF) e todos os logs passam por redaction para nunca expor tokens da Cloudflare ou chaves Tavily.",
+          "A ferramenta fetch_page bloqueia IPs privados e redes locais (anti-SSRF) e todos os logs passam por redaction para nunca expor chaves de provedores de IA ou chaves Tavily.",
         ],
       },
     ],
@@ -336,12 +341,12 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     date: "19/11/2026",
     channel: "canary",
     summary:
-      "Agente de IA multi-modelo com Cloudflare Workers AI, roteador Clef Flash, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Lime.",
+      "Agente de IA multi-provedor com Cerebras, Groq e NVIDIA NIM, fallback Cloudflare Workers AI, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Lime.",
     highlights: [
       "Atualização do framework yuzuha de 0.7.0 para 0.8.0.",
-      "Roteamento em tempo real com @cf/cloudflare/clef-flash entre Gemma 4 26B A4B, GLM 4.7 Flash e GPT-OSS 120B.",
+      "Roteamento com preferência Cerebras, Groq e NVIDIA NIM; no modo Cloudflare, Clef Flash escolhe entre Gemma 4 26B A4B, GLM 4.7 Flash, Qwen e GPT-OSS.",
       "Ferramenta render_canvas com @napi-rs/canvas para gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
-      "Pool multi-conta Workers AI compatível com Son, failover por primeiro byte e cooldown respeitando Retry-After.",
+      "Pool multi-chave por provedor com failover por primeiro byte e cooldown respeitando Retry-After.",
       "Concorrência de até 3 autores em paralelo e medidor de velocidade de input e output nos logs.",
       "Website multi-página com landing, catálogo de comandos, página do agente e documentação em website/.",
     ],

@@ -32,7 +32,7 @@ const DAILY_SECURITY = [
   },
   {
     title: "Logs com redaction",
-    body: "Tokens da Cloudflare, chaves Tavily e FLUXER_BOT_TOKEN passam por redaction automática e nunca aparecem nos logs.",
+    body: "Chaves de IA, tokens Tavily e FLUXER_BOT_TOKEN passam por redaction automática e nunca aparecem nos logs.",
   },
   {
     title: "Limites operacionais do agente",
@@ -63,8 +63,6 @@ export function SecurityPage() {
       />
 
       <div className="rails">
-        <PageBand variant="fade-down" accent />
-
         <section
           className="chapter doc-chapter"
           aria-labelledby="report-title"

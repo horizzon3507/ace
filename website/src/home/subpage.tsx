@@ -3,25 +3,7 @@ import { DitherBand, type DitherBandVariant } from "./dither-band";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
 
-export function ArrowUpRightIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3.5 10.5 10.5 3.5M10.5 3.5H4.75M10.5 3.5v5.75"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+export { ArrowUpRightIcon } from "./icons";
 
 type SubpageHeroProps = {
   readonly seed: number;
@@ -30,6 +12,7 @@ type SubpageHeroProps = {
   readonly titleId: string;
   readonly lede: ReactNode;
   readonly meta?: ReactNode;
+  readonly compact?: boolean;
 };
 
 export function SubpageHero({
@@ -39,11 +22,15 @@ export function SubpageHero({
   titleId,
   lede,
   meta,
+  compact = false,
 }: SubpageHeroProps) {
   const dark = useHomeDark();
 
   return (
-    <section className="subpage-hero" aria-labelledby={titleId}>
+    <section
+      className={compact ? "subpage-hero subpage-hero-compact" : "subpage-hero"}
+      aria-labelledby={titleId}
+    >
       <div className="hero-sky" aria-hidden="true">
         <HalftoneSky
           seed={seed}
@@ -83,7 +70,6 @@ export function PageBand({
       <div className="band-dots">
         <DitherBand dark={dark} variant={variant} accent={accent} tone="body" />
       </div>
-      {!compact && <div className="band-hatch" />}
     </div>
   );
 }

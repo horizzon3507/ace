@@ -1,0 +1,50 @@
+{
+  "name": "@ace/dashboard-icons",
+  "style": "outline",
+  "framework": "react",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "overview",
+      "label": "Visão geral",
+      "group": "Painel",
+      "tags": [],
+      "component": "OverviewIcon"
+    },
+    {
+      "name": "prefix",
+      "label": "Prefixo",
+      "group": "Painel",
+      "tags": [],
+      "component": "PrefixIcon"
+    },
+    {
+      "name": "agent",
+      "label": "Agente",
+      "group": "Painel",
+      "tags": [],
+      "component": "AgentIcon"
+    },
+    {
+      "name": "autorole",
+      "label": "Autorole",
+      "group": "Painel",
+      "tags": [],
+      "component": "AutoroleIcon"
+    },
+    {
+      "name": "newbie",
+      "label": "Novato",
+      "group": "Painel",
+      "tags": [],
+      "component": "NewbieIcon"
+    },
+    {
+      "name": "logs",
+      "label": "Logs",
+      "group": "Painel",
+      "tags": [],
+      "component": "LogsIcon"
+    }
+  ]
+}

@@ -12,6 +12,7 @@ export type LiveBotAiModels = {
 export type LiveBotAiStatus = {
   readonly enabled: boolean;
   readonly accountsCount: number;
+  readonly providers?: string;
   readonly classifierEnabled: boolean;
   readonly models: LiveBotAiModels;
 };
@@ -55,6 +56,9 @@ function parseAiStatus(raw: unknown): LiveBotAiStatus | undefined {
       typeof raw.accountsCount === "number" && Number.isFinite(raw.accountsCount)
         ? Math.max(0, Math.trunc(raw.accountsCount))
         : 0,
+    ...(typeof raw.providers === "string" && raw.providers.length > 0
+      ? { providers: raw.providers }
+      : {}),
     classifierEnabled: Boolean(raw.classifierEnabled),
     models: {
       ultraFast: models.ultraFast,

@@ -19,28 +19,10 @@ export const ACE_MOODS: readonly AceMood[] = [
     line: "Bom te ver por aqui.",
   },
   {
-    id: "piscada",
-    label: "Piscada",
-    src: "./assets/expressions/ace-03-piscada.png",
-    line: "Só foi uma piscada. Continuo aqui.",
-  },
-  {
     id: "empolgado",
     label: "Empolgado",
     src: "./assets/expressions/ace-09-empolgado.png",
     line: "Bora deixar esse servidor em ordem.",
-  },
-  {
-    id: "pensativo",
-    label: "Pensativo",
-    src: "./assets/expressions/ace-12-pensativo.png",
-    line: "Deixa eu pensar no melhor caminho.",
-  },
-  {
-    id: "encantado",
-    label: "Encantado",
-    src: "./assets/expressions/ace-13-encantado.png",
-    line: "Isso ficou bonito demais.",
   },
   {
     id: "sonolento",

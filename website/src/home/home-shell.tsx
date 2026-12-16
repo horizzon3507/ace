@@ -1,7 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./home.css";
+import "./dashboard.css";
+import type { DashboardHeaderSession } from "@/components/site-shell";
 import { ACE_META } from "@/data/ace";
 import { routeHref, type RouteId } from "@/lib/router";
 import { HomeThemeContext } from "./home-theme";
@@ -10,6 +18,7 @@ type HomeShellProps = {
   readonly dark: boolean;
   readonly activePage?: RouteId;
   readonly onSetTheme: (mode: "light" | "dark") => void;
+  readonly dashboardSession?: DashboardHeaderSession | null;
   readonly children: ReactNode;
 };
 
@@ -72,6 +81,34 @@ const FOOTER_COLUMNS: readonly {
     ],
   },
 ];
+
+
+function sessionInitials(username: string): string {
+  return (
+    username
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => Array.from(part)[0]?.toLocaleUpperCase() ?? "")
+      .join("") || "A"
+  );
+}
+
+type SessionAvatarProps = {
+  readonly session: DashboardHeaderSession;
+};
+
+function SessionAvatar({ session }: SessionAvatarProps) {
+  return (
+    <span className="nav-avatar" aria-hidden="true">
+      {session.avatarUrl ? (
+        <img src={session.avatarUrl} alt="" width={24} height={24} />
+      ) : (
+        sessionInitials(session.username)
+      )}
+    </span>
+  );
+}
 
 function SunIcon() {
   return (
@@ -152,6 +189,7 @@ export function HomeShell({
   dark,
   activePage = "home",
   onSetTheme,
+  dashboardSession,
   children,
 }: HomeShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -184,7 +222,7 @@ export function HomeShell({
 
   useEffect(() => {
     if (!menuOpen) return;
-    const media = window.matchMedia("(min-width: 861px)");
+    const media = window.matchMedia("(min-width: 901px)");
     if (media.matches) {
       setMenuOpen(false);
       return;
@@ -202,6 +240,20 @@ export function HomeShell({
 
   const closeMenu = () => setMenuOpen(false);
 
+  const inviteUrl = dashboardSession?.inviteUrl ?? ACE_META.inviteUrl;
+  // Páginas sem hero escuro (docs, uitests) usam o header "leitura": sticky, tinta sobre o fundo.
+  const isDocs = activePage === "docs" || activePage === "uitests";
+
+  const handleSkipClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    document.getElementById("conteudo")?.focus();
+  };
+
+  const handleLogout = () => {
+    closeMenu();
+    dashboardSession?.logout();
+  };
+
   const handleToTop = () => {
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -212,10 +264,67 @@ export function HomeShell({
     });
   };
 
+  if (activePage === "dashboard") {
+    return (
+      <HomeThemeContext.Provider value={dark}>
+        <div className="ace-home">
+          <div
+            className="dashboard-home-scope"
+            onKeyDownCapture={(event) => { event.currentTarget.dataset.keyboard = "true"; }}
+            onPointerDownCapture={(event) => { delete event.currentTarget.dataset.keyboard; }}
+          >
+            <a className="skip-link" href="#conteudo" onClick={handleSkipClick}>
+              Pular para o conteúdo
+            </a>
+            <header className="dash-bar">
+              <a className="brand" href={routeHref("home")} aria-label="Ace, início">
+                <img src="./assets/ace.svg" alt="" width={36} height={36} />
+                <span className="brand-word">ace</span>
+              </a>
+              <span className="dash-label">Dashboard</span>
+              <div className="dash-actions">
+                <a href={routeHref("docs")} className="dash-docs">Documentação</a>
+                <button
+                  className="dash-icon"
+                  type="button"
+                  aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
+                  onClick={handleTheme}
+                >
+                  <span className="dash-theme" data-dark={dark} aria-hidden="true">
+                    <SunIcon /><MoonIcon />
+                  </span>
+                </button>
+                {dashboardSession ? (
+                  <>
+                    <span className="dash-account">
+                      <SessionAvatar session={dashboardSession} />
+                      <span className="nav-session-name">
+                        {dashboardSession.username}
+                        {dashboardSession.discriminator && dashboardSession.discriminator !== "0" &&
+                          `#${dashboardSession.discriminator}`}
+                      </span>
+                    </span>
+                    <button type="button" className="dash-action" onClick={handleLogout}>Sair</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="dash-preview">Prévia local</span>
+                    <a className="dash-action" href="#/dashboard/entrar">Entrar<span> com Fluxer</span></a>
+                  </>
+                )}
+              </div>
+            </header>
+            {children}
+          </div>
+        </div>
+      </HomeThemeContext.Provider>
+    );
+  }
+
   return (
     <HomeThemeContext.Provider value={dark}>
-      <div className="ace-home">
-        <a className="skip-link" href="#conteudo">
+      <div className={isDocs ? "ace-home docs-shell" : "ace-home"}>
+        <a className="skip-link" href="#conteudo" onClick={handleSkipClick}>
           Pular para o conteúdo
         </a>
 
@@ -257,14 +366,16 @@ export function HomeShell({
                 {dark ? <SunIcon /> : <MoonIcon />}
               </button>
 
-              <a
-                className="nav-invite"
-                href={ACE_META.inviteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Adicionar ao Fluxer
-              </a>
+              {!isDocs && (
+                <a
+                  className="nav-invite"
+                  href={inviteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Adicionar ao Fluxer
+                </a>
+              )}
 
               <button
                 ref={menuButtonRef}
@@ -294,104 +405,138 @@ export function HomeShell({
                   </a>
                 ))}
               </nav>
-              <a
-                className="mobile-invite"
-                href={ACE_META.inviteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={closeMenu}
-              >
-                Adicionar ao Fluxer
-              </a>
+              {!isDocs && (
+                <a
+                  className="mobile-invite"
+                  href={inviteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={closeMenu}
+                >
+                  Adicionar ao Fluxer
+                </a>
+              )}
             </div>
           )}
         </header>
 
         {children}
 
-        <footer className="site-footer">
-          <div className="wrap footer-wrap">
-            <div className="footer-top">
-              <div className="footer-brand">
-                <a className="footer-logo" href={routeHref("home")}>
-                  <img
-                    src="./assets/expressions/ace-01-normal.png"
-                    alt=""
-                    width={30}
-                    height={30}
-                  />
-                  <b>ace</b>
-                </a>
-                <p className="footer-tagline">
-                  Um bot leve para o seu Fluxer.
-                </p>
-                <p className="footer-note">
-                  Criado e mantido por horizzon3507, um projeto independente de
-                  código aberto para o Fluxer.
-                </p>
-              </div>
+        <footer className={isDocs ? "site-footer docs-footer" : "site-footer"}>
+          {isDocs ? (
+            <div className="wrap docs-footer-row">
+              <a href={routeHref("home")}>Ace</a>
+              <span aria-hidden="true" className="docs-footer-separator">
+                /
+              </span>
+              <span>{ACE_META.version}</span>
+              <span aria-hidden="true" className="docs-footer-separator">
+                /
+              </span>
+              <a
+                href={ACE_META.repoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                GitHub
+              </a>
+              <span aria-hidden="true" className="docs-footer-separator">
+                /
+              </span>
+              <a
+                href={ACE_META.licenseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Licença {ACE_META.licenseName}
+              </a>
+            </div>
+          ) : (
+            <>
+              <div className="wrap footer-wrap">
+                <div className="footer-top">
+                  <div className="footer-brand">
+                    <a className="footer-logo" href={routeHref("home")}>
+                      <img
+                        src="./assets/expressions/ace-01-normal.png"
+                        alt=""
+                        width={30}
+                        height={30}
+                      />
+                      <b>ace</b>
+                    </a>
+                    <p className="footer-tagline">
+                      Um bot leve para o seu Fluxer.
+                    </p>
+                    <p className="footer-note">
+                      Criado e mantido por horizzon3507, um projeto independente de
+                      código aberto para o Fluxer.
+                    </p>
+                  </div>
 
-              <div className="footer-cols">
-                {FOOTER_COLUMNS.map((column) => (
-                  <div className="footer-col" key={column.index}>
-                    <span className="footer-label">
-                      <span className="footer-index">{column.index} /</span>{" "}
-                      {column.title}
-                    </span>
-                    {column.links.map((link) => (
-                      <a
-                        key={link.label}
-                        href={footerHref(link.href)}
-                        target={link.external ? "_blank" : undefined}
-                        rel={link.external ? "noopener noreferrer" : undefined}
-                      >
-                        {link.label}
-                      </a>
+                  <div className="footer-cols">
+                    {FOOTER_COLUMNS.map((column) => (
+                      <div className="footer-col" key={column.index}>
+                        <span className="footer-label">
+                          <span className="footer-index">{column.index} /</span>{" "}
+                          {column.title}
+                        </span>
+                        {column.links.map((link) => (
+                          <a
+                            key={link.label}
+                            href={footerHref(link.href)}
+                            target={link.external ? "_blank" : undefined}
+                            rel={link.external ? "noopener noreferrer" : undefined}
+                          >
+                            {link.label}
+                          </a>
+                        ))}
+                      </div>
                     ))}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
 
-            <div className="footer-wordmark" aria-hidden="true">
-              ace
-            </div>
+                <div className="footer-wordmark" aria-hidden="true">
+                  ace
+                </div>
 
-            <div className="footer-bottom">
-              <div className="footer-legal">
-                <p className="footer-legal-main">
-                  Ace, bot para Fluxer · Licença{" "}
-                  <a
-                    href={ACE_META.licenseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                <div className="footer-bottom">
+                  <div className="footer-legal">
+                    <p className="footer-legal-main">
+                      Ace, bot para Fluxer · Licença{" "}
+                      <a
+                        href={ACE_META.licenseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {ACE_META.licenseName}
+                      </a>{" "}
+                      · Código aberto no{" "}
+                      <a
+                        href={ACE_META.repoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        GitHub
+                      </a>{" "}
+                      · {ACE_META.framework} · {ACE_META.runtime}
+                    </p>
+                    <p className="footer-legal-sub">
+                      © 2026 horyworks
+                    </p>
+                  </div>
+                  <button
+                    className="to-top"
+                    type="button"
+                    aria-label="Voltar ao topo"
+                    onClick={handleToTop}
                   >
-                    {ACE_META.licenseName}
-                  </a>{" "}
-                  · Código aberto no{" "}
-                  <a
-                    href={ACE_META.repoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    GitHub
-                  </a>{" "}
-                  · {ACE_META.framework} · {ACE_META.runtime}
-                </p>
-                <p className="footer-legal-sub">
-                  © 2026 horyworks
-                </p>
+                    <ArrowUpIcon />
+                  </button>
+                </div>
               </div>
-              <button
-                className="to-top"
-                type="button"
-                aria-label="Voltar ao topo"
-                onClick={handleToTop}
-              >
-                <ArrowUpIcon />
-              </button>
-            </div>
-          </div>
+            </>
+          )}
         </footer>
       </div>
     </HomeThemeContext.Provider>

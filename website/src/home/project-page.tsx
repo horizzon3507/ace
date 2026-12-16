@@ -29,8 +29,8 @@ const STACK = [
     note: "Este website: rotas por hash, páginas e documentação.",
   },
   {
-    name: "Cloudflare Workers AI",
-    note: "Agente multi-modelo com pool de contas e failover.",
+    name: "Cerebras, Groq e NVIDIA NIM",
+    note: "Agente multi-provedor com pool de chaves, failover e Cloudflare como alternativa.",
   },
   {
     name: `${ACE_COMMANDS.length} comandos`,
@@ -84,8 +84,6 @@ export function ProjectPage() {
       />
 
       <div className="rails">
-        <PageBand variant="fade-down" accent />
-
         <section
           className="chapter doc-chapter"
           aria-labelledby="project-what-title"

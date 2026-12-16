@@ -1,0 +1,8 @@
+export { OverviewIcon } from "./icons/overview"
+export { PrefixIcon } from "./icons/prefix"
+export { AgentIcon } from "./icons/agent"
+export { AutoroleIcon } from "./icons/autorole"
+export { NewbieIcon } from "./icons/newbie"
+export { LogsIcon } from "./icons/logs"
+export { createIcon } from "./create-icon"
+export type { IconProps, Icon } from "./create-icon"

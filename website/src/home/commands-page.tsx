@@ -6,7 +6,7 @@ import {
   type CommandCategory,
 } from "@/data/ace";
 import { routeHref } from "@/lib/router";
-import { PageBand, SubpageHero } from "./subpage";
+import { SubpageHero } from "./subpage";
 
 const SCOPES: readonly AceCommand["scope"][] = [
   "Servidor",
@@ -122,8 +122,6 @@ export function CommandsPage() {
       />
 
       <div className="rails">
-        <PageBand variant="fade-down" accent />
-
         <section
           className="page-section cmds-page"
           aria-labelledby="commands-catalog-title"
@@ -223,56 +221,53 @@ export function CommandsPage() {
               </button>
             </div>
           ) : (
-            <ul className="cmds-list">
-              {filtered.map((cmd) => (
-                <li className="cmd-row" key={cmd.id}>
-                  <div className="cmd-row-head">
-                    <a
-                      className="cmd-name"
-                      href={routeHref("docs", `cmd-${cmd.id}`)}
-                    >
-                      {cmd.usage}
-                    </a>
-                    <span className="cmd-badge">{cmd.category}</span>
-                  </div>
-
-                  <p className="cmd-desc">{cmd.description}</p>
-
-                  <dl className="cmd-meta">
-                    <div>
-                      <dt>Escopo</dt>
-                      <dd>{cmd.scope}</dd>
-                    </div>
-                    <div>
-                      <dt>Permissão</dt>
-                      <dd>{cmd.permission ?? "Livre"}</dd>
-                    </div>
-                    <div>
-                      <dt>Aliases</dt>
-                      <dd>{cmd.aliases.length}</dd>
-                    </div>
-                  </dl>
-
-                  <details className="cmd-more">
-                    <summary>Exemplo e aliases</summary>
-                    <div className="cmd-detail">
-                      <div className="cmd-detail-block">
-                        <span className="cmd-detail-label">Exemplo</span>
-                        <code className="cmd-example">{cmd.example}</code>
-                      </div>
-                      <div className="cmd-detail-block">
-                        <span className="cmd-detail-label">Aliases</span>
-                        <ul className="cmd-aliases">
-                          {cmd.aliases.map((alias) => (
-                            <li key={alias}>{alias}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
+            <div
+              className="cmd-table-wrap"
+              role="region"
+              aria-label="Catálogo de comandos"
+              tabIndex={0}
+            >
+              <table className="cmd-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Nome</th>
+                    <th scope="col">Categoria</th>
+                    <th scope="col">Descrição</th>
+                    <th scope="col">Escopo</th>
+                    <th scope="col">Permissão</th>
+                    <th scope="col">Exemplo</th>
+                    <th scope="col">Aliases</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((cmd) => (
+                    <tr key={cmd.id}>
+                      <th scope="row">
+                        <a
+                          className="cmd-name"
+                          href={routeHref("docs", `cmd-${cmd.id}`)}
+                        >
+                          {cmd.name}
+                        </a>
+                        {cmd.usage !== cmd.name && (
+                          <span className="cmd-usage">{cmd.usage}</span>
+                        )}
+                      </th>
+                      <td>{cmd.category}</td>
+                      <td>{cmd.description}</td>
+                      <td>{cmd.scope}</td>
+                      <td>{cmd.permission ?? "—"}</td>
+                      <td>
+                        <code>{cmd.example}</code>
+                      </td>
+                      <td>
+                        {cmd.aliases.length > 0 ? cmd.aliases.join(", ") : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
 import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/docs";
 import { routeHref } from "@/lib/router";
@@ -7,7 +7,6 @@ import { DitherBand } from "./dither-band";
 import { DEFAULT_MOOD } from "./expressions";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
-import { PixelMosaic } from "./pixel-mosaic";
 
 type BandVariant = "fade-down" | "fade-up" | "ridge";
 
@@ -156,7 +155,6 @@ function Band({
       <div className="band-dots">
         <DitherBand dark={dark} variant={variant} accent={accent} tone="body" />
       </div>
-      {!compact && <div className="band-hatch" />}
     </div>
   );
 }
@@ -216,18 +214,50 @@ function ChatSection() {
   );
 }
 
+function FeatureVisual({ children }: { readonly children: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (!("IntersectionObserver" in window)) {
+      node.dataset.visible = "true";
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target instanceof HTMLElement) {
+            entry.target.dataset.visible = entry.isIntersecting ? "true" : "false";
+          }
+        }
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="feature-visual" data-visible="false" ref={ref}>
+      {children}
+    </div>
+  );
+}
+
 function MentionSpecimen() {
   return (
-    <div className="specimen specimen-mention">
-      <div className="mention-line">
-        <span className="mention-user">Marina</span>
-        <span>
-          <span className="mention">@Ace</span> resume o #projetos de hoje
-        </span>
+    <div className="specimen specimen-conversation">
+      <div className="spec-line spec-request">
+        <span className="spec-author">Marina</span>
+        <p>
+          <span className="mention">@Ace</span> quanto é 15% de 240?
+        </p>
       </div>
-      <div className="mention-reply">
-        <span className="mention-reply-mark" aria-hidden="true" />
-        Três pontos, com links e responsáveis.
+      <div className="spec-line spec-reply">
+        <span className="spec-author">Ace</span>
+        <p>15% de 240 é 36.</p>
       </div>
     </div>
   );
@@ -235,43 +265,51 @@ function MentionSpecimen() {
 
 function ModerationSpecimen() {
   return (
-    <div className="specimen specimen-code">
-      <code>
-        <span className="code-fade">a.</span>timeout @usuario 10m flood
+    <div className="specimen specimen-command-demo">
+      <code className="spec-command spec-request">
+        <span className="code-fade">a.</span>timeout @Lucas 10m spam
       </code>
-      <span className="specimen-status">
-        <span aria-hidden="true" />
-        Silenciado por 10 minutos
-      </span>
+      <div className="spec-response spec-reply">
+        <span className="spec-status-mark" aria-hidden="true" />
+        <p>
+          <b>Lucas</b> foi <b>silenciado</b> por <b>10 minutos</b>.
+        </p>
+      </div>
+      <p className="spec-foot spec-detail">Motivo: spam</p>
     </div>
   );
 }
 
 function ChartSpecimen() {
   const bars = [
-    { label: "Hollow Knight", pct: "48%", width: "100%" },
-    { label: "Celeste", pct: "31%", width: "65%", soft: true },
-    { label: "Hades", pct: "21%", width: "44%", soft: true },
+    { label: "Hollow Knight", pct: "48%", width: "100%", delay: "chart-delay-1" },
+    { label: "Celeste", pct: "31%", width: "64.6%", delay: "chart-delay-2", soft: true },
+    { label: "Hades", pct: "21%", width: "43.8%", delay: "chart-delay-3", soft: true },
   ];
 
   return (
-    <div
-      className="specimen specimen-bars"
-      role="img"
-      aria-label="Gráfico de jogos mais votados: Hollow Knight 48%, Celeste 31%, Hades 21%."
-    >
-      {bars.map((bar) => (
-        <div className="bar-row" key={bar.label}>
-          <span className="bar-label">{bar.label}</span>
-          <span className="bar-track">
-            <span
-              className={bar.soft ? "bar-fill soft" : "bar-fill"}
-              style={{ width: bar.width }}
-            />
-          </span>
-          <span className="bar-pct">{bar.pct}</span>
-        </div>
-      ))}
+    <div className="specimen specimen-chart-demo">
+      <code className="spec-command spec-request">
+        <span className="mention">@Ace</span> gráfico dos jogos mais votados
+      </code>
+      <div
+        className="spec-chart spec-reply"
+        role="img"
+        aria-label="Gráfico de jogos mais votados: Hollow Knight 48%, Celeste 31%, Hades 21%."
+      >
+        {bars.map((bar) => (
+          <div className="bar-row" key={bar.label}>
+            <span className="bar-label">{bar.label}</span>
+            <span className="bar-track">
+              <span
+                className={`bar-fill${bar.soft ? " soft" : ""} ${bar.delay}`}
+                style={{ width: bar.width }}
+              />
+            </span>
+            <span className="bar-pct">{bar.pct}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -279,26 +317,44 @@ function ChartSpecimen() {
 function RolesSpecimen() {
   return (
     <div className="specimen specimen-roles">
-      <span className="role-chip">@Membro</span>
-      <span className="role-link" aria-hidden="true" />
-      <span className="role-note">ao entrar</span>
-      <span className="role-link" aria-hidden="true" />
-      <span className="role-chip">@Novato · 24h</span>
+      <code className="spec-command spec-request">
+        <span className="code-fade">a.</span>novato @Novato 24h user
+      </code>
+      <div className="role-flow spec-reply" role="group" aria-label="Cargo temporário entregue na entrada e removido depois de 24 horas">
+        <span className="role-chip role-chip-start">@Novato</span>
+        <span className="role-event role-add">
+          entrega
+          <small>ao entrar</small>
+        </span>
+        <span className="role-duration">24h</span>
+        <span className="role-event role-remove">
+          remove
+          <small>sozinho</small>
+        </span>
+      </div>
+      <p className="spec-foot role-note">
+        Para cargo permanente, <code>a.autorole user @Membro</code> fica ativo até alguém desligar.
+      </p>
     </div>
   );
 }
 
 function EmojiSpecimen() {
-  const dark = useHomeDark();
-
   return (
     <div className="specimen specimen-emojis">
-      <div className="specimen-mosaic" aria-hidden="true">
-        <PixelMosaic seed={29} dark={dark} variant="specimen" />
+      <code className="spec-command spec-request">
+        <span className="code-fade">a.</span>emojidump
+      </code>
+      <div className="file-card spec-reply">
+        <span className="file-kind">zip</span>
+        <span className="file-copy">
+          <b>emojis-servidor.zip</b>
+          <small>todos os emojis do servidor</small>
+        </span>
       </div>
-      <span className="specimen-file">
-        <code>a.emojidump</code> <span>emojis.zip</span>
-      </span>
+      <p className="spec-foot">
+        <code>a.stickerdump</code> faz o mesmo com stickers em <code>stickers-servidor.zip</code>.
+      </p>
     </div>
   );
 }
@@ -306,8 +362,19 @@ function EmojiSpecimen() {
 function OssSpecimen() {
   return (
     <div className="specimen specimen-oss">
-      <span className="oss-mark">AGPL-3.0</span>
-      <span className="oss-repo">github.com/horizzon3507/ace</span>
+      <code className="spec-command spec-request">
+        <span className="code-fade">a.</span>changelog v0.1.1-stable
+      </code>
+      <div className="release-card spec-reply">
+        <span className="release-card-title">v0.1.1-stable · 13/11/2026</span>
+        <p>
+          Primeira versão estável do bot do Fluxer — dez comandos novos, listas paginadas por reação e deploy automático.
+        </p>
+      </div>
+      <div className="oss-meta">
+        <span className="oss-mark">AGPL-3.0</span>
+        <span className="oss-repo">github.com/horizzon3507/ace</span>
+      </div>
     </div>
   );
 }
@@ -322,31 +389,31 @@ const FEATURES: readonly {
   {
     tag: "IA",
     title: "Conversa com contexto.",
-    body: "Menção, resposta ou DM. Ele lê o canal, pesquisa quando precisa e devolve a resposta ali mesmo.",
+    body: "Menção, resposta ou DM. Ele entende pedidos rápidos, faz contas e devolve a resposta ali mesmo.",
     Visual: MentionSpecimen,
   },
   {
     tag: "Moderação",
     title: "Moderação no comando.",
-    body: "Timeout, lock, limpeza em lote e motivo registrado na hora. Sem caçar botão em painel.",
+    body: "Timeout com duração e motivo registrados na resposta. Sem caçar botão em painel.",
     Visual: ModerationSpecimen,
   },
   {
     tag: "Gráficos",
     title: "Resposta que vira imagem.",
-    body: "Gráfico, diagrama ou arquivo pronto na própria conversa, sem sair do Fluxer.",
+    body: "Peça um gráfico com valores reais da conversa e receba a imagem pronta no Fluxer.",
     Visual: ChartSpecimen,
   },
   {
     tag: "Cargos",
     title: "Cargos no automático.",
-    body: "Cargo na entrada, cargo temporário para novatos e prefixo próprio por servidor.",
+    body: "a.novato entrega um cargo temporário que sai sozinho. Para cargos permanentes de entrada, use a.autorole.",
     Visual: RolesSpecimen,
   },
   {
     tag: "Emojis",
     title: "Emojis sem bagunça.",
-    body: "Lista paginada, backup de emojis e stickers em zip com um comando só.",
+    body: "a.emojidump empacota emojis e a.stickerdump empacota stickers, cada um em seu zip.",
     Visual: EmojiSpecimen,
   },
   {
@@ -381,9 +448,9 @@ function Features() {
           const Visual = feature.Visual;
           return (
             <article className="feature-cell" key={feature.title}>
-              <div className="feature-visual">
+              <FeatureVisual>
                 <Visual />
-              </div>
+              </FeatureVisual>
               <span className="feature-tag">{feature.tag}</span>
               <h3>{feature.title}</h3>
               <p>{feature.body}</p>
@@ -546,7 +613,6 @@ export function HomePage() {
     <main id="conteudo" tabIndex={-1}>
       <Hero />
       <div className="rails">
-        <Band variant="fade-down" accent />
         <ChatSection />
         <Band variant="ridge" compact />
         <Features />

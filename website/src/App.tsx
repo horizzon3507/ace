@@ -1,11 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import {
-  SiteShell,
-  type DashboardHeaderSession,
-  type ThemeMode,
-} from "@/components/site-shell";
+import type { DashboardHeaderSession } from "@/components/site-shell";
 import { HomeShell } from "@/home/home-shell";
-import { useRoute, type RouteId } from "@/lib/router";
+import { useRoute } from "@/lib/router";
 import { HomePage } from "@/pages/home-page";
 
 const AgentPage = lazy(() =>
@@ -39,28 +35,11 @@ const SecurityPage = lazy(() =>
     default: mod.SecurityPage,
   })),
 );
-
-const HOME_STYLE_ROUTES: readonly RouteId[] = [
-  "home",
-  "commands",
-  "project",
-  "security",
-];
-
-function PageFallback() {
-  return (
-    <main
-      aria-busy="true"
-      className="mx-auto flex min-h-96 w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14"
-    >
-      <div className="flex flex-col gap-3">
-        <div className="h-7 w-48 rounded-control bg-surface-2" />
-        <div className="h-4 w-80 max-w-full rounded-control bg-surface-2" />
-      </div>
-      <div className="h-64 w-full rounded-sheet border border-line bg-surface" />
-    </main>
-  );
-}
+const UiTestsPage = lazy(() =>
+  import("@/pages/uitests-page").then((mod) => ({
+    default: mod.UiTestsPage,
+  })),
+);
 
 function HomePageFallback() {
   return (
@@ -76,6 +55,8 @@ function HomePageFallback() {
 
 const STORAGE_KEY = "color-scheme";
 
+type ThemeMode = "system" | "light" | "dark";
+
 function readThemeMode(): ThemeMode {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
@@ -90,7 +71,7 @@ function getSystemDark(): boolean {
 }
 
 export function App() {
-  const { route } = useRoute();
+  const { route, guard } = useRoute();
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
   const [dashboardSession, setDashboardSession] =
@@ -118,6 +99,8 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
+    const dashboard = document.querySelector<HTMLElement>(".dashboard-home-scope");
+    if (dashboard) dashboard.dataset.switchingTheme = "true";
     if (dark) {
       root.setAttribute("data-theme", "dark");
     } else {
@@ -129,6 +112,13 @@ export function App() {
     if (meta) {
       meta.content = themeMode === "system" ? "light dark" : themeMode;
     }
+    if (!dashboard) return;
+    void dashboard.offsetWidth;
+    const frame = requestAnimationFrame(() => { delete dashboard.dataset.switchingTheme; });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete dashboard.dataset.switchingTheme;
+    };
   }, [dark, themeMode]);
 
   useEffect(() => {
@@ -137,31 +127,6 @@ export function App() {
     if (!element) return;
     element.scrollIntoView({ behavior: "auto", block: "start" });
   }, [route]);
-
-  const handleCycleTheme = () => {
-    const osDark = getSystemDark();
-    const nextMode: ThemeMode =
-      themeMode === "system"
-        ? osDark
-          ? "light"
-          : "dark"
-        : (themeMode === "dark" && !osDark) || (themeMode === "light" && osDark)
-          ? osDark
-            ? "dark"
-            : "light"
-          : "system";
-
-    setThemeMode(nextMode);
-    try {
-      if (nextMode === "system") {
-        window.localStorage.removeItem(STORAGE_KEY);
-      } else {
-        window.localStorage.setItem(STORAGE_KEY, nextMode);
-      }
-    } catch {
-      return;
-    }
-  };
 
   const handleSetTheme = (next: "light" | "dark") => {
     setThemeMode(next);
@@ -172,43 +137,26 @@ export function App() {
     }
   };
 
-  const homeStyle = HOME_STYLE_ROUTES.includes(route.page);
-
-  const page = (
-    <Suspense fallback={homeStyle ? <HomePageFallback /> : <PageFallback />}>
-      {route.page === "home" && <HomePage />}
-      {route.page === "commands" && <CommandsPage />}
-      {route.page === "project" && <ProjectPage />}
-      {route.page === "security" && <SecurityPage />}
-      {route.page === "agent" && <AgentPage />}
-      {route.page === "dashboard" && (
-        <DashboardPage onSessionChange={setDashboardSession} />
-      )}
-      {route.page === "docs" && <DocsPage slug={route.docSlug} />}
-      {route.page === "changelog" && <ChangelogPage />}
-    </Suspense>
-  );
-
-  if (homeStyle) {
-    return (
-      <HomeShell
-        dark={dark}
-        activePage={route.page}
-        onSetTheme={handleSetTheme}
-      >
-        {page}
-      </HomeShell>
-    );
-  }
-
   return (
-    <SiteShell
-      route={route}
-      themeMode={themeMode}
-      onCycleTheme={handleCycleTheme}
+    <HomeShell
+      dark={dark}
+      activePage={route.page}
+      onSetTheme={handleSetTheme}
       dashboardSession={dashboardSession}
     >
-      {page}
-    </SiteShell>
+      <Suspense fallback={<HomePageFallback />}>
+        {route.page === "home" && <HomePage />}
+        {route.page === "commands" && <CommandsPage />}
+        {route.page === "project" && <ProjectPage />}
+        {route.page === "security" && <SecurityPage />}
+        {route.page === "agent" && <AgentPage />}
+        {route.page === "dashboard" && (
+          <DashboardPage hash={route.hash} guard={guard} onSessionChange={setDashboardSession} />
+        )}
+        {route.page === "docs" && <DocsPage slug={route.docSlug} />}
+        {route.page === "changelog" && <ChangelogPage />}
+        {route.page === "uitests" && <UiTestsPage />}
+      </Suspense>
+    </HomeShell>
   );
 }

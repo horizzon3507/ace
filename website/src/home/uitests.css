@@ -1,0 +1,890 @@
+/* /uitests — Ace Brandkit: uma marca, duas superfícies.
+   00 Tese · 01 Núcleo · 02 O Ace · 03 Bot · 04 Site · 05 Sistema · Apêndice.
+   Escopo .uitests rebinda os papéis às primitivas --ace-* para o hue
+   (ace | canary | electric) valer só aqui, como spec — não como tema.
+   Componentes são Ace UI próprios (src/brand/ace-ui.*) — nada de Lime aqui. */
+
+.ace-home .uitests {
+  --accent: var(--ace-accent);
+  --accent-hover: var(--ace-accent-hover);
+  --accent-active: var(--ace-accent-active);
+  --accent-wash: var(--ace-accent-wash);
+  --accent-line: var(--ace-accent-line);
+  --accent-ink: var(--ace-accent-line);
+  --accent-soft: var(--ace-accent-wash);
+  --ring: var(--ace-accent-line);
+  --on-accent: var(--ace-on-accent);
+  --font-sans: var(--ace-font-sans);
+  --font-mono: var(--ace-font-mono);
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  /* A navbar do shell entra em modo leitura (sticky) nesta página — sem hero
+     escuro para ela flutuar sobre, então nada de padding-top compensando. */
+}
+
+/* Hue do kit: troca a primitiva, os papéis acima seguem. */
+.ace-home .uitests[data-hue="canary"] {
+  --ace-accent: var(--ace-canary);
+  --ace-accent-hover: #ee7414;
+  --ace-accent-active: #dd660c;
+  --ace-accent-wash: #fdeeda;
+  --ace-accent-line: #b35408;
+}
+
+.ace-home .uitests[data-hue="electric"] {
+  --ace-accent: var(--ace-electric);
+  --ace-accent-hover: #0e4cd8;
+  --ace-accent-active: #0c41b8;
+  --ace-accent-wash: #e3edff;
+  --ace-accent-line: #134dd1;
+}
+
+html[data-theme="dark"] .ace-home .uitests[data-hue="canary"] {
+  --ace-accent-wash: #2b1a08;
+  --ace-accent-line: #f5841f;
+}
+
+html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
+  --ace-accent-wash: #0c1e42;
+  --ace-accent-line: #2b78ff;
+}
+
+/* O hue tinge a UI (papéis --ace-accent*), nunca o personagem: a esfera do
+   Ace é SVG com fill inline e não lê estas variáveis — fica Ace Blue. */
+
+.uitests .uit-wrap {
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: clamp(20px, 4vw, 40px);
+}
+
+.uitests .uit-section {
+  padding-block: clamp(24px, 3.5vw, 40px);
+  border-top: 1px solid var(--line);
+}
+
+.uitests .uit-kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.uitests .uit-kicker-index {
+  font-weight: 700;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 1px 9px;
+  letter-spacing: 0.04em;
+  background: var(--surface-raised);
+}
+
+.uitests .uit-title {
+  font-size: clamp(22px, 2.8vw, 30px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+
+.uitests .uit-subhead {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 28px 0 8px;
+  color: var(--ink);
+}
+
+.uitests .uit-lede {
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+.uitests .uit-note {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin: 14px 0 0;
+}
+
+.uitests .uit-note code,
+.uitests .uit-lede code,
+.uitests .uit-table code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--ink-2);
+}
+
+/* ---------- 00 Tese / hero do kit ---------- */
+.uitests .uit-hero {
+  padding-block: clamp(28px, 4vw, 48px) clamp(20px, 3vw, 32px);
+}
+
+.uitests .uit-hero-title {
+  font-size: clamp(34px, 5vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  margin: 0 0 12px;
+  color: var(--ink);
+}
+
+.uitests .uit-hero-lede {
+  max-width: 62ch;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  margin: 0 0 28px;
+}
+
+.uitests .uit-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 24px 36px;
+  align-items: start;
+}
+
+.uitests .uit-hero-stage {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-raised);
+  padding: 20px;
+  display: grid;
+  justify-items: center;
+}
+
+.uitests .uit-hero-stage svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.uitests .uit-hero-hues {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.uitests .uit-hues {
+  display: grid;
+  gap: 8px;
+}
+
+.uitests .uit-hue {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.uitests .uit-hue .uit-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  flex: none;
+}
+
+.uitests .uit-hue-text {
+  display: grid;
+  gap: 1px;
+}
+
+.uitests .uit-hue-text small {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.uitests .uit-hue[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.uitests .uit-hue:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.uitests .uit-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.uitests .uit-index button {
+  font: 400 12px var(--font-mono);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+.uitests .uit-index button:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.uitests .uit-index button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- 01 Núcleo: tabelas de tokens ---------- */
+.uitests .uit-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+
+.uitests .uit-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.uitests .uit-table th,
+.uitests .uit-table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.uitests .uit-table thead th {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  background: var(--surface-2);
+}
+
+.uitests .uit-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.uitests .uit-table td {
+  color: var(--ink-2);
+}
+
+.uitests .uit-cell-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  vertical-align: -4px;
+  margin-right: 8px;
+}
+
+.uitests .uit-cell-name {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.uitests .uit-layer {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.uitests .uit-layer[data-layer="canal"] {
+  border-color: var(--ace-canary);
+  color: var(--ace-canary-deep, #a94a0c);
+}
+
+.uitests .uit-layer[data-layer="expressiva"] {
+  border-color: var(--ace-electric);
+  color: var(--ace-electric);
+}
+
+/* ---------- 02 O Ace: spec de expressões ---------- */
+.uitests .uit-spec-expressoes {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 20px 28px;
+  align-items: start;
+}
+
+.uitests .uit-spec-stage {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-raised);
+  padding: 16px;
+  display: grid;
+  justify-items: center;
+  position: sticky;
+  top: 12px;
+}
+
+.uitests .uit-spec-stage svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.uitests .uit-spec-stage-cap {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  margin: 10px 0 0;
+}
+
+.uitests .uit-spec-stage-cap b {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.uitests .uit-spec-stage-cap span {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.uitests .uit-spec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.uitests .uit-spec-list button {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  padding: 10px 12px;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+
+.uitests .uit-spec-list button span {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.uitests .uit-spec-list button small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.uitests .uit-spec-list button:hover {
+  border-color: var(--line-strong);
+}
+
+.uitests .uit-spec-list button[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.uitests .uit-spec-list button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- 03 Bot: embed e estados ---------- */
+.uitests .uit-bot-demo {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+}
+
+.uitests .uit-bot-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.uitests .uit-bot-states button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.uitests .uit-bot-states button[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.uitests .uit-bot-states button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.uitests .uit-bot-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  flex: none;
+}
+
+.uitests .uit-embed-meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- Forma redonda: palco + painel ---------- */
+.uitests .uit-round {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  align-items: start;
+}
+
+.uitests .uit-round-stage {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-raised);
+  padding: 16px;
+  display: grid;
+  justify-items: center;
+  position: sticky;
+  top: 12px;
+}
+
+.uitests .uit-round-stage svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 820px) {
+  .uitests .uit-round { grid-template-columns: 1fr; }
+  .uitests .uit-round-stage { position: static; }
+}
+
+/* Embed placeholder (prévia do bot) — faixa segue o estado escolhido. */
+.uitests .uit-embed {
+  max-width: 480px;
+  width: 100%;
+  border-left: 4px solid var(--embed-accent, var(--ace-accent));
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px rgb(15 15 13 / 0.08);
+  padding: 14px 16px;
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.uitests .uit-embed-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.uitests .uit-embed-author img {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+/* ---------- 04 Site: trilhos editorial × hero ---------- */
+.uitests .uit-site-trilhos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.uitests .uit-trilho {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.uitests .uit-trilho-hero {
+  border-color: var(--ace-electric);
+}
+
+.uitests .uit-pane-label {
+  margin: 0;
+  font: 500 12px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.uitests .uit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.uitests .uit-hero-row {
+  padding: 14px;
+  border-radius: 14px;
+  background: #041238;
+}
+
+/* O pill-light é branco sobre o hero escuro; aqui ele ganha palco escuro
+   em vez de sumir sobre o fundo claro da página. */
+.uitests .uit-dark-stage {
+  padding: 14px;
+  border-radius: 14px;
+  background: #041238;
+}
+
+/* Hue do kit também alcança os botões da landing (hex chapado no home.css):
+   só aqui dentro eles seguem --ace-accent, como os Ace UI. */
+.ace-home .uitests .pill-primary,
+.ace-home .uitests .nav-invite {
+  background: var(--ace-accent);
+}
+
+.ace-home .uitests .pill-primary:hover,
+.ace-home .uitests .nav-invite:hover {
+  background: var(--ace-accent-hover);
+}
+
+/* ---------- 05 Sistema: tipo e regras ---------- */
+.uitests .uit-type-spec {
+  display: grid;
+  gap: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  padding: 18px;
+  margin-bottom: 20px;
+}
+
+.uitests .uit-type-row {
+  display: grid;
+  gap: 4px;
+}
+
+.uitests .uit-type-row p {
+  margin: 0;
+  color: var(--ink);
+}
+
+.uitests .uit-type-sans {
+  font-family: var(--ace-font-sans);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.uitests .uit-type-mono {
+  font-family: var(--ace-font-mono);
+  font-size: 16px;
+}
+
+.uitests .uit-type-serif {
+  font-family: var(--ace-font-serif);
+  font-size: 18px;
+}
+
+.uitests .uit-rules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.uitests .uit-rule {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: var(--surface-raised);
+}
+
+.uitests .uit-rule h3 {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.uitests .uit-rule[data-kind="nunca"] h3 {
+  color: var(--ace-error);
+}
+
+.uitests .uit-rule[data-kind="sempre"] h3 {
+  color: var(--ace-online-text);
+}
+
+.uitests .uit-rule ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.uitests .uit-rule code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--ink);
+}
+
+/* ---------- Apêndice: Estúdio do Ace ---------- */
+.uitests .uit-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  align-items: start;
+}
+
+.uitests .uit-stage-col { position: sticky; top: 12px; }
+
+.uitests .uit-stage {
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.uitests .uit-stage svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.uitests .uit-stage svg:focus-visible {
+  outline: 2px solid var(--ace-accent-line);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.uitests .uit-stage[data-bg="dark"] { background: #171717; }
+.uitests .uit-stage[data-bg="light"] { background: #f4f7fd; }
+.uitests .uit-stage[data-bg="transp"] {
+  background: repeating-conic-gradient(rgb(136 136 136 / 0.2) 0 25%, transparent 0 50%) 0 0 / 24px 24px;
+}
+
+.uitests .uit-studio-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 10px;
+  margin-top: 12px;
+  text-align: center;
+}
+.uitests .uit-studio-info b { font-size: 18px; letter-spacing: -0.01em; }
+.uitests .uit-studio-info span { color: var(--ink-3); font-size: 13px; }
+.uitests .uit-studio-info-hex {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+/* Painel em grupos (fieldset = agrupamento semântico de verdade) */
+.uitests .uit-panel { display: grid; gap: 10px; }
+
+.uitests .uit-group {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  display: grid;
+  gap: 12px;
+}
+
+.uitests .uit-group legend {
+  padding: 0 8px;
+  font: 500 12px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.uitests .uit-field { display: grid; gap: 8px; }
+.uitests .uit-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.uitests .uit-field-hint { margin: 0; font-size: 12px; color: var(--ink-3); }
+
+.uitests .uit-studio-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.uitests .uit-studio-chips button {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 500 13px var(--font-sans);
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.uitests .uit-studio-chips button:hover { border-color: var(--ink-3); }
+.uitests .uit-studio-chips button[aria-pressed="true"] {
+  background: var(--ace-accent);
+  border-color: var(--ace-accent);
+  color: #ffffff;
+}
+.uitests .uit-studio-chips button:focus-visible {
+  outline: 2px solid var(--ace-accent-line);
+  outline-offset: 2px;
+}
+
+.uitests .uit-color-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.uitests .uit-studio-cols { display: flex; gap: 8px; flex-wrap: wrap; }
+.uitests .uit-studio-col {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid var(--surface-raised);
+  outline: 1px solid var(--line-strong);
+  cursor: pointer;
+  padding: 0;
+  transition: outline-color 0.14s ease, scale 0.12s ease;
+}
+.uitests .uit-studio-col:hover { scale: 1.06; }
+.uitests .uit-studio-col[aria-pressed="true"] { outline: 3px solid var(--ink); }
+.uitests .uit-studio-col:focus-visible {
+  outline: 2px solid var(--ace-accent-line);
+  outline-offset: 2px;
+}
+
+.uitests .uit-studio-hex {
+  font: 500 13px var(--font-mono);
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+
+.uitests .uit-studio-manual { display: grid; gap: 8px; margin-top: 2px; }
+.uitests .uit-studio-manual label,
+.uitests .uit-studio-toggles label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.uitests .uit-studio-manual input[type="range"] { flex: 1; accent-color: var(--ace-accent); min-width: 0; }
+.uitests .uit-studio-manual input[type="range"]:focus-visible {
+  outline: 2px solid var(--ace-accent-line);
+  outline-offset: 3px;
+}
+.uitests .uit-studio-manual input[type="range"]:disabled { opacity: 0.4; }
+.uitests .uit-studio-toggles {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.uitests .uit-studio-toggles label { color: var(--ink); cursor: pointer; }
+.uitests .uit-studio-toggles input[type="checkbox"] { accent-color: var(--ace-accent); width: 16px; height: 16px; flex: none; }
+.uitests .uit-studio-toggles input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--ace-accent-line);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uitests .uit-studio-chips button,
+  .uitests .uit-studio-col,
+  .uitests .uit-toast { transition-duration: 0ms; }
+}
+
+.uitests .uit-studio-blink-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.uitests .uit-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 20px);
+  background: var(--ink);
+  color: var(--ground);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  opacity: 0;
+  transition: 0.25s;
+  pointer-events: none;
+  z-index: 80;
+}
+.uitests .uit-toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 920px) {
+  .uitests .uit-hero-grid { grid-template-columns: 1fr; }
+  .uitests .uit-spec-expressoes { grid-template-columns: 1fr; }
+  .uitests .uit-spec-stage { position: static; }
+  .uitests .uit-site-trilhos { grid-template-columns: 1fr; }
+  .uitests .uit-rules { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 820px) {
+  .uitests .uit-studio { grid-template-columns: 1fr; }
+  .uitests .uit-stage-col { position: static; }
+  .uitests .uit-table { min-width: 640px; }
+}
