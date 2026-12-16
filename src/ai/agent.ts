@@ -1,5 +1,6 @@
 import { emoji } from '../emoji.js';
 import { guildAiConfig } from '../guild-ai.js';
+import { getMentionRegex } from '../mention.js';
 import { logAiTurn, logAiWarn } from '../metrics.js';
 import { prefix } from '../prefix.js';
 import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
@@ -65,33 +66,11 @@ export type HandleAiMessageOptions = {
 };
 
 const TYPING_REFRESH_MS = 7_000;
-const MAX_MENTION_REGEX_CACHE = 64;
-
 const BARE_MENTION_MARKER = 'Heey! Me chamo **Ace**';
 const UNKNOWN_COMMAND_MARKER = 'não consegui encontrar nenhum comando';
 const URL_PRESENCE_RE = /https?:\/\//i;
-const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
 const CANVAS_FAKE_SUCCESS_RE =
   /^(?:t[aá]\s+na\s+m[aã]o|feito|pronto|aqui\s+est[aá]\s+a\s+imagem)[!.\s]*$/i;
-
-const mentionRegexCache = new Map<string, RegExp>();
-
-function escapeRegExp(value: string): string {
-  return value.replace(REGEXP_SPECIAL_RE, '\\$&');
-}
-
-function getMentionRegex(selfId: string): RegExp {
-  let re = mentionRegexCache.get(selfId);
-  if (!re) {
-    if (mentionRegexCache.size >= MAX_MENTION_REGEX_CACHE) {
-      const oldest = mentionRegexCache.keys().next().value;
-      if (oldest !== undefined) mentionRegexCache.delete(oldest);
-    }
-    re = new RegExp(`<@!?${escapeRegExp(selfId)}>`, 'g');
-    mentionRegexCache.set(selfId, re);
-  }
-  return re;
-}
 
 export function extractAiPrompt(
   message: AiMessageLike,
@@ -154,15 +133,16 @@ export async function handleAiMessage(
   const selfId = bot.client.user?.id;
   if (!selfId) return false;
 
-  const config = loadAiConfig(options?.env);
-  if (!config.enabled) return false;
+  const guildId = message.guildId ?? message.guildID ?? null;
+  if (guildId && message.referencedMessage?.author?.id !== selfId && !message.content?.includes('<@')) return false;
 
   const commandPrefix = options?.commandPrefix ?? prefix();
   const extracted = extractAiPrompt(message, selfId, commandPrefix);
   if (!extracted) return false;
 
-  const guildId = message.guildId ?? message.guildID ?? null;
-  if (extracted.trigger === 'dm' && !config.allowDms) return false;
+  const config = loadAiConfig(options?.env);
+  if (!config.enabled) return false;
+  if (!guildId && !config.allowDms) return false;
 
   const isOwner = Boolean(bot.owners?.includes(message.author.id));
   if (config.ownersOnly && !isOwner) return false;
@@ -263,6 +243,24 @@ export async function handleAiMessage(
       ...(options?.now ? { now: options.now } : {}),
       onWarn: logAiWarn,
     });
+    const remember = (assistantText: string): void => {
+      if (!memoryEnabled) return;
+      try {
+        recordTurnAndMaybeCompact({
+          channelId,
+          guildId,
+          authorName,
+          authorId: message.author.id,
+          userText: extracted.prompt,
+          assistantText,
+          config,
+          pool,
+          now: nowFn(),
+        });
+      } catch {
+        // Memória é best-effort após a resposta.
+      }
+    };
 
     if (
       !hasReferencedMessage &&
@@ -287,22 +285,7 @@ export async function handleAiMessage(
           streamed: false,
         });
 
-        if (memoryEnabled) {
-          try {
-            recordTurnAndMaybeCompact({
-              channelId,
-              authorName,
-              authorId: message.author.id,
-              userText: extracted.prompt,
-              assistantText: fastCalc.reply,
-              config,
-              pool,
-              now: nowFn(),
-            });
-          } catch {
-            // Memória é best-effort.
-          }
-        }
+        remember(fastCalc.reply);
 
         return true;
       }
@@ -357,7 +340,8 @@ export async function handleAiMessage(
         prompt: extracted.prompt,
         referencedContent: message.referencedMessage?.content ?? null,
         referencedAuthor,
-        config: memoryEnabled ? effectiveConfig : { ...effectiveConfig, maxMemoryTurns: 0 },
+        config: effectiveConfig,
+        memoryEnabled,
         now: nowMs,
       }),
       prefetchUrl
@@ -542,27 +526,7 @@ export async function handleAiMessage(
       streamed: loopResult.hasStreamed,
     });
 
-    if (memoryEnabled) {
-      try {
-        recordTurnAndMaybeCompact({
-          channelId,
-          authorName,
-          authorId: message.author.id,
-          userText: extracted.prompt,
-          assistantText:
-            cleanedText.length > 0
-              ? cleanedText
-              : collectedFiles.length > 0
-                ? '[imagem enviada]'
-                : '[embed enviado]',
-          config,
-          pool,
-          now: nowFn(),
-        });
-      } catch {
-        // Memória é best-effort e não deve invalidar uma resposta já enviada.
-      }
-    }
+    remember(cleanedText || (collectedFiles.length ? '[imagem enviada]' : '[embed enviado]'));
 
     return true;
   } catch (err) {

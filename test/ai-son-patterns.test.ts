@@ -31,10 +31,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-test('DEFAULT_MODELS usa arquitetura multi-modelo sem Llama (Gemma 4, GLM 4.7 Flash, GPT-OSS 120B) + clef-flash', () => {
-  assert.equal(DEFAULT_MODELS.ultra_fast, '@cf/google/gemma-4-26b-a4b-it');
-  assert.equal(DEFAULT_MODELS.fast, '@cf/zai-org/glm-4.7-flash');
-  assert.equal(DEFAULT_MODELS.agent, '@cf/zai-org/glm-4.7-flash');
+test('DEFAULT_MODELS usa arquitetura multi-modelo sem Llama (GLM 4.7 Flash, Gemma 4, Qwen 3.8, GPT-OSS 120B) + clef-flash', () => {
+  assert.equal(DEFAULT_MODELS.ultra_fast, '@cf/zai-org/glm-4.7-flash');
+  assert.equal(DEFAULT_MODELS.fast, '@cf/google/gemma-4-26b-a4b-it');
+  assert.equal(DEFAULT_MODELS.agent, '@cf/qwen/qwen3.8-27b');
   assert.equal(DEFAULT_MODELS.deep, '@cf/openai/gpt-oss-120b');
   assert.equal(DEFAULT_MODELS.fallback, '@cf/google/gemma-4-26b-a4b-it');
 
@@ -54,7 +54,8 @@ test('DEFAULT_MODELS usa arquitetura multi-modelo sem Llama (Gemma 4, GLM 4.7 Fl
     disableThinking: true,
   });
   assert.equal(agentPayload.parallel_tool_calls, true);
-  assert.deepEqual(agentPayload.chat_template_kwargs, { enable_thinking: false });
+  assert.equal(agentPayload.chat_template_kwargs, undefined);
+  assert.equal(agentPayload.reasoning_effort, 'low');
 
   const deepPayload = buildChatPayload({
     model: DEFAULT_MODELS.deep,

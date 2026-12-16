@@ -107,8 +107,16 @@ test('a.agente exibe painel completo de informações e modelos sem vazar segred
 });
 
 test('a.agente modelos mostra todos os perfis e infraestrutura', async (t) => {
+  const prevId = process.env.CF_ACCOUNT_ID;
+  const prevToken = process.env.CF_API_TOKEN;
+  process.env.CF_ACCOUNT_ID = 'fixture-acc';
+  process.env.CF_API_TOKEN = 'fixture-tok';
   const fixture = makeBot(adminResources);
-  t.after(cleanup(fixture));
+  t.after(() => {
+    prevId === undefined ? delete process.env.CF_ACCOUNT_ID : (process.env.CF_ACCOUNT_ID = prevId);
+    prevToken === undefined ? delete process.env.CF_API_TOKEN : (process.env.CF_API_TOKEN = prevToken);
+    return cleanup(fixture)();
+  });
 
   assert.equal(await fixture.send('a.agente modelos'), 'success');
   const card = fixture.messages.at(-1)?.payload.embeds?.[0];
@@ -119,6 +127,8 @@ test('a.agente modelos mostra todos os perfis e infraestrutura', async (t) => {
   assert.match(text, /deep/);
   assert.match(text, /clef-flash/);
   assert.match(text, /render_canvas/);
+  assert.equal(text.includes('fixture-acc'), false);
+  assert.equal(text.includes('fixture-tok'), false);
 });
 
 test('a.agente on/off, canais, cooldown, estilo, toggles e reset persistem no store', async (t) => {

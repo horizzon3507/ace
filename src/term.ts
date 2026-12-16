@@ -12,6 +12,7 @@ export type PanelAi = {
     classifier?: string;
   };
   tavilyKeys: number;
+  providers?: string;
   error?: string;
 };
 
@@ -255,11 +256,11 @@ function aiSection(
     return lines;
   }
   if (!ai.enabled) {
-    const reason = ai.accounts === 0 ? 'sem credenciais Cloudflare' : 'ACE_AI_ENABLED=0';
+    const reason = ai.accounts === 0 ? 'sem credenciais de IA' : 'ACE_AI_ENABLED=0';
     lines.push(row(color, 'status', `${dot(color, 'off')} desligado (${reason})`));
     return lines;
   }
-  const acctLabel = `${ai.accounts} ${ai.accounts === 1 ? 'conta' : 'contas'} Cloudflare`;
+  const acctLabel = ai.providers ?? `${ai.accounts} ${ai.accounts === 1 ? 'conta' : 'contas'} Cloudflare`;
   lines.push(row(color, 'status', `${dot(color, 'ok')} ativo · ${acctLabel}`));
   lines.push(row(color, 'modelos', `${ai.models.ultraFast} · ${ai.models.fast} · ${ai.models.deep}`));
   if (extra?.classifierEnabled === false) {

@@ -125,7 +125,7 @@ function resolveAllowedToolName(
   if (allowedSet.has(lower) && isKnownToolName(lower)) {
     return lower;
   }
-  const aliased = TOOL_NAME_ALIASES[lower];
+  const aliased = Object.hasOwn(TOOL_NAME_ALIASES, lower) ? TOOL_NAME_ALIASES[lower] : undefined;
   if (aliased && allowedSet.has(aliased) && isKnownToolName(aliased)) {
     return aliased;
   }
@@ -330,50 +330,20 @@ async function executeSingleToolCall(
   const startedAt = performance.now();
   const inputBytes = Buffer.byteLength(call.function.arguments ?? '', 'utf8');
 
-  if (!resolvedToolName) {
-    const result: ToolResult = {
-      ok: false,
-      error: DISALLOWED_TOOL_ERROR,
-    };
-    const content = safeJsonStringify({
-      ...result,
-      hint: buildToolErrorHint(rawToolName, DISALLOWED_TOOL_ERROR, allowedSet),
-    });
-    const ms = Math.max(0.1, performance.now() - startedAt);
-    logAiTool({
-      name: rawToolName,
-      ok: false,
-      ms,
-      inputBytes,
-      outputBytes: Buffer.byteLength(content, 'utf8'),
-    });
-    return {
-      result,
-      timing: { name: rawToolName, ms, ok: false },
-      message: {
-        role: 'tool',
-        tool_call_id: call.id,
-        name: rawToolName,
-        content,
-      },
-    };
-  }
-
-  const toolName = resolvedToolName;
+  const toolName = resolvedToolName ?? rawToolName;
   let result: ToolResult;
-  try {
-    const args = parseToolArguments(call.function.arguments);
-    const tool = ALL_TOOLS[toolName];
-    result = await withTimeout(tool.execute(args, ctx), ctx.config.toolTimeoutMs, toolName);
-  } catch (err) {
-    const errorMessage =
-      err instanceof Error && err.message.trim().length > 0
-        ? err.message
-        : 'erro inesperado ao executar ferramenta';
-    result = {
-      ok: false,
-      error: errorMessage,
-    };
+  if (!resolvedToolName) {
+    result = { ok: false, error: DISALLOWED_TOOL_ERROR };
+  } else {
+    try {
+      const args = parseToolArguments(call.function.arguments);
+      result = await withTimeout(ALL_TOOLS[resolvedToolName].execute(args, ctx), ctx.config.toolTimeoutMs, toolName);
+    } catch (err) {
+      result = {
+        ok: false,
+        error: err instanceof Error && err.message.trim() ? err.message : 'erro inesperado ao executar ferramenta',
+      };
+    }
   }
 
   // Nunca serializa bytes crus de anexos (`files`) no histórico JSON enviado ao LLM.
@@ -441,23 +411,9 @@ export async function executeToolCalls(
     messages.push(message);
     timings.push(timing);
 
-    if (result.embeds) {
-      for (const item of result.embeds) {
-        if (embeds.length >= MAX_EMBEDS_PER_RESPONSE) {
-          break;
-        }
-        embeds.push(item);
-      }
-    }
+    if (result.embeds) embeds.push(...result.embeds.slice(0, MAX_EMBEDS_PER_RESPONSE - embeds.length));
 
-    if (result.files) {
-      for (const file of result.files) {
-        if (files.length >= MAX_FILES_PER_RESPONSE) {
-          break;
-        }
-        files.push(file);
-      }
-    }
+    if (result.files) files.push(...result.files.slice(0, MAX_FILES_PER_RESPONSE - files.length));
 
     if (result.sources) {
       for (const source of result.sources) {

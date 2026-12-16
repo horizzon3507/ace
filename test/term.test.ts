@@ -161,7 +161,7 @@ test('painel compacto agrupa comandos por categoria e mostra Agente IA e Painel 
     ai: { ...richPanel.ai!, enabled: false, accounts: 0 },
     dashboard: { enabled: false, port: 3480, oauthConfigured: false },
   }, false);
-  assert.match(disabled, /○ desligado \(sem credenciais Cloudflare\)/);
+  assert.match(disabled, /○ desligado \(sem credenciais de IA\)/);
   assert.match(disabled, /○ desligado \(ACE_DASHBOARD_ENABLED=0\)/);
 });
 

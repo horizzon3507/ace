@@ -1,7 +1,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { parseRetryAfter } from '../pool.js';
-import { getCachedToolValue, setCachedToolValue } from '../state.js';
+import { cachedTool } from '../state.js';
 import type { SourceLink, ToolDefinition, ToolExecutionContext, ToolResult } from '../types.js';
 
 const CACHE_TTL_MS = 300_000;
@@ -594,15 +594,47 @@ export async function fetchPage(
   throw new Error('A página redirecionou vezes demais.');
 }
 
-function isRecentNewsQuery(query: string): boolean {
+function isNewsQuery(query: string): boolean {
   const lower = query.toLowerCase();
-  const hasNews = ['notícia', 'noticia', 'notícias', 'noticias', 'news'].some((term) =>
+  return ['notícia', 'noticia', 'notícias', 'noticias', 'news'].some((term) =>
     lower.includes(term),
   );
-  const hasRecency = ['recente', 'recentes', 'últim', 'ultim', 'hoje', 'agora'].some((term) =>
-    lower.includes(term),
-  );
-  return hasNews && hasRecency;
+}
+
+const NEWS_LOW_QUALITY_HOSTS = [
+  'instagram.com',
+  'facebook.com',
+  'fb.com',
+  'tiktok.com',
+  'x.com',
+  'twitter.com',
+  'threads.net',
+  'youtube.com',
+  'youtu.be',
+  'pinterest.com',
+  'reddit.com',
+  'linkedin.com',
+] as const;
+
+const LOGIN_INTERSTITIAL_RE =
+  /(?:create an account or log in|log in or sign up|sign up or log in|fa(?:ç|c)a login para continuar|entre para continuar)/i;
+
+function isHostOrSubdomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function isLowQualityNewsResult(item: WebSearchResultItem): boolean {
+  let host = '';
+  try {
+    host = normalizeHostCandidate(new URL(item.url).hostname);
+  } catch {
+    return true;
+  }
+  if (NEWS_LOW_QUALITY_HOSTS.some((domain) => isHostOrSubdomain(host, domain))) {
+    return true;
+  }
+  return LOGIN_INTERSTITIAL_RE.test(`${item.title}
+${item.snippet}`);
 }
 
 function normalizeTavilyKeys(rawKeys: readonly string[]): string[] {
@@ -664,10 +696,17 @@ export function rankAndFilterSearchResults(
   items: readonly WebSearchResultItem[],
   limit: number,
 ): WebSearchResultItem[] {
-  const deduped = deduplicateResults(items, Math.max(limit * 2, limit));
+  const newsQuery = isNewsQuery(query);
+  const qualityFiltered = newsQuery ? items.filter((item) => !isLowQualityNewsResult(item)) : [...items];
+  const deduped = deduplicateResults(qualityFiltered, Math.max(limit * 2, limit));
   const terms = extractSubjectTerms(query);
   if (terms.length === 0 || deduped.length <= 1) {
-    return deduped.slice(0, limit);
+    if (!newsQuery) return deduped.slice(0, limit);
+    return deduped
+      .map((item, index) => ({ item, index, dated: item.publishedDate ? 1 : 0 }))
+      .sort((a, b) => b.dated - a.dated || a.index - b.index)
+      .slice(0, limit)
+      .map((entry) => entry.item);
   }
 
   const scored = deduped.map((item, index) => {
@@ -676,7 +715,7 @@ export function rankAndFilterSearchResults(
     for (const term of terms) {
       if (haystack.includes(term)) hits += 1;
     }
-    return { item, index, hits };
+    return { item, index, hits, dated: item.publishedDate ? 1 : 0 };
   });
 
   const relevant = scored.filter((entry) => entry.hits > 0);
@@ -684,7 +723,7 @@ export function rankAndFilterSearchResults(
     return deduped.slice(0, limit);
   }
 
-  relevant.sort((a, b) => b.hits - a.hits || a.index - b.index);
+  relevant.sort((a, b) => b.hits - a.hits || b.dated - a.dated || a.index - b.index);
   return relevant.slice(0, limit).map((entry) => entry.item);
 }
 
@@ -717,7 +756,7 @@ async function searchWithTavily(
   timeoutMs: number,
   nowFn: () => number,
 ): Promise<WebSearchResultItem[]> {
-  const isNews = isRecentNewsQuery(query);
+  const isNews = isNewsQuery(query);
   const payload: Record<string, unknown> = {
     query,
     search_depth: 'basic',
@@ -1033,79 +1072,74 @@ export const webSearchTool: ToolDefinition = {
     const query = truncateSafe(rawQuery, MAX_QUERY_CHARS);
     const maxResults = clampMaxResults(args.max_results);
     const nowFn = ctx.now ?? Date.now;
-    const now = nowFn();
     const fetchImpl = ctx.fetchImpl ?? fetch;
 
     const tavilyKeys = normalizeTavilyKeys(ctx.config.tavilyApiKeys);
     const mode = tavilyKeys.length > 0 ? 'tavily' : 'fallback';
     const cacheKey = `web_search:${mode}:${maxResults}:${query.toLowerCase().replace(/\s+/g, ' ')}`;
 
-    const cached = getCachedToolValue<ToolResult>(cacheKey, now);
-    if (cached) {
-      return cached;
-    }
+    return cachedTool<ToolResult>(ctx, cacheKey, CACHE_TTL_MS, async () => {
+      try {
+        let provider: WebSearchToolData['provider'];
+        let results: WebSearchResultItem[];
 
-    try {
-      let provider: WebSearchToolData['provider'];
-      let results: WebSearchResultItem[];
-
-      if (tavilyKeys.length > 0) {
-        provider = 'tavily';
-        const rawResults = await searchWithTavily(
-          query,
-          maxResults,
-          tavilyKeys,
-          fetchImpl,
-          ctx.config.toolTimeoutMs,
-          nowFn,
-        );
-        results = rankAndFilterSearchResults(query, rawResults, maxResults);
-      } else {
-        const fallbackTimeoutMs = Math.min(ctx.config.toolTimeoutMs, FALLBACK_SEARCH_TIMEOUT_MS);
-        const [ddgSettled, wikiSettled] = await Promise.allSettled([
-          searchDuckDuckGo(query, maxResults, fetchImpl, fallbackTimeoutMs),
-          searchWikipediaPt(query, maxResults, fetchImpl, fallbackTimeoutMs),
-        ]);
-
-        const ddgResults = ddgSettled.status === 'fulfilled' ? ddgSettled.value : [];
-        const wikiResults = wikiSettled.status === 'fulfilled' ? wikiSettled.value : [];
-
-        if (ddgResults.length > 0 && wikiResults.length > 0) {
-          provider = 'duckduckgo+wikipedia';
-        } else if (ddgResults.length > 0) {
-          provider = 'duckduckgo';
+        if (tavilyKeys.length > 0) {
+          provider = 'tavily';
+          const rawResults = await searchWithTavily(
+            query,
+            maxResults,
+            tavilyKeys,
+            fetchImpl,
+            ctx.config.toolTimeoutMs,
+            nowFn,
+          );
+          results = rankAndFilterSearchResults(query, rawResults, maxResults);
         } else {
-          provider = 'wikipedia';
+          const fallbackTimeoutMs = Math.min(ctx.config.toolTimeoutMs, FALLBACK_SEARCH_TIMEOUT_MS);
+          const [ddgSettled, wikiSettled] = await Promise.allSettled([
+            searchDuckDuckGo(query, maxResults, fetchImpl, fallbackTimeoutMs),
+            searchWikipediaPt(query, maxResults, fetchImpl, fallbackTimeoutMs),
+          ]);
+
+          const ddgResults = ddgSettled.status === 'fulfilled' ? ddgSettled.value : [];
+          const wikiResults = wikiSettled.status === 'fulfilled' ? wikiSettled.value : [];
+
+          if (ddgResults.length > 0 && wikiResults.length > 0) {
+            provider = 'duckduckgo+wikipedia';
+          } else if (ddgResults.length > 0) {
+            provider = 'duckduckgo';
+          } else {
+            provider = 'wikipedia';
+          }
+
+          results = rankAndFilterSearchResults(query, [...ddgResults, ...wikiResults], maxResults);
         }
 
-        results = rankAndFilterSearchResults(query, [...ddgResults, ...wikiResults], maxResults);
-      }
+        if (results.length === 0) {
+          return {
+            ok: false,
+            error: 'Nenhum resultado público utilizável foi encontrado para a busca.',
+          };
+        }
 
-      if (results.length === 0) {
-        return {
-          ok: false,
-          error: 'Nenhum resultado público utilizável foi encontrado para a busca.',
+        const sources: SourceLink[] = results.map((item) => ({
+          title: item.title,
+          url: item.url,
+        }));
+        const data: WebSearchToolData = { query, provider, results };
+        const result: ToolResult = {
+          ok: true,
+          data,
+          sources,
+          externalData: true,
         };
+        return result;
+      } catch (error) {
+        const message =
+          error instanceof Error ? redactKeys(error.message, tavilyKeys) : 'Falha na busca web.';
+        return { ok: false, error: message };
       }
-
-      const sources: SourceLink[] = results.map((item) => ({
-        title: item.title,
-        url: item.url,
-      }));
-      const data: WebSearchToolData = { query, provider, results };
-      const result: ToolResult = {
-        ok: true,
-        data,
-        sources,
-        externalData: true,
-      };
-      setCachedToolValue(cacheKey, result, CACHE_TTL_MS, now);
-      return result;
-    } catch (error) {
-      const message =
-        error instanceof Error ? redactKeys(error.message, tavilyKeys) : 'Falha na busca web.';
-      return { ok: false, error: message };
-    }
+    });
   },
 };
 
@@ -1145,38 +1179,33 @@ export const fetchPageTool: ToolDefinition = {
       };
     }
 
-    const now = (ctx.now ?? Date.now)();
     const cacheKey = `fetch_page:${validated.toString()}`;
-    const cached = getCachedToolValue<ToolResult>(cacheKey, now);
-    if (cached) {
-      return cached;
-    }
+    return cachedTool<ToolResult>(ctx, cacheKey, CACHE_TTL_MS, async () => {
+      try {
+        const page = await fetchPage(validated.toString(), {
+          fetchImpl: ctx.fetchImpl,
+          timeoutMs: Math.min(ctx.config.toolTimeoutMs, MAX_PAGE_TIMEOUT_MS),
+        });
 
-    try {
-      const page = await fetchPage(validated.toString(), {
-        fetchImpl: ctx.fetchImpl,
-        timeoutMs: Math.min(ctx.config.toolTimeoutMs, MAX_PAGE_TIMEOUT_MS),
-      });
-
-      const data: FetchPageToolData = {
-        url: page.url,
-        title: page.title,
-        excerpt: page.excerpt,
-      };
-      const sourceTitle = page.title ?? new URL(page.url).hostname;
-      const result: ToolResult = {
-        ok: true,
-        data,
-        sources: [{ title: sourceTitle, url: page.url }],
-        externalData: true,
-      };
-      setCachedToolValue(cacheKey, result, CACHE_TTL_MS, now);
-      return result;
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : 'Não consegui ler a página.',
-      };
-    }
+        const data: FetchPageToolData = {
+          url: page.url,
+          title: page.title,
+          excerpt: page.excerpt,
+        };
+        const sourceTitle = page.title ?? new URL(page.url).hostname;
+        const result: ToolResult = {
+          ok: true,
+          data,
+          sources: [{ title: sourceTitle, url: page.url }],
+          externalData: true,
+        };
+        return result;
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Não consegui ler a página.',
+        };
+      }
+    });
   },
 };

@@ -19,6 +19,7 @@ import {
   credentialConfigError,
   loadAiConfig,
 } from '../src/ai/config.js';
+import { formatSourcesFooter, sendAgentReply } from '../src/ai/delivery.js';
 import {
   extractFirstUrl,
   extractSimpleMarketSymbol,
@@ -27,6 +28,7 @@ import {
 import { runAgentLoop } from '../src/ai/loop.js';
 import {
   buildConversationMessages,
+  clearGuildMemory,
   readChannelSummary,
   recordTurnAndMaybeCompact,
   writeChannelSummary,
@@ -63,6 +65,7 @@ type RecordedReply = {
         embeds?: SDK.EmbedBuilder[];
         files?: SDK.AttachmentBuilder[];
         allowedMentions?: Record<string, unknown>;
+        flags?: number;
       };
   readonly options?: { ping?: boolean };
   readonly sentId: string;
@@ -115,6 +118,10 @@ function makeEnv(overrides: Record<string, string | undefined> = {}): NodeJS.Pro
     CF_API_TOKEN: 'tok-secret-alpha',
     ...overrides,
   };
+}
+
+function replyText(payload: RecordedReply['payload']): string {
+  return typeof payload === 'string' ? payload : payload.content ?? '';
 }
 
 function makeBot(options?: {
@@ -421,6 +428,25 @@ describe('client.ts', () => {
     assert.equal(cfWithThinking.chat_template_kwargs, undefined);
     assert.equal(cfWithThinking.tools, undefined);
     assert.equal(cfWithThinking.tool_choice, undefined);
+    assert.equal(cfWithThinking.max_completion_tokens, 900);
+    assert.equal(cfWithThinking.max_tokens, undefined);
+    assert.equal(cfWithThinking.reasoning_effort, 'low');
+
+    const qwenHigh = buildChatPayload({
+      model: '@cf/qwen/qwen3.8-27b',
+      messages: [{ role: 'user', content: 'analise' }],
+      reasoningEffort: 'high',
+      maxTokens: 1024,
+    });
+    assert.equal(qwenHigh.reasoning_effort, 'xhigh');
+    assert.equal(qwenHigh.max_completion_tokens, 1024);
+
+    const qwenMedium = buildChatPayload({
+      model: '@cf/qwen/qwen4.1-30b',
+      messages: [{ role: 'user', content: 'analise' }],
+      reasoningEffort: 'medium',
+    });
+    assert.equal(qwenMedium.reasoning_effort, 'medium');
 
     const beamPayload = buildChatPayload({
       model: 'reflection-ai/beam-v1',
@@ -806,6 +832,45 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(dmBlocked.replies.length, 0);
 
+    // Menção e reply em DM também respeitam ACE_AI_ALLOW_DMS=0
+    const dmMentionBlocked = makeMessage({
+      content: `<@${BOT_ID}> oi bloqueado`,
+      guildId: null,
+      authorId: 'user-dm-mention',
+      mentions: [{ id: BOT_ID }],
+    });
+    assert.equal(
+      await handleAiMessage(dmMentionBlocked.message, bot, {
+        env: makeEnv({ ACE_AI_ALLOW_DMS: '0' }),
+        fetchImpl,
+        now,
+        commandPrefix: 'a.',
+      }),
+      false,
+    );
+    assert.equal(dmMentionBlocked.replies.length, 0);
+
+    const dmReplyBlocked = makeMessage({
+      content: 'e aí?',
+      guildId: null,
+      authorId: 'user-dm-reply',
+      referencedMessage: {
+        id: 'dm-agent-prev',
+        content: 'resposta anterior',
+        author: { id: BOT_ID, username: 'ace' },
+      },
+    });
+    assert.equal(
+      await handleAiMessage(dmReplyBlocked.message, bot, {
+        env: makeEnv({ ACE_AI_ALLOW_DMS: '0' }),
+        fetchImpl,
+        now,
+        commandPrefix: 'a.',
+      }),
+      false,
+    );
+    assert.equal(dmReplyBlocked.replies.length, 0);
+
     // 5) ACE_AI_OWNERS_ONLY=1 ignora não-owner e permite owner
     const nonOwnerDm = makeMessage({ content: 'oi não owner', guildId: null, authorId: 'user-common' });
     assert.equal(
@@ -858,7 +923,7 @@ describe('agent.ts (end-to-end)', () => {
     const tooFast = makeMessage({ id: 'msg-fast', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(tooFast.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(calls.length, 1); // não chamou LLM
-    assert.match(String(tooFast.replies[0]?.payload), /calma lá — aguarda 4s/);
+    assert.match(replyText(tooFast.replies[0]?.payload), /calma lá — aguarda 4s/);
 
     // 3) Owners têm bypass de cooldown e rate limit de guild
     const owner1 = makeMessage({ id: 'own-1', authorId: 'owner-99', guildId: 'g-1', channelId: 'c-1' });
@@ -875,7 +940,7 @@ describe('agent.ts (end-to-end)', () => {
     const uC = makeMessage({ id: 'msg-uc', authorId: 'u-c', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(uC.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(calls.length, 4); // bloqueado pelo limite da guild
-    assert.match(String(uC.replies[0]?.payload), /muitas mensagens por aqui agora/);
+    assert.match(replyText(uC.replies[0]?.payload), /muitas mensagens por aqui agora/);
 
     // 5) Concorrência de até 3 pessoas falando em paralelo (4ª recebe busy, mesmo autor recebe flood)
     const gates: Array<() => void> = [];
@@ -914,14 +979,14 @@ describe('agent.ts (end-to-end)', () => {
       await handleAiMessage(p1Flood.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' }),
       true,
     );
-    assert.match(String(p1Flood.replies[0]?.payload), /já tô respondendo tua última mensagem/);
+    assert.match(replyText(p1Flood.replies[0]?.payload), /já tô respondendo tua última mensagem/);
 
     // 4ª pessoa simultânea recebe busy e não desperdiça cota de rate limit
     assert.equal(
       await handleAiMessage(p4Busy.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' }),
       true,
     );
-    assert.match(String(p4Busy.replies[0]?.payload), /tô respondendo 3 pessoas ao mesmo tempo/);
+    assert.match(replyText(p4Busy.replies[0]?.payload), /tô respondendo 3 pessoas ao mesmo tempo/);
     assert.equal(activeCalls, 3);
 
     // Libera a 1ª pessoa: slot abre imediatamente para a 4ª pessoa (sem cooldown queimado!)
@@ -1118,9 +1183,12 @@ describe('agent.ts (end-to-end)', () => {
 
     assert.equal(handled, true);
     assert.equal(msg.replies.length, 1);
-    const replyText = String(msg.replies[0]?.payload);
-    assert.match(replyText, /em São Paulo faz 24,5 °C com céu limpo\./);
-    assert.match(replyText, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
+    const firstPayload = msg.replies[0]?.payload;
+    assert.equal(typeof firstPayload, 'object');
+    assert.equal((firstPayload as { flags?: number }).flags, 4);
+    const weatherReply = replyText(firstPayload!);
+    assert.match(weatherReply, /em São Paulo faz 24,5 °C com céu limpo\./);
+    assert.match(weatherReply, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
   });
 
   it('splitReplyChunks divide resposta > 2000 chars em múltiplos replies limpos', async () => {
@@ -1155,6 +1223,43 @@ describe('agent.ts (end-to-end)', () => {
       assert.equal(msg.replies[i]?.payload, chunks[i]);
       assert.equal(isAgentMessage(msg.replies[i]!.sentId), true);
     }
+  });
+
+  it('delivery preserva surrogates, limites NaN, fontes com parênteses e anexos só no primeiro chunk', async () => {
+    assert.deepEqual(splitReplyChunks('😀a', 1), ['😀', 'a']);
+    const nanChunks = splitReplyChunks('a'.repeat(2_100), Number.NaN);
+    assert.equal(nanChunks.length, 2);
+    assert.equal(nanChunks.every((chunk) => chunk.length <= 1_950), true);
+    assert.match(
+      formatSourcesFooter([{ title: 'Fonte', url: 'https://example.org/a(b)' }]),
+      /a%28b%29/,
+    );
+
+    const embedOnly = makeMessage();
+    await sendAgentReply(embedOnly.message, {
+      text: '',
+      embeds: [{ title: 'Embed sozinho' }],
+    });
+    assert.equal(embedOnly.replies.length, 1);
+    const embedOnlyPayload = embedOnly.replies[0]?.payload;
+    assert.equal(typeof embedOnlyPayload, 'object');
+    assert.equal((embedOnlyPayload as { content?: string }).content, undefined);
+    assert.equal((embedOnlyPayload as { embeds?: unknown[] }).embeds?.length, 1);
+    assert.equal(isAgentMessage(embedOnly.replies[0]!.sentId), true);
+
+    const long = makeMessage();
+    await sendAgentReply(long.message, {
+      text: 'a'.repeat(2_100),
+      embeds: [{ title: 'Embed longo' }],
+    });
+    assert.equal(long.replies.length, 2);
+    const first = long.replies[0]?.payload;
+    assert.equal(typeof first, 'object');
+    assert.equal((first as { content?: string }).content?.length, 1_950);
+    assert.equal((first as { embeds?: unknown[] }).embeds?.length, 1);
+    assert.equal(long.replies[1]?.payload, 'a'.repeat(150));
+    assert.equal(isAgentMessage(long.replies[0]!.sentId), true);
+    assert.equal(isAgentMessage(long.replies[1]!.sentId), true);
   });
 
   it('faz failover multi-conta durante handleAiMessage quando conta 0 retorna 429 e conta 1 responde 200', async () => {
@@ -1196,6 +1301,8 @@ describe('agent.ts (end-to-end)', () => {
   it('fast-path de cálculo puro responde localmente em 0 chamadas ao LLM', async () => {
     assert.equal(tryFastCalculate('quanto é 25% de 640?')?.reply, 'dá 160');
     assert.equal(tryFastCalculate('converta 100 km para milhas')?.reply, 'dá 62,137119 mi');
+    assert.equal(tryFastCalculate('2+5!?')?.reply, 'dá 122');
+    assert.equal(tryFastCalculate('converta 100 km para milhas!')?.reply, 'dá 62,137119 mi');
     assert.equal(tryFastCalculate('30 celsius para fahrenheit')?.reply, 'dá 86 °F');
     assert.equal(tryFastCalculate('qual a capital da frança?'), null);
 
@@ -1215,6 +1322,26 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(calls.length, 0);
     assert.equal(msg.replies.length, 1);
     assert.equal(msg.replies[0]?.payload, 'dá 72');
+    assert.equal(getChannelTurns('chan-1', 60_000).length, 2);
+    await clearGuildMemory('guild-1');
+    assert.equal(getChannelTurns('chan-1', 60_000).length, 0);
+  });
+
+  it('fast-path reconhece fatorial isolado sem chamar o LLM', async () => {
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder(() => {
+      throw new Error('não deveria chamar LLM para fatorial isolado');
+    });
+    const msg = makeMessage({ content: `<@${BOT_ID}> 5!` });
+    const handled = await handleAiMessage(msg.message, bot, {
+      env: makeEnv(),
+      fetchImpl,
+      commandPrefix: 'a.',
+    });
+
+    assert.equal(handled, true);
+    assert.equal(calls.length, 0);
+    assert.equal(msg.replies[0]?.payload, 'dá 120');
   });
 
   it('faz curto-circuito em create_embed puro (1 única chamada ao LLM) e omite schemas na síntese pós-weather', async () => {
@@ -1249,6 +1376,7 @@ describe('agent.ts (end-to-end)', () => {
     if (typeof sentEmb === 'string') assert.fail('esperava objeto com embeds');
     assert.equal(sentEmb.content, 'tá na mão');
     assert.equal(sentEmb.embeds?.length, 1);
+    assert.equal(sentEmb.flags, undefined);
 
     // 2) síntese pós-weather omite schemas de tools no step 1
     let llmStep = 0;
@@ -1474,7 +1602,8 @@ describe('agent.ts (end-to-end)', () => {
       type: 'function',
       function: { name: 'weather' },
     });
-    assert.ok((capturedWeatherPayloads[0]?.max_tokens ?? 999) <= 320);
+    const wPayload = capturedWeatherPayloads[0]!;
+    assert.ok((wPayload.max_tokens ?? wPayload.max_completion_tokens ?? 999) <= 320);
 
     // 2) market_quote único -> step 0 exige tool_choice market_quote
     const capturedMarketPayloads: ChatCompletionPayload[] = [];
@@ -1513,7 +1642,8 @@ describe('agent.ts (end-to-end)', () => {
       type: 'function',
       function: { name: 'market_quote' },
     });
-    assert.ok((capturedMarketPayloads[0]?.max_tokens ?? 999) <= 320);
+    const mPayload = capturedMarketPayloads[0]!;
+    assert.ok((mPayload.max_tokens ?? mPayload.max_completion_tokens ?? 999) <= 320);
 
     // 3) Short-circuit visual com JSON vazado em content + alias "draw" -> suprime lixo e usa "tá na mão"
     const capturedCanvasPayloads: ChatCompletionPayload[] = [];
@@ -1549,7 +1679,8 @@ describe('agent.ts (end-to-end)', () => {
       true,
     );
     assert.equal(capturedCanvasPayloads.length, 1);
-    assert.ok((capturedCanvasPayloads[0]?.max_tokens ?? 0) >= 1_300);
+    const canvasStep0 = capturedCanvasPayloads[0]!;
+    assert.ok((canvasStep0.max_tokens ?? canvasStep0.max_completion_tokens ?? 0) >= 1_300);
     const cPayload = cMsg.replies[0]?.payload;
     assert.equal(typeof cPayload, 'object');
     if (typeof cPayload === 'string') assert.fail('esperava objeto com files');
@@ -1649,7 +1780,7 @@ describe('agent.ts (end-to-end)', () => {
     assert.match(dupBody.note ?? '', /já retornado acima/i);
 
     assert.equal(msg.replies.length, 1);
-    assert.match(String(msg.replies[0]?.payload), /node 22 trouxe melhorias/);
+    assert.match(replyText(msg.replies[0]?.payload), /node 22 trouxe melhorias/);
   });
 
   it('recupera resposta vazia após ferramentas: "tá na mão" com embed e fallback de fontes após web_search', async () => {
@@ -1752,7 +1883,7 @@ describe('agent.ts (end-to-end)', () => {
       true,
     );
     assert.equal(searchStep, 2);
-    const searchReply = String(searchMsg.replies[0]?.payload);
+    const searchReply = replyText(searchMsg.replies[0]?.payload);
     assert.match(searchReply, /achei essas fontes sobre o assunto:/);
     assert.match(searchReply, /\[TypeScript Docs\]\(https:\/\/www\.typescriptlang\.org\/docs\/\)/);
     assert.equal(searchReply.includes('não consegui responder agora'), false);
@@ -1801,7 +1932,7 @@ describe('agent.ts (end-to-end)', () => {
       }),
       true,
     );
-    const nullReply = String(nullMsg.replies[0]?.payload);
+    const nullReply = replyText(nullMsg.replies[0]?.payload);
     assert.match(nullReply, /achei essas fontes sobre o assunto:/);
     assert.match(nullReply, /\[MDN Web Docs\]\(https:\/\/developer\.mozilla\.org\/\)/);
     assert.equal(nullReply.includes('não consegui responder agora'), false);
@@ -1970,7 +2101,7 @@ describe('agent.ts (end-to-end)', () => {
       (m) => m.role === 'system' && m.content?.includes('external_tool_data'),
     );
     assert.ok(weatherSystemData?.content?.includes('"tool":"weather"'));
-    const wReply = String(wMsg.replies[0]?.payload);
+    const wReply = replyText(wMsg.replies[0]?.payload);
     assert.match(wReply, /em Curitiba faz 19,5 °C/);
     assert.match(wReply, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
 
@@ -2014,7 +2145,7 @@ describe('agent.ts (end-to-end)', () => {
       (m) => m.role === 'system' && m.content?.includes('external_tool_data'),
     );
     assert.ok(marketSystemData?.content?.includes('"tool":"market_quote"'));
-    const mReply = String(mMsg.replies[0]?.payload);
+    const mReply = replyText(mMsg.replies[0]?.payload);
     assert.match(mReply, /o dólar está em R\$ 5,81 hoje\./);
     assert.match(mReply, /-# Fontes: \[AwesomeAPI USD\/BRL\]\(https:\/\/economia\.awesomeapi\.com\.br\/\)/);
 

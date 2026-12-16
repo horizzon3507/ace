@@ -1,4 +1,4 @@
-import { getCachedToolValue, setCachedToolValue } from '../state.js';
+import { cachedTool } from '../state.js';
 import type { ToolDefinition, ToolExecutionContext, ToolResult } from '../types.js';
 
 const GEOCODING_ENDPOINT = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -80,7 +80,7 @@ export function resolveKnownCity(location: string): KnownCityEntry | null {
     .replace(/,\s*(?:br|brasil|brazil|pt|portugal)$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return KNOWN_CITIES[key] ?? null;
+  return Object.hasOwn(KNOWN_CITIES, key) ? KNOWN_CITIES[key]! : null;
 }
 
 type GeocodingApiResult = {
@@ -284,38 +284,31 @@ async function resolveLocation(
     }
   }
 
-  const now = ctx.now?.();
   const cacheKey = `weather:geo:${location.trim().toLowerCase()}`;
-  const cached = getCachedToolValue<CachedLocation>(cacheKey, now);
-  if (cached) {
-    return cached;
-  }
+  return cachedTool<CachedLocation | null>(ctx, cacheKey, GEOCODING_CACHE_TTL_MS, async () => {
+    const url = `${GEOCODING_ENDPOINT}?name=${encodeURIComponent(location)}&count=1&language=pt&format=json`;
+    const payload = await fetchJson<GeocodingApiResponse>(url, ctx);
+    const first = Array.isArray(payload.results) ? payload.results[0] : undefined;
+    if (!first) {
+      return null;
+    }
 
-  const url = `${GEOCODING_ENDPOINT}?name=${encodeURIComponent(location)}&count=1&language=pt&format=json`;
-  const payload = await fetchJson<GeocodingApiResponse>(url, ctx);
-  const first = Array.isArray(payload.results) ? payload.results[0] : undefined;
-  if (!first) {
-    return null;
-  }
+    const name = asNonEmptyString(first.name);
+    const latitude = asFiniteNumber(first.latitude);
+    const longitude = asFiniteNumber(first.longitude);
+    if (!name || latitude === null || longitude === null) {
+      return null;
+    }
 
-  const name = asNonEmptyString(first.name);
-  const latitude = asFiniteNumber(first.latitude);
-  const longitude = asFiniteNumber(first.longitude);
-  if (!name || latitude === null || longitude === null) {
-    return null;
-  }
-
-  const resolved: CachedLocation = {
-    name,
-    latitude,
-    longitude,
-    country: asNonEmptyString(first.country),
-    admin1: asNonEmptyString(first.admin1),
-    timezone: asNonEmptyString(first.timezone),
-  };
-
-  setCachedToolValue(cacheKey, resolved, GEOCODING_CACHE_TTL_MS, now);
-  return resolved;
+    return {
+      name,
+      latitude,
+      longitude,
+      country: asNonEmptyString(first.country),
+      admin1: asNonEmptyString(first.admin1),
+      timezone: asNonEmptyString(first.timezone),
+    };
+  });
 }
 
 function parseForecastPayload(payload: ForecastApiResponse, days: number): CachedForecast | null {
@@ -376,27 +369,17 @@ async function fetchForecast(
   days: number,
   ctx: ToolExecutionContext,
 ): Promise<CachedForecast | null> {
-  const now = ctx.now?.();
   const cacheKey = `weather:forecast:${location.latitude}:${location.longitude}:${days}`;
-  const cached = getCachedToolValue<CachedForecast>(cacheKey, now);
-  if (cached) {
-    return cached;
-  }
-
-  const url =
-    `${FORECAST_ENDPOINT}?latitude=${encodeURIComponent(String(location.latitude))}` +
-    `&longitude=${encodeURIComponent(String(location.longitude))}` +
-    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
-    `&timezone=auto&forecast_days=${days}`;
-  const payload = await fetchJson<ForecastApiResponse>(url, ctx);
-  const parsed = parseForecastPayload(payload, days);
-  if (!parsed) {
-    return null;
-  }
-
-  setCachedToolValue(cacheKey, parsed, FORECAST_CACHE_TTL_MS, now);
-  return parsed;
+  return cachedTool<CachedForecast | null>(ctx, cacheKey, FORECAST_CACHE_TTL_MS, async () => {
+    const url =
+      `${FORECAST_ENDPOINT}?latitude=${encodeURIComponent(String(location.latitude))}` +
+      `&longitude=${encodeURIComponent(String(location.longitude))}` +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+      `&timezone=auto&forecast_days=${days}`;
+    const payload = await fetchJson<ForecastApiResponse>(url, ctx);
+    return parseForecastPayload(payload, days);
+  });
 }
 
 export const weatherTool: ToolDefinition = {

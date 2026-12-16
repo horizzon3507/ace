@@ -57,7 +57,7 @@ const MARKET_INDEX_RE = /(?:^|[\s(,;:])(\^[A-Z]{2,8})\b/g;
 
 const FAST_CALC_PREFIX_RE =
   /^(?:quanto\s+(?:e|é|da|dá)|calcula|calcule|calcular|converta|converte|converter)\s+/i;
-const FAST_CALC_TRAILING_RE = /[?!.\s]+$/;
+const FAST_CALC_TRAILING_RE = /[?.\s]+$/;
 const FAST_CONVERT_RE =
   /^([+-]?\d+(?:[.,]\d+)?)\s*(?:graus?\s+)?(°?[a-zA-ZçÇáàâãéêíóôõúü]+)\s+(?:para|pra|em|to|in)\s+(?:graus?\s+)?(°?[a-zA-ZçÇáàâãéêíóôõúü]+)$/i;
 const FAST_MATH_OPERATOR_RE =
@@ -85,7 +85,7 @@ export function tryFastCalculate(prompt: string): { readonly reply: string } | n
     return null;
   }
 
-  const convMatch = FAST_CONVERT_RE.exec(cleaned);
+  const convMatch = FAST_CONVERT_RE.exec(cleaned.replace(/!+$/, '').trimEnd());
   if (convMatch) {
     const num = Number(convMatch[1]!.replace(',', '.'));
     if (Number.isFinite(num)) {

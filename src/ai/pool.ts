@@ -1,6 +1,13 @@
+import {
+  CEREBRAS_CHAT_COMPLETIONS_URL,
+  GROQ_CHAT_COMPLETIONS_URL,
+  NVIDIA_NIM_CHAT_COMPLETIONS_URL,
+  credentialProvider,
+} from './config.js';
 import type {
   AiConfig,
   AiCredential,
+  AiProvider,
   ChatCompletionPayload,
   PoolAttemptDiagnostic,
 } from './types.js';
@@ -27,7 +34,9 @@ type ErrorDetail = {
 type PreparedAccount = {
   readonly accountId: string;
   readonly apiToken: string;
+  readonly provider: AiProvider;
   readonly url: string;
+  readonly model?: string;
 };
 
 type AttemptOutcome = {
@@ -55,6 +64,7 @@ export type AiPoolRequestResult = {
   readonly latencyMs: number;
   readonly ttftMs?: number;
   readonly streamed?: boolean;
+  readonly model?: string;
 };
 
 export function buildWorkersAiUrl(accountId: string, gateway?: string): string {
@@ -74,6 +84,36 @@ export function buildWorkersAiRunUrl(accountId: string, model: string, gateway?:
     return `https://gateway.ai.cloudflare.com/v1/${encodedAccount}/${encodeURIComponent(trimmedGateway)}/workers-ai/${cleanModel}`;
   }
   return `https://api.cloudflare.com/client/v4/accounts/${encodedAccount}/ai/run/${cleanModel}`;
+}
+
+export function buildChatCompletionsUrl(credential: AiCredential, gateway?: string): string {
+  const provider = credentialProvider(credential);
+  if (provider === 'cerebras') return CEREBRAS_CHAT_COMPLETIONS_URL;
+  if (provider === 'groq') return GROQ_CHAT_COMPLETIONS_URL;
+  if (provider === 'nvidia') return NVIDIA_NIM_CHAT_COMPLETIONS_URL;
+  return buildWorkersAiUrl(credential.accountId, gateway);
+}
+
+function payloadForAccount(
+  payload: ChatCompletionPayload,
+  account: PreparedAccount,
+  effectiveModel: string,
+): ChatCompletionPayload {
+  const withModel = effectiveModel === payload.model ? payload : { ...payload, model: effectiveModel };
+  if (account.provider === 'cloudflare') return withModel;
+
+  const portable: {
+    -readonly [K in keyof ChatCompletionPayload]: ChatCompletionPayload[K];
+  } = { ...withModel, model: effectiveModel };
+  delete portable.chat_template_kwargs;
+
+  if (account.provider === 'nvidia') {
+    delete portable.parallel_tool_calls;
+    if (typeof portable.tool_choice === 'object') {
+      portable.tool_choice = 'required';
+    }
+  }
+  return portable;
 }
 
 export function parseRetryAfter(
@@ -325,6 +365,7 @@ async function readSseCompletion(
   let content = '';
   let ttftMs: number | undefined;
   let usage: unknown;
+  let providerFailure: unknown;
   let notifiedFirstByte = false;
   const toolCallsByIndex = new Map<number, SseToolAccumulator>();
 
@@ -336,12 +377,14 @@ async function readSseCompletion(
   };
 
   const processData = (rawData: string): void => {
-    const trimmed = rawData.trim();
-    if (!trimmed || trimmed === '[DONE]') return;
     let chunk: unknown;
     try {
-      chunk = JSON.parse(trimmed);
+      chunk = JSON.parse(rawData);
     } catch {
+      return;
+    }
+    if (extractProviderError(chunk)) {
+      providerFailure = chunk;
       return;
     }
     if (!isRecord(chunk)) return;
@@ -358,15 +401,12 @@ async function readSseCompletion(
     const delta = isRecord(first.delta) ? first.delta : isRecord(first.message) ? first.message : undefined;
     if (!delta) return;
 
-    if (typeof delta.content === 'string' && delta.content.length > 0) {
-      if (ttftMs === undefined) {
-        ttftMs = Math.max(1, now() - startedAt);
-      }
-      content += delta.content;
-    } else if (typeof delta.content === 'number' || typeof delta.content === 'boolean') {
-      if (ttftMs === undefined) {
-        ttftMs = Math.max(1, now() - startedAt);
-      }
+    if (
+      (typeof delta.content === 'string' && delta.content.length > 0) ||
+      typeof delta.content === 'number' ||
+      typeof delta.content === 'boolean'
+    ) {
+      ttftMs ??= Math.max(1, now() - startedAt);
       content += String(delta.content);
     }
 
@@ -374,9 +414,7 @@ async function readSseCompletion(
       for (let i = 0; i < delta.tool_calls.length; i += 1) {
         const tc = delta.tool_calls[i];
         if (!isRecord(tc)) continue;
-        if (ttftMs === undefined) {
-          ttftMs = Math.max(1, now() - startedAt);
-        }
+        ttftMs ??= Math.max(1, now() - startedAt);
         const idx = typeof tc.index === 'number' && Number.isInteger(tc.index) ? tc.index : i;
         let acc = toolCallsByIndex.get(idx);
         if (!acc) {
@@ -400,33 +438,33 @@ async function readSseCompletion(
   };
 
   try {
-    while (true) {
+    stream: while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-      if (value && value.byteLength > 0) {
-        markFirstByte();
-      }
-      buffer += decoder.decode(value, { stream: true });
-      let nl = buffer.indexOf('\n');
-      while (nl !== -1) {
-        const line = buffer.slice(0, nl).trim();
-        buffer = buffer.slice(nl + 1);
-        if (line.startsWith('data:')) {
-          processData(line.slice(5));
+      if (value?.byteLength) markFirstByte();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split('\n');
+      buffer = done ? '' : lines.pop()!;
+      for (const line of lines) {
+        const text = line.trimStart();
+        if (!text.startsWith('data:')) continue;
+        const data = text.slice(5).trim();
+        if (data === '[DONE]') {
+          void reader.cancel().catch(() => {});
+          break stream;
         }
-        nl = buffer.indexOf('\n');
+        if (data) processData(data);
+        if (providerFailure) {
+          void reader.cancel().catch(() => {});
+          break stream;
+        }
       }
-    }
-    buffer += decoder.decode();
-    for (const rawLine of buffer.split('\n')) {
-      const line = rawLine.trim();
-      if (line.startsWith('data:')) {
-        processData(line.slice(5));
-      }
+      if (done) break;
     }
   } finally {
     reader.releaseLock();
   }
+
+  if (providerFailure) return { parsed: providerFailure };
 
   const toolCalls = [...toolCallsByIndex.entries()]
     .sort((a, b) => a[0] - b[0])
@@ -462,6 +500,7 @@ async function readSseCompletion(
 export class AiPool {
   private readonly accounts: readonly PreparedAccount[];
   private readonly gateway?: string;
+  private readonly hasOpenAiProviders: boolean;
   private readonly expandedSecrets: readonly string[];
   private readonly accountCooldownMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -499,12 +538,16 @@ export class AiPool {
     this.accounts = credentials.map((cred) => {
       if (cred.accountId) rawSecrets.push(cred.accountId);
       if (cred.apiToken) rawSecrets.push(cred.apiToken);
+      const provider = credentialProvider(cred);
       return {
         accountId: cred.accountId,
         apiToken: cred.apiToken,
-        url: buildWorkersAiUrl(cred.accountId, gateway),
+        provider,
+        url: buildChatCompletionsUrl(cred, gateway),
+        ...(cred.model !== undefined ? { model: cred.model } : {}),
       };
     });
+    this.hasOpenAiProviders = this.accounts.some((account) => account.provider !== 'cloudflare');
     this.expandedSecrets = expandSecrets(rawSecrets);
     this.accountCooldownMs = Math.max(0, rawCooldown ?? DEFAULT_ACCOUNT_COOLDOWN_MS);
     this.fetchImpl = options?.fetchImpl ?? globalThis.fetch;
@@ -544,36 +587,71 @@ export class AiPool {
     payload: ChatCompletionPayload,
     options?: { readonly timeoutMs?: number; readonly firstByteTimeoutMs?: number },
   ): Promise<AiPoolRequestResult> {
+    return this.execute('chat', payload.model, payload, options?.timeoutMs, options?.firstByteTimeoutMs);
+  }
+
+  async runNative(
+    model: string,
+    input: Record<string, unknown>,
+    options?: { readonly timeoutMs?: number },
+  ): Promise<AiPoolRequestResult> {
+    return this.execute('native', model, input, options?.timeoutMs ?? 2_500);
+  }
+
+  private async execute(
+    kind: 'chat' | 'native',
+    model: string,
+    payload: unknown,
+    timeoutMs?: number,
+    firstByteTimeoutMs?: number,
+  ): Promise<AiPoolRequestResult> {
     if (this.accounts.length === 0) {
-      throw new Error(this.safeDetail(`nenhuma credencial configurada para ${payload.model}`));
+      throw new Error(this.safeDetail(`nenhuma credencial configurada para ${model}`));
     }
 
     const serializedBody = JSON.stringify(payload);
-    const order = this.selectAccountOrder(this.now());
+    const allOrder = this.selectAccountOrder(this.now());
+    const order = kind === 'native'
+      ? allOrder.filter((index) => this.accounts[index]!.provider === 'cloudflare')
+      : allOrder;
+    if (order.length === 0) {
+      throw new Error(this.safeDetail(`falha em ${model}: endpoint nativo Cloudflare indisponível nas credenciais configuradas`));
+    }
     const failures: string[] = [];
     let timeoutAttempts = 0;
 
     for (const index of order) {
+      const previousCooldown = this.cooldownUntil[index];
+      const account = this.accounts[index]!;
+      const effectiveModel = kind === 'chat' ? (account.model ?? model) : model;
+      const effectivePayload = kind === 'chat'
+        ? payloadForAccount(payload as ChatCompletionPayload, account, effectiveModel)
+        : payload;
+      const body = effectivePayload === payload ? serializedBody : JSON.stringify(effectivePayload);
       this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
       let outcome: AttemptOutcome;
       try {
         outcome = await this.attemptAccount(
           index,
-          serializedBody,
-          payload.model,
-          options?.timeoutMs,
-          options?.firstByteTimeoutMs,
+          body,
+          effectiveModel,
+          timeoutMs,
+          firstByteTimeoutMs,
+          kind,
         );
       } finally {
         this.inFlight[index] = Math.max(0, (this.inFlight[index] ?? 1) - 1);
       }
 
       if (outcome.diagnostic.ok) {
-        this.cooldownUntil[index] = 0;
-        this.next = index;
+        if (this.cooldownUntil[index] === previousCooldown) this.cooldownUntil[index] = 0;
+        if (kind === 'chat') {
+          this.next = this.hasOpenAiProviders ? (index + 1) % this.accounts.length : index;
+        }
         return {
           raw: outcome.raw,
           accountIndex: index,
+          model: effectiveModel,
           latencyMs: outcome.diagnostic.latencyMs,
           ...(outcome.ttftMs !== undefined ? { ttftMs: outcome.ttftMs } : {}),
           ...(outcome.streamed !== undefined ? { streamed: outcome.streamed } : {}),
@@ -586,13 +664,13 @@ export class AiPool {
           retryAfterSec !== undefined && retryAfterSec > 0
             ? retryAfterSec * 1000
             : (outcome.cooldownMsOverride ?? this.accountCooldownMs);
-        this.cooldownUntil[index] = this.now() + cooldownMs;
+        this.cooldownUntil[index] = Math.max(this.cooldownUntil[index] ?? 0, this.now() + cooldownMs);
       }
 
       const detail = outcome.diagnostic.error ?? 'falha desconhecida';
       const entry = `conta[${index}]: ${detail}`;
       failures.push(entry);
-      this.onWarn?.(this.safeDetail(`[ai/pool] ${entry}`));
+      if (kind === 'chat') this.onWarn?.(this.safeDetail(`[ai/pool] ${entry}`));
 
       if (outcome.isTimeout) {
         timeoutAttempts += 1;
@@ -606,100 +684,8 @@ export class AiPool {
       }
     }
 
-    throw new Error(this.safeDetail(`todas as contas falharam: ${failures.join('; ')}`));
-  }
-
-  async runNative(
-    model: string,
-    input: Record<string, unknown>,
-    options?: { readonly timeoutMs?: number },
-  ): Promise<AiPoolRequestResult> {
-    if (this.accounts.length === 0) {
-      throw new Error(this.safeDetail(`nenhuma credencial configurada para ${model}`));
-    }
-
-    const serializedBody = JSON.stringify(input);
-    const order = this.selectAccountOrder(this.now());
-    const failures: string[] = [];
-    const timeoutMs = options?.timeoutMs ?? 2_500;
-    let timeoutAttempts = 0;
-
-    for (const index of order) {
-      const account = this.accounts[index]!;
-      const url = buildWorkersAiRunUrl(account.accountId, model, this.gateway);
-      const startedAt = this.now();
-      this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => {
-        controller.abort(new Error(`timeout após ${timeoutMs}ms`));
-      }, timeoutMs);
-
-      try {
-        const response = await this.fetchImpl(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${account.apiToken}`,
-          },
-          body: serializedBody,
-          signal: controller.signal,
-        });
-        const latencyMs = Math.max(0, this.now() - startedAt);
-        const bodyText = await response.text();
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(bodyText);
-        } catch {
-          failures.push(`conta[${index}]: JSON inválido em HTTP ${response.status}`);
-          continue;
-        }
-        if (!response.ok) {
-          const detail = extractProviderError(parsed);
-          const evidence = [detail?.code, detail?.message].filter(Boolean).join(' ');
-          if (isQuotaOrThrottle(response.status, evidence)) {
-            const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'), this.now());
-            const cooldownMs =
-              retryAfterSec !== undefined && retryAfterSec > 0
-                ? retryAfterSec * 1000
-                : this.accountCooldownMs;
-            this.cooldownUntil[index] = this.now() + cooldownMs;
-          }
-          failures.push(`conta[${index}]: ${this.formatProviderError('HTTP', response.status, detail)}`);
-          if (response.status === 400 || response.status === 404 || response.status === 422) {
-            break;
-          }
-          continue;
-        }
-        const logicalError = extractProviderError(parsed);
-        if (logicalError) {
-          failures.push(`conta[${index}]: ${this.formatProviderError('erro lógico', response.status, logicalError)}`);
-          continue;
-        }
-        this.cooldownUntil[index] = 0;
-        return {
-          raw: parsed,
-          accountIndex: index,
-          latencyMs,
-        };
-      } catch (err) {
-        const isTimeout =
-          controller.signal.aborted ||
-          (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'));
-        failures.push(
-          `conta[${index}]: ${isTimeout ? `timeout após ${timeoutMs}ms` : this.safeDetail(err instanceof Error ? err.message : String(err))}`,
-        );
-        if (isTimeout) {
-          timeoutAttempts += 1;
-          if (timeoutAttempts >= MAX_TIMEOUT_RETRIES_PER_REQUEST) break;
-        }
-      } finally {
-        clearTimeout(timer);
-        this.inFlight[index] = Math.max(0, (this.inFlight[index] ?? 1) - 1);
-      }
-    }
-
-    throw new Error(this.safeDetail(`falha em ${model}: ${failures.join('; ')}`));
+    const prefix = kind === 'native' ? `falha em ${model}` : 'todas as contas falharam';
+    throw new Error(this.safeDetail(`${prefix}: ${failures.join('; ')}`));
   }
 
   async probeAll(model: string, timeoutMs = 15_000): Promise<PoolAttemptDiagnostic[]> {
@@ -716,10 +702,15 @@ export class AiPool {
     let firstHealthy: number | undefined;
 
     for (let index = 0; index < this.accounts.length; index++) {
-      const outcome = await this.attemptAccount(index, serializedBody, model, timeoutMs);
+      const previousCooldown = this.cooldownUntil[index];
+      const account = this.accounts[index]!;
+      const effectiveModel = account.model ?? model;
+      const effectivePayload = payloadForAccount(payload, account, effectiveModel);
+      const body = effectivePayload === payload ? serializedBody : JSON.stringify(effectivePayload);
+      const outcome = await this.attemptAccount(index, body, effectiveModel, timeoutMs);
       diagnostics.push(outcome.diagnostic);
       if (outcome.diagnostic.ok) {
-        this.cooldownUntil[index] = 0;
+        if (this.cooldownUntil[index] === previousCooldown) this.cooldownUntil[index] = 0;
         if (firstHealthy === undefined) {
           firstHealthy = index;
         }
@@ -733,30 +724,40 @@ export class AiPool {
     return diagnostics;
   }
 
+  private providerRank(provider: AiProvider): number {
+    if (provider === 'cerebras') return 0;
+    if (provider === 'groq') return 1;
+    if (provider === 'nvidia') return 2;
+    return 3;
+  }
+
   private selectAccountOrder(nowMs: number): number[] {
     const total = this.accounts.length;
-    const start = ((this.next % total) + total) % total;
-    const circular: number[] = [];
-    for (let offset = 0; offset < total; offset++) {
-      circular.push((start + offset) % total);
+    const circular = Array.from({ length: total }, (_, offset) => (this.next + offset) % total);
+    const ready = circular.filter((index) => this.cooldownUntil[index] <= nowMs);
+    if (!this.hasOpenAiProviders) {
+      return ready.length
+        ? ready.sort((a, b) => this.inFlight[a] - this.inFlight[b])
+        : circular.sort((a, b) => this.cooldownUntil[a] - this.cooldownUntil[b]);
     }
 
-    const ready = circular.filter((index) => (this.cooldownUntil[index] ?? 0) <= nowMs);
+    const position = new Map(circular.map((index, pos) => [index, pos]));
+    const comparePriority = (a: number, b: number): number => {
+      const rankDiff = this.providerRank(this.accounts[a]!.provider) - this.providerRank(this.accounts[b]!.provider);
+      if (rankDiff !== 0) return rankDiff;
+      const loadDiff = (this.inFlight[a] ?? 0) - (this.inFlight[b] ?? 0);
+      if (loadDiff !== 0) return loadDiff;
+      return (position.get(a) ?? 0) - (position.get(b) ?? 0);
+    };
     if (ready.length > 0) {
-      if (ready.some((index) => (this.inFlight[index] ?? 0) > 0)) {
-        return [...ready].sort((a, b) => {
-          const loadDiff = (this.inFlight[a] ?? 0) - (this.inFlight[b] ?? 0);
-          if (loadDiff !== 0) return loadDiff;
-          return ready.indexOf(a) - ready.indexOf(b);
-        });
-      }
-      return ready;
+      return [...ready].sort(comparePriority);
     }
-
     return [...circular].sort((a, b) => {
-      const diff = (this.cooldownUntil[a] ?? 0) - (this.cooldownUntil[b] ?? 0);
-      if (diff !== 0) return diff;
-      return circular.indexOf(a) - circular.indexOf(b);
+      const rankDiff = this.providerRank(this.accounts[a]!.provider) - this.providerRank(this.accounts[b]!.provider);
+      if (rankDiff !== 0) return rankDiff;
+      const cooldownDiff = (this.cooldownUntil[a] ?? 0) - (this.cooldownUntil[b] ?? 0);
+      if (cooldownDiff !== 0) return cooldownDiff;
+      return (position.get(a) ?? 0) - (position.get(b) ?? 0);
     });
   }
 
@@ -785,6 +786,7 @@ export class AiPool {
     model: string,
     timeoutMs?: number,
     firstByteTimeoutMs?: number,
+    kind: 'chat' | 'native' = 'chat',
   ): Promise<AttemptOutcome> {
     const startedAt = this.now();
     const account = this.accounts[index]!;
@@ -841,12 +843,13 @@ export class AiPool {
       }
     };
 
+    const url = kind === 'chat' ? account.url : buildWorkersAiRunUrl(account.accountId, model, this.gateway);
     let response: Response;
     let bodyText = '';
     let streamedParsed: { parsed: unknown; ttftMs?: number } | undefined;
     let isStreamed = false;
     try {
-      response = await this.fetchImpl(account.url, {
+      response = await this.fetchImpl(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -856,7 +859,7 @@ export class AiPool {
         ...(controller ? { signal: controller.signal } : {}),
       });
       const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
-      if (response.ok && contentType.includes('text/event-stream') && response.body) {
+      if (kind === 'chat' && response.ok && contentType.includes('text/event-stream') && response.body) {
         isStreamed = true;
         streamedParsed = await readSseCompletion(response, startedAt, this.now, clearFirstByteTimer);
       } else {
@@ -913,62 +916,47 @@ export class AiPool {
     };
 
     let parsed: unknown;
-    let parseError: unknown;
+    let invalidJson = false;
     if (isStreamed && streamedParsed) {
       parsed = streamedParsed.parsed;
     } else {
       try {
         parsed = JSON.parse(bodyText);
-      } catch (err) {
-        parseError = err;
+      } catch {
+        invalidJson = true;
       }
     }
 
-    if (!response.ok) {
-      const detail = parseError === undefined ? extractProviderError(parsed) : undefined;
+    const detail = invalidJson ? undefined : extractProviderError(parsed);
+    if (!response.ok || detail) {
       const evidence = [detail?.code, detail?.message].filter(Boolean).join(' ');
-      const error = this.formatProviderError('HTTP', status, detail);
-      const isPayloadOrModelError = status === 400 || status === 404 || status === 422;
+      const isPayloadOrModelError = !this.hasOpenAiProviders && [400, 404, 422].includes(status);
+      const providerConfigError =
+        this.hasOpenAiProviders && [400, 401, 403, 404, 410, 422].includes(status);
       return {
         diagnostic: {
           ...baseDiagnostic,
           ok: false,
-          error,
+          error: this.formatProviderError(response.ok ? 'erro lógico do provedor' : 'HTTP', status, detail),
         },
-        shouldCooldown: isQuotaOrThrottle(status, evidence),
+        shouldCooldown: isQuotaOrThrottle(status, evidence) || providerConfigError,
         shouldRotateAccount: !isPayloadOrModelError,
       };
     }
 
-    if (parseError !== undefined) {
-      const message = parseError instanceof Error ? parseError.message : String(parseError);
+    if (invalidJson) {
       return {
         diagnostic: {
           ...baseDiagnostic,
           ok: false,
-          error: this.safeDetail(`JSON inválido em HTTP ${status}: ${message} (corpo não exibido)`),
+          error: `JSON inválido em HTTP ${status} (corpo não exibido)`,
         },
         shouldCooldown: false,
         shouldRotateAccount: true,
       };
     }
 
-    const logicalError = extractProviderError(parsed);
-    if (logicalError) {
-      const evidence = [logicalError.code, logicalError.message].filter(Boolean).join(' ');
-      const error = this.formatProviderError('erro lógico do provedor', status, logicalError);
-      return {
-        diagnostic: {
-          ...baseDiagnostic,
-          ok: false,
-          error,
-        },
-        shouldCooldown: isQuotaOrThrottle(status, evidence),
-        shouldRotateAccount: true,
-      };
-    }
-
-    if (!hasValidCompletion(parsed)) {
+    if (kind === 'chat' && !hasValidCompletion(parsed)) {
       return {
         diagnostic: {
           ...baseDiagnostic,
@@ -976,9 +964,10 @@ export class AiPool {
           error: `protocolo inválido em HTTP ${status}: resposta sem conteúdo nem ferramentas (corpo não exibido)`,
         },
         shouldCooldown: false,
-        shouldRotateAccount: false,
+        shouldRotateAccount: this.hasOpenAiProviders,
       };
     }
+
 
     return {
       diagnostic: {
@@ -987,7 +976,7 @@ export class AiPool {
       },
       raw: parsed,
       ...(streamedParsed?.ttftMs !== undefined ? { ttftMs: streamedParsed.ttftMs } : {}),
-      streamed: isStreamed,
+      ...(kind === 'chat' ? { streamed: isStreamed } : {}),
       shouldCooldown: false,
       shouldRotateAccount: false,
     };

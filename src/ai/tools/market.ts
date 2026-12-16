@@ -1,4 +1,4 @@
-import { getCachedToolValue, setCachedToolValue } from '../state.js';
+import { cachedTool } from '../state.js';
 import type { SourceLink, ToolDefinition, ToolExecutionContext, ToolResult } from '../types.js';
 
 const MARKET_CACHE_TTL_MS = 60_000;
@@ -87,10 +87,7 @@ export function normalizeMarketSymbol(raw: string): NormalizedMarketSymbol {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ');
 
-  const alias = ALIAS_MAP[normalizedKey];
-  if (alias) {
-    return { ...alias };
-  }
+  if (Object.hasOwn(ALIAS_MAP, normalizedKey)) return { ...ALIAS_MAP[normalizedKey]! };
 
   const upperCompact = stripped.toUpperCase().replace(/\s+/g, '');
 
@@ -172,35 +169,33 @@ type ProviderFetchOutcome =
   | { readonly ok: true; readonly data: FxQuoteData | StockQuoteData; readonly sources: readonly SourceLink[] }
   | { readonly ok: false; readonly notFound?: boolean };
 
+async function fetchQuoteJson(
+  url: string,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+  userAgent?: string,
+): Promise<{ ok: true; body: unknown } | { ok: false; notFound?: boolean }> {
+  try {
+    const res = await fetchFn(url, {
+      headers: { Accept: 'application/json', ...(userAgent ? { 'User-Agent': userAgent } : {}) },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return { ok: false, notFound: res.status === 404 };
+    return { ok: true, body: await res.json() };
+  } catch {
+    return { ok: false };
+  }
+}
+
 async function fetchAwesomeApiQuote(
   normalized: NormalizedMarketSymbol,
   fetchFn: typeof fetch,
   timeoutMs: number,
 ): Promise<ProviderFetchOutcome> {
   const url = `https://economia.awesomeapi.com.br/json/last/${encodeURIComponent(normalized.symbol)}`;
-  let response: Response;
-  try {
-    response = await fetchFn(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    return { ok: false };
-  }
-
-  if (response.status === 404) {
-    return { ok: false, notFound: true };
-  }
-  if (!response.ok) {
-    return { ok: false };
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false };
-  }
+  const response = await fetchQuoteJson(url, fetchFn, timeoutMs);
+  if (!response.ok) return response;
+  const { body } = response;
 
   if (!isRecord(body)) {
     return { ok: false };
@@ -262,26 +257,9 @@ async function fetchBrapiQuote(
   const ticker = normalized.symbol.replace(/\.SA$/i, '');
   const url = `https://brapi.dev/api/quote/${encodeURIComponent(ticker)}?token=${encodeURIComponent(brapiToken)}`;
 
-  let response: Response;
-  try {
-    response = await fetchFn(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    return { ok: false };
-  }
-
-  if (!response.ok) {
-    return { ok: false, notFound: response.status === 404 };
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false };
-  }
+  const response = await fetchQuoteJson(url, fetchFn, timeoutMs);
+  if (!response.ok) return response;
+  const { body } = response;
 
   if (!isRecord(body) || !Array.isArray(body['results']) || body['results'].length === 0) {
     return { ok: false, notFound: true };
@@ -355,32 +333,9 @@ async function fetchYahooQuote(
   const encodedSymbol = encodeURIComponent(normalized.symbol);
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodedSymbol}?interval=1d&range=5d`;
 
-  let response: Response;
-  try {
-    response = await fetchFn(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': YAHOO_USER_AGENT,
-      },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    return { ok: false };
-  }
-
-  if (response.status === 404) {
-    return { ok: false, notFound: true };
-  }
-  if (!response.ok) {
-    return { ok: false };
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false };
-  }
+  const response = await fetchQuoteJson(url, fetchFn, timeoutMs, YAHOO_USER_AGENT);
+  if (!response.ok) return response;
+  const { body } = response;
 
   if (!isRecord(body) || !isRecord(body['chart'])) {
     return { ok: false };
@@ -492,45 +447,38 @@ export const marketTool: ToolDefinition = {
       Boolean(brapiToken) &&
       normalized.symbol.endsWith('.SA');
 
-    const now = ctx.now?.() ?? Date.now();
     const cacheKey = `market:${normalized.kind}:${normalized.symbol}:${useBrapi ? 'brapi' : 'default'}`;
-    const cached = getCachedToolValue<ToolResult>(cacheKey, now);
-    if (cached) {
-      return cached;
-    }
+    return cachedTool<ToolResult>(ctx, cacheKey, MARKET_CACHE_TTL_MS, async () => {
+      const fetchFn = ctx.fetchImpl ?? fetch;
+      const timeoutMs = resolveTimeoutMs(ctx);
 
-    const fetchFn = ctx.fetchImpl ?? fetch;
-    const timeoutMs = resolveTimeoutMs(ctx);
+      let outcome: ProviderFetchOutcome;
+      if (normalized.kind === 'fx') {
+        outcome = await fetchAwesomeApiQuote(normalized, fetchFn, timeoutMs);
+      } else if (useBrapi && brapiToken) {
+        const brapiOutcome = await fetchBrapiQuote(normalized, brapiToken, fetchFn, timeoutMs);
+        outcome = brapiOutcome.ok
+          ? brapiOutcome
+          : await fetchYahooQuote(normalized, fetchFn, timeoutMs);
+      } else {
+        outcome = await fetchYahooQuote(normalized, fetchFn, timeoutMs);
+      }
 
-    let outcome: ProviderFetchOutcome;
-    if (normalized.kind === 'fx') {
-      outcome = await fetchAwesomeApiQuote(normalized, fetchFn, timeoutMs);
-    } else if (useBrapi && brapiToken) {
-      const brapiOutcome = await fetchBrapiQuote(normalized, brapiToken, fetchFn, timeoutMs);
-      outcome = brapiOutcome.ok
-        ? brapiOutcome
-        : await fetchYahooQuote(normalized, fetchFn, timeoutMs);
-    } else {
-      outcome = await fetchYahooQuote(normalized, fetchFn, timeoutMs);
-    }
+      if (!outcome.ok) {
+        return {
+          ok: false,
+          error: outcome.notFound
+            ? `Cotação não encontrada para ${normalized.display}.`
+            : `Não foi possível consultar a cotação de ${normalized.display} agora.`,
+        };
+      }
 
-    if (!outcome.ok) {
       return {
-        ok: false,
-        error: outcome.notFound
-          ? `Cotação não encontrada para ${normalized.display}.`
-          : `Não foi possível consultar a cotação de ${normalized.display} agora.`,
+        ok: true,
+        data: outcome.data,
+        sources: outcome.sources,
+        externalData: true,
       };
-    }
-
-    const result: ToolResult = {
-      ok: true,
-      data: outcome.data,
-      sources: outcome.sources,
-      externalData: true,
-    };
-
-    setCachedToolValue(cacheKey, result, MARKET_CACHE_TTL_MS, now);
-    return result;
+    });
   },
 };

@@ -1,7 +1,7 @@
 import type { Store } from 'yuzuha';
 import { configSignature } from './config.js';
 import { AiPool } from './pool.js';
-import type { AiConfig, AiTurn } from './types.js';
+import type { AiConfig, AiTurn, ToolExecutionContext } from './types.js';
 
 const DEDUP_TTL_MS = 2 * 60_000;
 const MAX_DEDUP_IDS = 2_000;
@@ -26,8 +26,8 @@ type UserRateEntry = {
 };
 
 type ToolCacheEntry = {
-  readonly value: unknown;
-  readonly expiresAt: number;
+  readonly promise: Promise<unknown>;
+  expiresAt: number;
 };
 
 export type AiRateLimitParams = {
@@ -56,8 +56,13 @@ const userRateWindows = new Map<string, UserRateEntry>();
 const guildRateWindows = new Map<string, number[]>();
 const activeChannelLocks = new Map<string, symbol>();
 const activeAuthors = new Map<string, symbol>();
-const toolCache = new Map<string, ToolCacheEntry>();
-const channelTurns = new Map<string, AiTurn[]>();
+let toolCaches = new WeakMap<typeof fetch, Map<string, ToolCacheEntry>>();
+type ChannelTurnsEntry = {
+  turns: AiTurn[];
+  guildId?: string | null;
+};
+
+const channelTurns = new Map<string, ChannelTurnsEntry>();
 const agentMessages = new Set<string>();
 
 function setLru<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void {
@@ -225,38 +230,61 @@ export function acquireChannelLock(channelId: string): (() => void) | null {
   };
 }
 
-export function getCachedToolValue<T>(key: string, now = Date.now()): T | undefined {
-  const entry = toolCache.get(key);
-  if (!entry) return undefined;
-  if (now >= entry.expiresAt) {
-    toolCache.delete(key);
-    return undefined;
+export function cachedTool<T>(
+  ctx: ToolExecutionContext,
+  key: string,
+  ttl: number,
+  load: () => Promise<T>,
+): Promise<T> {
+  const transport = ctx.fetchImpl ?? fetch;
+  let cache = toolCaches.get(transport);
+  if (!cache) {
+    cache = new Map();
+    toolCaches.set(transport, cache);
   }
-  setLru(toolCache, key, entry, MAX_TOOL_CACHE);
-  return entry.value as T;
-}
+  const now = ctx.now ?? Date.now;
+  const hit = cache.get(key);
+  if (hit && hit.expiresAt > now()) {
+    setLru(cache, key, hit, MAX_TOOL_CACHE);
+    return hit.promise as Promise<T>;
+  }
 
-export function setCachedToolValue<T>(key: string, value: T, ttlMs: number, now = Date.now()): void {
-  if (ttlMs <= 0) {
-    toolCache.delete(key);
-    return;
-  }
-  setLru(toolCache, key, { value, expiresAt: now + ttlMs }, MAX_TOOL_CACHE);
+  const entry: ToolCacheEntry = {
+    promise: Promise.resolve()
+      .then(load)
+      .then(
+        (value) => {
+          if (value != null && !(typeof value === 'object' && 'ok' in value && value.ok === false)) {
+            entry.expiresAt = now() + ttl;
+          } else if (cache.get(key) === entry) {
+            cache.delete(key);
+          }
+          return value;
+        },
+        (error) => {
+          if (cache.get(key) === entry) cache.delete(key);
+          throw error;
+        },
+      ),
+    expiresAt: Infinity,
+  };
+  setLru(cache, key, entry, MAX_TOOL_CACHE);
+  return entry.promise as Promise<T>;
 }
 
 export function getChannelTurns(channelId: string, ttlMs: number, now = Date.now()): readonly AiTurn[] {
   const existing = channelTurns.get(channelId);
-  if (!existing || existing.length === 0) return [];
+  if (!existing || existing.turns.length === 0) return [];
   if (ttlMs <= 0) {
     channelTurns.delete(channelId);
     return [];
   }
-  const fresh = existing.filter((turn) => now - turn.at < ttlMs);
+  const fresh = existing.turns.filter((turn) => now - turn.at < ttlMs);
   if (fresh.length === 0) {
     channelTurns.delete(channelId);
     return [];
   }
-  setLru(channelTurns, channelId, fresh, MAX_CHANNELS);
+  setLru(channelTurns, channelId, { ...existing, turns: fresh }, MAX_CHANNELS);
   return [...fresh];
 }
 
@@ -266,27 +294,27 @@ export function appendChannelTurn(channelId: string, turn: AiTurn, maxTurns: num
     channelTurns.delete(channelId);
     return [];
   }
-  const existing = channelTurns.get(channelId) ?? [];
-  const next = [...existing, turn];
+  const existing = channelTurns.get(channelId);
+  const next = [...(existing?.turns ?? []), turn];
   if (next.length > cap) {
     next.splice(0, next.length - cap);
   }
-  setLru(channelTurns, channelId, next, MAX_CHANNELS);
+  setLru(channelTurns, channelId, { turns: next, guildId: existing?.guildId }, MAX_CHANNELS);
   return [...next];
 }
 
 export function trimChannelTurns(channelId: string, keepLast: number): AiTurn[] {
   const existing = channelTurns.get(channelId);
-  if (!existing || existing.length === 0) return [];
+  if (!existing || existing.turns.length === 0) return [];
   const keep = Math.max(0, Math.floor(keepLast));
-  if (existing.length <= keep) return [];
-  const cutCount = existing.length - keep;
-  const removed = existing.slice(0, cutCount);
-  const remaining = existing.slice(cutCount);
+  if (existing.turns.length <= keep) return [];
+  const cutCount = existing.turns.length - keep;
+  const removed = existing.turns.slice(0, cutCount);
+  const remaining = existing.turns.slice(cutCount);
   if (remaining.length === 0) {
     channelTurns.delete(channelId);
   } else {
-    setLru(channelTurns, channelId, remaining, MAX_CHANNELS);
+    setLru(channelTurns, channelId, { ...existing, turns: remaining }, MAX_CHANNELS);
   }
   return removed;
 }
@@ -309,6 +337,38 @@ export function isAgentMessage(messageId: string): boolean {
   return true;
 }
 
+
+export function rememberChannelGuild(channelId: string, guildId: string | null | undefined): void {
+  if (!channelId) return;
+  const priorTurns = channelTurns.get(channelId)?.turns ?? [];
+  setLru(channelTurns, channelId, { turns: priorTurns, guildId }, MAX_CHANNELS);
+}
+
+export function clearUserTurns(userId: string): number {
+  if (!userId) return 0;
+  let removed = 0;
+  const emptyChannels: string[] = [];
+  for (const [channelId, entry] of channelTurns) {
+    const remaining = entry.turns.filter((turn) => turn.authorId !== userId);
+    removed += entry.turns.length - remaining.length;
+    if (remaining.length === 0) emptyChannels.push(channelId);
+    else if (remaining.length !== entry.turns.length) entry.turns = remaining;
+  }
+  for (const channelId of emptyChannels) channelTurns.delete(channelId);
+  return removed;
+}
+
+export function clearGuildTurns(guildId: string): readonly string[] {
+  if (!guildId) return [];
+  const cleared: string[] = [];
+  for (const [channelId, entry] of channelTurns) {
+    if (entry.guildId !== guildId) continue;
+    channelTurns.delete(channelId);
+    cleared.push(channelId);
+  }
+  return cleared;
+}
+
 export function clearChannelTurns(channelId: string): void {
   if (!channelId) return;
   channelTurns.delete(channelId);
@@ -323,7 +383,7 @@ export function resetAiState(): void {
   guildRateWindows.clear();
   activeChannelLocks.clear();
   activeAuthors.clear();
-  toolCache.clear();
+  toolCaches = new WeakMap();
   channelTurns.clear();
   agentMessages.clear();
 }

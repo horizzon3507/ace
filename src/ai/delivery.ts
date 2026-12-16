@@ -10,20 +10,21 @@ export type AgentReplyPayload = {
 };
 
 const FLUXER_MESSAGE_CEILING = 2_000;
+const MESSAGE_FLAG_SUPPRESS_EMBEDS = SDK.MessageFlags.SuppressEmbeds;
 const DEFAULT_CHUNK_LIMIT = 1_950;
 const MAX_FOOTER_SOURCES = 3;
 const MAX_SOURCE_LABEL_CHARS = 48;
 const HTTP_URL_RE = /^https?:\/\//i;
 
 function sliceSafeEnd(text: string, maxLen: number): number {
-  let end = Math.min(maxLen, text.length);
-  if (end > 1) {
+  const end = Math.min(maxLen, text.length);
+  if (end > 0) {
     const lastCode = text.charCodeAt(end - 1);
     if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
-      end -= 1;
+      return end === 1 ? 2 : end - 1;
     }
   }
-  return Math.max(1, end);
+  return end;
 }
 
 export function extractSentMessageId(sent: unknown): string | null {
@@ -39,7 +40,7 @@ export function formatSourceLabel(source: SourceLink): string {
     .trim();
   if (cleaned.length > 0) {
     return cleaned.length > MAX_SOURCE_LABEL_CHARS
-      ? `${cleaned.slice(0, MAX_SOURCE_LABEL_CHARS - 1).trimEnd()}…`
+      ? `${cleaned.slice(0, sliceSafeEnd(cleaned, MAX_SOURCE_LABEL_CHARS - 1)).trimEnd()}…`
       : cleaned;
   }
   try {
@@ -54,7 +55,7 @@ export function formatSourcesFooter(sources: readonly SourceLink[]): string {
   for (const source of sources) {
     const url = source.url.trim();
     if (!HTTP_URL_RE.test(url)) continue;
-    const safeUrl = url.replace(/[)<>]/g, (ch) => encodeURIComponent(ch));
+    const safeUrl = url.replace(/[()<>\s]/g, (ch) => ch === '(' ? '%28' : ch === ')' ? '%29' : encodeURIComponent(ch));
     links.push(`[${formatSourceLabel(source)}](${safeUrl})`);
     if (links.length >= MAX_FOOTER_SOURCES) break;
   }
@@ -84,7 +85,10 @@ export function splitReplyChunks(text: string, limit = DEFAULT_CHUNK_LIMIT): str
   const normalized = text.trim();
   if (normalized.length === 0) return [];
 
-  const safeLimit = Math.max(1, Math.min(FLUXER_MESSAGE_CEILING, Math.floor(limit)));
+  const safeLimit = Math.max(
+    1,
+    Math.min(FLUXER_MESSAGE_CEILING, Math.floor(Number.isFinite(limit) ? limit : DEFAULT_CHUNK_LIMIT)),
+  );
   if (normalized.length <= safeLimit) {
     return [normalized];
   }
@@ -97,38 +101,15 @@ export function splitReplyChunks(text: string, limit = DEFAULT_CHUNK_LIMIT): str
     const maxEnd = sliceSafeEnd(remaining, safeLimit);
     const window = remaining.slice(0, maxEnd);
 
-    let splitAt = -1;
-    let skipChars = 0;
-
-    const paraBreak = window.lastIndexOf('\n\n');
-    if (paraBreak >= minPreferredBreak) {
-      splitAt = paraBreak;
-      skipChars = 2;
-    } else {
-      const lineBreak = window.lastIndexOf('\n');
-      if (lineBreak >= minPreferredBreak) {
-        splitAt = lineBreak;
-        skipChars = 1;
-      } else {
-        const spaceBreak = window.lastIndexOf(' ');
-        if (spaceBreak >= minPreferredBreak) {
-          splitAt = spaceBreak;
-          skipChars = 1;
-        }
-      }
-    }
-
+    const splitAt = ['\n\n', '\n', ' ']
+      .map((separator) => window.lastIndexOf(separator))
+      .find((index) => index >= minPreferredBreak) ?? -1;
     if (splitAt > 0) {
       const piece = remaining.slice(0, splitAt).trimEnd();
-      if (piece.length > 0) {
-        chunks.push(piece);
-      }
-      remaining = remaining.slice(splitAt + skipChars).trimStart();
+      if (piece) chunks.push(piece);
+      remaining = remaining.slice(splitAt).trimStart();
     } else {
-      const piece = remaining.slice(0, maxEnd);
-      if (piece.length > 0) {
-        chunks.push(piece);
-      }
+      chunks.push(window);
       remaining = remaining.slice(maxEnd);
     }
   }
@@ -193,36 +174,21 @@ export async function sendAgentReply(
   const fluxerEmbeds = (reply.embeds ?? []).map(toFluxerEmbed);
   const fluxerFiles = (reply.files ?? []).map(toFluxerAttachment);
   const hasAttachments = fluxerEmbeds.length > 0 || fluxerFiles.length > 0;
-  const trimmedText = reply.text.trim();
+  const suppressUnfurls = fluxerEmbeds.length === 0 ? { flags: MESSAGE_FLAG_SUPPRESS_EMBEDS } : {};
 
-  if (trimmedText.length === 0 && hasAttachments) {
-    const sent = await message.reply(
-      {
-        ...(fluxerEmbeds.length > 0 ? { embeds: fluxerEmbeds } : {}),
-        ...(fluxerFiles.length > 0 ? { files: fluxerFiles } : {}),
-      },
-      { ping: false },
-    );
-    const sentId = extractSentMessageId(sent);
-    if (sentId) markAgentMessage(sentId);
-    return;
-  }
-
-  const chunks = splitReplyChunks(trimmedText);
-  for (let i = 0; i < chunks.length; i += 1) {
-    const chunk = chunks[i]!;
-    const sent =
-      i === 0 && hasAttachments
-        ? await message.reply(
-            {
-              content: chunk,
-              ...(fluxerEmbeds.length > 0 ? { embeds: fluxerEmbeds } : {}),
-              ...(fluxerFiles.length > 0 ? { files: fluxerFiles } : {}),
-            },
-            { ping: false },
-          )
-        : await message.reply(chunk, { ping: false });
-    const sentId = extractSentMessageId(sent);
+  const chunks = splitReplyChunks(reply.text);
+  if (!chunks.length && hasAttachments) chunks.push('');
+  for (const [i, chunk] of chunks.entries()) {
+    const attach = i === 0 && hasAttachments;
+    const payload = attach || /https?:\/\//i.test(chunk)
+      ? {
+          ...(chunk ? { content: chunk } : {}),
+          ...suppressUnfurls,
+          ...(attach && fluxerEmbeds.length ? { embeds: fluxerEmbeds } : {}),
+          ...(attach && fluxerFiles.length ? { files: fluxerFiles } : {}),
+        }
+      : chunk;
+    const sentId = extractSentMessageId(await message.reply(payload, { ping: false }));
     if (sentId) markAgentMessage(sentId);
   }
 }

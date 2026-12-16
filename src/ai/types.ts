@@ -1,8 +1,12 @@
 import type { Embed, SDK, Store } from 'yuzuha';
 
+export type AiProvider = 'cloudflare' | 'cerebras' | 'groq' | 'nvidia';
+
 export type AiCredential = {
   readonly accountId: string;
   readonly apiToken: string;
+  readonly provider?: AiProvider;
+  readonly model?: string;
 };
 
 export type AiProfile = 'ultra_fast' | 'fast' | 'agent' | 'deep' | 'fallback';
@@ -48,6 +52,8 @@ export type AiConfig = {
   readonly maxCompletionTokens: number;
   readonly maxMemoryTurns: number;
   readonly memoryTtlMs: number;
+  readonly memorySummaryTtlMs?: number;
+  readonly memoryMemoTtlMs?: number;
   readonly accountCooldownMs: number;
 };
 
@@ -97,7 +103,7 @@ export type ChatCompletionPayload = {
   readonly stream?: boolean;
   readonly stream_options?: { readonly include_usage?: boolean };
   readonly chat_template_kwargs?: { readonly enable_thinking?: boolean };
-  readonly reasoning_effort?: 'low' | 'medium' | 'high';
+  readonly reasoning_effort?: 'low' | 'medium' | 'high' | 'xhigh';
 };
 
 export type ChatCompletionResult = {
@@ -156,6 +162,9 @@ export type ChannelMemoryRecord = {
   readonly summary: string;
   readonly updatedAt: number;
   readonly compactedCount: number;
+  readonly schemaVersion?: number;
+  readonly guildId?: string | null;
+  readonly participantIds?: readonly string[];
 };
 
 export type SourceLink = {
@@ -222,6 +231,7 @@ export type AiMessageLike = {
           embeds?: SDK.EmbedBuilder[];
           files?: SDK.AttachmentBuilder[];
           allowedMentions?: Record<string, unknown>;
+          flags?: number;
         },
     options?: { ping?: boolean },
   ): Promise<unknown>;

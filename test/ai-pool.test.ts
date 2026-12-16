@@ -640,3 +640,211 @@ test('espalha requisições concorrentes em contas distintas sem quebrar sticky 
   assert.equal(res2.accountIndex, 1);
   assert.deepEqual(started, [0, 1]);
 });
+
+test('runNative aplica cooldown em 429 não-JSON e erro lógico de quota em HTTP 200', async () => {
+  for (const [body, status] of [
+    ['busy', 429],
+    [{ success: false, errors: [{ message: 'daily quota exceeded' }] }, 200],
+  ] as const) {
+    let currentNow = 1_000;
+    const called: number[] = [];
+    const auths: string[] = [];
+    const responses: Array<() => Response> = [
+      () => jsonResponse(body, status, { 'retry-after': '30' }),
+      () => jsonResponse({ result: { answers: {} } }),
+      () => jsonResponse({ result: { answers: {} } }),
+      () => jsonResponse({ result: { answers: {} } }),
+    ];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const idx = String(input).includes('acc-0') ? 0 : 1;
+      called.push(idx);
+      auths.push(new Headers(init?.headers).get('authorization') ?? '');
+      currentNow += 5;
+      const factory = responses.shift();
+      assert.ok(factory);
+      return factory();
+    };
+    const pool = new AiPool(
+      [
+        { accountId: 'acc-0', apiToken: 'tok-0' },
+        { accountId: 'acc-1', apiToken: 'tok-1' },
+      ],
+      { fetchImpl, now: () => currentNow },
+    );
+
+    const first = await pool.runNative('@cf/test/model', { input: 'oi' });
+    assert.equal(first.accountIndex, 1);
+    assert.equal(first.latencyMs, 5);
+    assert.deepEqual(called, [0, 1]);
+
+    const second = await pool.runNative('@cf/test/model', { input: 'ainda quente' });
+    assert.equal(second.accountIndex, 1);
+    assert.deepEqual(called, [0, 1, 1]);
+    assert.deepEqual(auths, ['Bearer tok-0', 'Bearer tok-1', 'Bearer tok-1']);
+
+    currentNow += 31_000;
+    const third = await pool.runNative('@cf/test/model', { input: 'expirou' });
+    assert.equal(third.accountIndex, 0);
+    assert.deepEqual(called, [0, 1, 1, 0]);
+  }
+});
+
+test('runNative não expõe corpo inválido e para em HTTP 400 mesmo sem JSON', async () => {
+  const called: number[] = [];
+  const badRequestPool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    {
+      fetchImpl: async (input) => {
+        called.push(String(input).includes('acc-0') ? 0 : 1);
+        return jsonResponse('plain bad request sentinel', 400);
+      },
+    },
+  );
+  await assert.rejects(() => badRequestPool.runNative('@cf/test/model', {}), /HTTP 400/);
+  assert.deepEqual(called, [0]);
+
+  const invalidOkPool = new AiPool([{ accountId: 'acc-0', apiToken: 'tok-0' }], {
+    fetchImpl: async () => jsonResponse('OK_SENTINEL_NAO_E_JSON', 200),
+  });
+  await assert.rejects(
+    () => invalidOkPool.runNative('@cf/test/model', {}),
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /JSON inválido em HTTP 200 \(corpo não exibido\)/);
+      assert.equal(err.message.includes('OK_SENTINEL_NAO_E_JSON'), false);
+      assert.equal(err.message.includes('Unexpected token'), false);
+      return true;
+    },
+  );
+});
+
+test('SSE termina em [DONE] dividido, preserva UTF-8 e cancela sem esperar EOF', { timeout: 2_000 }, async () => {
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const contentEvent = 'data: {"choices":[{"delta":{"content":"olá"}}]}\n\n';
+      const contentBytes = encoder.encode(contentEvent);
+      const multibyteBoundary = contentBytes.indexOf(0xc3) + 1;
+      controller.enqueue(contentBytes.slice(0, multibyteBoundary));
+      controller.enqueue(contentBytes.slice(multibyteBoundary));
+      controller.enqueue(encoder.encode('data: {"usage":{"prompt_tokens":2,"completion_tokens":3}}\n\n'));
+      controller.enqueue(encoder.encode('data: [D'));
+      controller.enqueue(encoder.encode('ONE]\n\ndata: junk-after-done\n\n'));
+      // Nunca fecha: a leitura precisa terminar pelo marcador [DONE].
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const pool = new AiPool([{ accountId: 'acc-0', apiToken: 'tok-0' }], {
+    now: () => 1_000,
+    fetchImpl: async () => new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    }),
+  });
+
+  const result = await pool.request(makePayload('sse'));
+  assert.equal(result.streamed, true);
+  assert.equal(result.ttftMs, 1);
+  assert.equal(cancelled, true);
+  const raw = result.raw as {
+    choices?: Array<{ message?: { content?: string | null } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  assert.equal(raw.choices?.[0]?.message?.content, 'olá');
+  assert.deepEqual(raw.usage, { prompt_tokens: 2, completion_tokens: 3 });
+});
+
+test('SSE com erro de provedor após conteúdo parcial rotaciona para conta saudável', async () => {
+  const encoder = new TextEncoder();
+  const called: number[] = [];
+  const failingStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"parcial"}}]}\n\n'));
+      controller.enqueue(encoder.encode('data: {"error":{"message":"quota exceeded"}}\n\n'));
+      controller.close();
+    },
+  });
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    {
+      now: () => 1_000,
+      fetchImpl: async (input) => {
+        const idx = String(input).includes('acc-0') ? 0 : 1;
+        called.push(idx);
+        if (idx === 0) {
+          return new Response(failingStream, {
+            status: 200,
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        }
+        return jsonResponse(okContent('saudável'), 200);
+      },
+    },
+  );
+
+  const result = await pool.request(makePayload('sse falha'));
+  assert.equal(result.accountIndex, 1);
+  assert.deepEqual(called, [0, 1]);
+  assert.equal(JSON.stringify(result.raw).includes('parcial'), false);
+});
+
+test('sucesso concorrente antigo não cancela cooldown mais recente da mesma conta', async () => {
+  const started: number[] = [];
+  let releaseFirst!: () => void;
+  let firstEntered!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    firstEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let firstAcc0 = true;
+  let acc1Failures = 0;
+
+  const fetchImpl: typeof fetch = async (input) => {
+    const idx = String(input).includes('acc-0') ? 0 : 1;
+    started.push(idx);
+    if (idx === 0 && firstAcc0) {
+      firstAcc0 = false;
+      firstEntered();
+      await gate;
+      return jsonResponse(okContent('primeira'), 200);
+    }
+    if (idx === 0) {
+      return jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '30' });
+    }
+    acc1Failures += 1;
+    if (acc1Failures === 1) {
+      return jsonResponse({ error: 'falha temporária' }, 500);
+    }
+    return jsonResponse(okContent('conta-1'), 200);
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'acc-0', apiToken: 'tok-0' },
+      { accountId: 'acc-1', apiToken: 'tok-1' },
+    ],
+    { fetchImpl, now: () => 1_000 },
+  );
+
+  const first = pool.request(makePayload('primeira'));
+  await entered;
+  const second = pool.request(makePayload('segunda'));
+  await assert.rejects(second);
+  releaseFirst();
+  assert.equal((await first).accountIndex, 0);
+
+  const next = await pool.request(makePayload('depois'));
+  assert.equal(next.accountIndex, 1);
+  assert.deepEqual(started, [0, 1, 0, 1]);
+});

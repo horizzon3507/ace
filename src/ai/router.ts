@@ -49,6 +49,7 @@ const SPORTS_CONTEXT_HINT_RE =
   /\b(?:fc|joga|jogou|jogando|jogo|ganhou|perdeu|empatou|venceu|resultado|placar|campeonato|contra|vs\.?|x\s+[a-z])\b/;
 
 const CALC_ARITHMETIC_RE = /(?:^|[^\w.])\d+(?:[.,]\d+)?\s*[+\-*×÷/^]\s*\d+(?:[.,]\d+)?/;
+const CALC_FACTORIAL_RE = /^\s*\d+!\s*[?.]*\s*$/;
 const CALC_PERCENT_RE = /\b\d+(?:[.,]\d+)?\s*(?:%|por\s*cento)\s*(?:de|of)\s+\d+/;
 const CALC_FUNC_RE =
   /\b(?:sqrt|cbrt|abs|sin|sen|cos|tan|tg|log|log10|log2|ln|exp|pow|round|floor|ceil)\s*\(|\braiz\s+(?:quadrada|cubica)\s+de\s+\d+|\)\s*\^\s*\d+/;
@@ -136,6 +137,7 @@ function detectSports(normalized: string, hasWeather: boolean): boolean {
 
 function detectCalculate(normalizedNoUrls: string): boolean {
   if (
+    CALC_FACTORIAL_RE.test(normalizedNoUrls) ||
     CALC_PERCENT_RE.test(normalizedNoUrls) ||
     CALC_FUNC_RE.test(normalizedNoUrls) ||
     CALC_PHRASE_RE.test(normalizedNoUrls) ||

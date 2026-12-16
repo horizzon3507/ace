@@ -223,6 +223,8 @@ describe('calc', () => {
     // Dados
     assert.equal(convertUnit(1, 'GB', 'MB').value, 1024);
     assert.equal(convertUnit(1, 'TB', 'GB').value, 1024);
+    assert.equal(convertUnit(1e300, 'TB', 'GB').value, 1e300 * 1024);
+    assert.throws(() => convertUnit(Number.MAX_VALUE, 'TB', 'GB'), /limite/);
     assert.equal(convertUnit(2, 'KB', 'B').value, 2048);
 
     // Incompatibilidade e desconhecida
@@ -442,8 +444,11 @@ describe('weather', () => {
 
     const ctx = makeCtx({ fetchImpl: mockFetch, now: () => nowMs });
 
-    const first = await weatherTool.execute({ location: 'São Paulo', days: 2 }, ctx);
-    assert.equal(first.ok, true);
+    const firstResults = await Promise.all(
+      Array.from({ length: 8 }, () => weatherTool.execute({ location: 'São Paulo', days: 2 }, ctx)),
+    );
+    const first = firstResults[0]!;
+    assert.equal(firstResults.every((result) => result.ok), true);
     assert.equal(first.externalData, true);
     assert.equal(calledUrls.length, 2);
     assert.equal(first.sources?.[0]?.title, 'Open-Meteo');
@@ -580,6 +585,38 @@ describe('market', () => {
     const refreshed = await marketTool.execute({ symbol: 'dólar' }, ctx);
     assert.equal(refreshed.ok, true);
     assert.equal(fetchCount, 2);
+  });
+
+  it('coalesce requisições concorrentes de mercado, descarta falhas e isola transportes', async () => {
+    let fetchCount = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      fetchCount += 1;
+      assert.equal(requestUrl(input), 'https://economia.awesomeapi.com.br/json/last/USD-BRL');
+      if (fetchCount === 1) return jsonResponse({ error: 'busy' }, 500);
+      return jsonResponse({ USDBRL: { bid: '5.25' } });
+    };
+    const ctx = makeCtx({ fetchImpl: mockFetch, now: () => 1_000 });
+
+    const failures = await Promise.all(
+      Array.from({ length: 8 }, () => marketTool.execute({ symbol: 'USD' }, ctx)),
+    );
+    assert.equal(fetchCount, 1);
+    assert.equal(failures.length, 8);
+    assert.equal(failures.every((result) => !result.ok), true);
+
+    const successes = await Promise.all(
+      Array.from({ length: 8 }, () => marketTool.execute({ symbol: 'USD' }, ctx)),
+    );
+    assert.equal(fetchCount, 2);
+    assert.equal(successes.every((result) => result.ok), true);
+    assert.equal((successes[0]!.data as { bid: number }).bid, 5.25);
+
+    const isolatedFetch: typeof fetch = async () => jsonResponse({ error: 'busy' }, 500);
+    const isolated = await marketTool.execute(
+      { symbol: 'USD' },
+      makeCtx({ fetchImpl: isolatedFetch, now: () => 1_000 }),
+    );
+    assert.equal(isolated.ok, false);
   });
 
   it('usa Brapi para ações B3 sem vazar brapiToken e faz fallback para Yahoo Finance', async () => {
@@ -773,6 +810,29 @@ describe('sports', () => {
     assert.equal(refreshed.ok, true);
     assert.equal(fetchCount, 2);
     assert.equal((refreshed.data as { events: Array<{ id: string }> }).events[0]?.id, 'evt-2');
+  });
+
+  it('não cacheia resposta malformada e reutiliza scoreboard vazio válido no caminho padrão', async () => {
+    let fetchCount = 0;
+    const mockFetch: typeof fetch = async () => {
+      fetchCount += 1;
+      return fetchCount === 1 ? jsonResponse({}) : jsonResponse({ events: [] });
+    };
+    const ctx = makeCtx({ fetchImpl: mockFetch, now: () => 1_000 });
+
+    const malformed = await sportsTool.execute({}, ctx);
+    assert.equal(malformed.ok, false);
+    assert.equal(fetchCount, 1);
+
+    const empty = await sportsTool.execute({}, ctx);
+    assert.equal(empty.ok, true);
+    assert.equal((empty.data as { league: string }).league, 'Brasileirão Série A');
+    assert.equal(fetchCount, 2);
+
+    const explicit = await sportsTool.execute({ league: 'brasileirao' }, ctx);
+    assert.equal(explicit.ok, true);
+    assert.equal((explicit.data as { league: string }).league, 'Brasileirão Série A');
+    assert.equal(fetchCount, 2);
   });
 
   it('faz busca paralela em múltiplas ligas quando nenhuma liga é informada', async () => {
@@ -1085,6 +1145,63 @@ describe('web', () => {
     );
     assert.equal(fallback.length, 1);
   });
+
+  it('rankAndFilterSearchResults descarta social/login em buscas de notícias e preserva fontes editoriais', () => {
+    const ranked = rankAndFilterSearchResults(
+      'notícias',
+      [
+        {
+          title: 'Jornal O Globo',
+          url: 'https://www.instagram.com/jornaloglobo/p/abc/',
+          snippet: 'Create an account or log in to Instagram',
+        },
+        {
+          title: 'G1 — Principais notícias',
+          url: 'https://g1.globo.com/ultimas-noticias/',
+          snippet: 'Cobertura editorial das notícias de hoje',
+          publishedDate: '2026-11-29T12:00:00Z',
+        },
+        {
+          title: 'Login exemplo',
+          url: 'https://example.org/login',
+          snippet: 'Create an account or log in to continue',
+        },
+      ],
+      4,
+    );
+
+    assert.deepEqual(
+      ranked.map((item) => item.url),
+      ['https://g1.globo.com/ultimas-noticias/'],
+    );
+
+    const onlySocial = rankAndFilterSearchResults(
+      'notícias de hoje',
+      [
+        {
+          title: 'Post social',
+          url: 'https://x.com/example/status/1',
+          snippet: 'post curto',
+        },
+      ],
+      4,
+    );
+    assert.deepEqual(onlySocial, []);
+
+    // Fora do contexto de notícias recentes, um resultado social explícito ainda pode ser útil.
+    const socialQuery = rankAndFilterSearchResults(
+      'perfil do jornal o globo no instagram',
+      [
+        {
+          title: 'Jornal O Globo',
+          url: 'https://www.instagram.com/jornaloglobo/',
+          snippet: 'perfil oficial',
+        },
+      ],
+      4,
+    );
+    assert.equal(socialQuery.length, 1);
+  });
 });
 
 describe('tools/index', () => {
@@ -1226,5 +1343,14 @@ describe('tools/index', () => {
       embedsRes.embeds.map((e) => e.title),
       ['Card 1', 'Card 2', 'Card 3', 'Card 4'],
     );
+  });
+});
+
+describe('prototype-safe tool lookups', () => {
+  it('não resolve constructor herdado como constante, função, cidade ou alias de mercado', () => {
+    assert.throws(() => evaluateMath('constructor(1)'), /Função desconhecida/);
+    assert.throws(() => evaluateMath('constructor'), /Identificador desconhecido/);
+    assert.equal(resolveKnownCity('constructor'), null);
+    assert.equal(normalizeMarketSymbol('constructor').symbol, 'CONSTRUCTOR');
   });
 });

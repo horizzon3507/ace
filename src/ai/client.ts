@@ -332,6 +332,20 @@ function isOpenAiReasoningModel(model: string): boolean {
   return model.startsWith('@cf/openai/gpt-oss-');
 }
 
+function isQwenEffortModel(model: string): boolean {
+  const match = /^@cf\/qwen\/qwen(\d+)(?:\.(\d+))?/.exec(model);
+  if (!match) {
+    return false;
+  }
+  const major = Number(match[1]);
+  const minor = Number(match[2] ?? '0');
+  return major > 3 || (major === 3 && minor >= 8);
+}
+
+function mapQwenReasoningEffort(effort: 'low' | 'medium' | 'high'): 'low' | 'medium' | 'xhigh' {
+  return effort === 'high' ? 'xhigh' : effort;
+}
+
 function isWorkersAiModel(model: string): boolean {
   return model.startsWith('@cf/');
 }
@@ -495,12 +509,17 @@ export function buildChatPayload(options: BuildChatPayloadOptions): ChatCompleti
             ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
             reasoning_effort: options.reasoningEffort ?? 'low',
           }
-        : {
-            ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
-            ...(isWorkersAi && options.disableThinking === true
-              ? { chat_template_kwargs: { enable_thinking: false } }
-              : {}),
-          }),
+        : isQwenEffortModel(options.model)
+          ? {
+              ...(options.maxTokens !== undefined ? { max_completion_tokens: options.maxTokens } : {}),
+              reasoning_effort: mapQwenReasoningEffort(options.reasoningEffort ?? 'low'),
+            }
+          : {
+              ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
+              ...(isWorkersAi && options.disableThinking === true
+                ? { chat_template_kwargs: { enable_thinking: false } }
+                : {}),
+            }),
   };
 }
 
@@ -509,7 +528,11 @@ export async function completeChat(
   config: AiConfig,
   options: CompleteChatOptions,
 ): Promise<ChatCompletionResult> {
-  const candidates = resolveModelCandidates(config, options.profile);
+  const resolvedCandidates = resolveModelCandidates(config, options.profile);
+  const hasOpenAiCredentials = config.credentials.some(
+    (credential) => credential.provider !== undefined && credential.provider !== 'cloudflare',
+  );
+  const candidates = hasOpenAiCredentials ? resolvedCandidates.slice(0, 1) : resolvedCandidates;
   if (candidates.length === 0) {
     throw new Error(`Nenhum modelo configurado para o perfil "${options.profile}".`);
   }
@@ -539,7 +562,7 @@ export async function completeChat(
       const response = await pool.request(payload, { timeoutMs, firstByteTimeoutMs });
       return parseCompletionEnvelope(
         response.raw,
-        model,
+        response.model ?? model,
         response.accountIndex,
         response.latencyMs,
         {

@@ -139,7 +139,7 @@ function canonicalizeJsonValue(value: unknown): unknown {
   }
   if (typeof value === 'object' && value !== null) {
     const record = value as Record<string, unknown>;
-    const sorted: Record<string, unknown> = {};
+    const sorted: Record<string, unknown> = Object.create(null);
     for (const key of Object.keys(record).sort()) {
       sorted[key] = canonicalizeJsonValue(record[key]);
     }
@@ -327,7 +327,9 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
         if (!timing?.ok) continue;
         const call = result.toolCalls[i]!;
         succeededCallSignatures.add(callSignatures[i]!);
-        succeededCallSignatures.add(buildToolCallSignature(timing.name, call.function.arguments));
+        if (timing.name !== call.function.name) {
+          succeededCallSignatures.add(buildToolCallSignature(timing.name, call.function.arguments));
+        }
       }
 
       for (const item of executed.embeds) {

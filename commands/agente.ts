@@ -1,9 +1,9 @@
 import { defineCommand, embed } from 'yuzuha';
-import { loadAiConfig } from '../src/ai/config.js';
+import { loadAiConfig, summarizeAiProviders } from '../src/ai/config.js';
 import {
   clearChannelMemory,
-  clearGuildMemos,
-  clearUserMemos,
+  clearGuildMemory,
+  clearUserMemory,
   readChannelSummary,
   readGuildMemos,
   readUserMemos,
@@ -250,10 +250,10 @@ export default defineCommand({
           {
             name: 'Limites e infraestrutura',
             value: [
-              `${ctx.emoji.dot} **Pool Cloudflare**: ${aiConfig.credentials.length} conta(s) · gateway ${aiConfig.gateway ? 'ativo' : 'direto'}`,
+              `${ctx.emoji.dot} **Pool de IA**: ${summarizeAiProviders(aiConfig.credentials)} · gateway ${aiConfig.gateway ? 'ativo' : 'direto'}`,
               `${ctx.emoji.dot} **Ferramentas**: \`calculate\`, \`weather\`, \`market_quote\`, \`sports\`, \`web_search\`, \`fetch_page\`, \`create_embed\`, \`render_canvas\``,
               `${ctx.emoji.dot} **Orçamento**: até \`${aiConfig.maxToolSteps}\` passos de tool · TTFT \`${Math.round(aiConfig.firstByteTimeoutMs / 1_000)}s\` · timeout \`${Math.round(aiConfig.requestTimeoutMs / 1_000)}s\``,
-              `${ctx.emoji.dot} **Memória**: \`${aiConfig.maxMemoryTurns}\` turnos em RAM · TTL \`${Math.round(aiConfig.memoryTtlMs / 60_000)}min\` · Tavily: ${aiConfig.tavilyApiKeys.length} chave(s)`,
+              `${ctx.emoji.dot} **Memória**: \`${aiConfig.maxMemoryTurns}\` turnos em RAM · TTL de canal \`${Math.round(aiConfig.memoryTtlMs / 60_000)}min\` · resumo \`${Math.round((aiConfig.memorySummaryTtlMs ?? 0) / 86_400_000)}d\` · memos \`${Math.round((aiConfig.memoryMemoTtlMs ?? 0) / 86_400_000)}d\` · Tavily: ${aiConfig.tavilyApiKeys.length} chave(s)`,
             ].join('\n'),
             inline: false,
           },
@@ -309,7 +309,7 @@ export default defineCommand({
 
     // 4. Esquecer memórias pessoais (atalho livre para qualquer usuário)
     if (action === 'esquecer' || action === 'forget') {
-      await clearUserMemos(ctx.authorID);
+      await clearUserMemory(ctx.authorID);
       await ctx.reply(`${ctx.emoji.happy} Prontinho — apaguei todas as suas memórias salvas!`);
       return;
     }
@@ -324,7 +324,7 @@ export default defineCommand({
         return;
       }
       if (target === 'eu' || target === 'minhas' || target === 'pessoal' || target === 'user' || target === 'me') {
-        await clearUserMemos(ctx.authorID);
+        await clearUserMemory(ctx.authorID);
         await ctx.reply(`${ctx.emoji.happy} Suas memórias pessoais foram apagadas!`);
         return;
       }
@@ -338,7 +338,7 @@ export default defineCommand({
       if (target === 'servidor' || target === 'guild' || target === 'server') {
         const targetGuild = await requireGuildAdmin();
         if (!targetGuild) return;
-        await clearGuildMemos(targetGuild);
+        await clearGuildMemory(targetGuild);
         await ctx.reply(`${ctx.emoji.happy} Memórias salvas deste servidor foram apagadas!`);
         return;
       }

@@ -47,105 +47,43 @@ const CONSTANTS: Readonly<Record<string, number>> = {
   'φ': (1 + Math.sqrt(5)) / 2,
 };
 
+function unary(fn: (x: number) => number): MathFunctionSpec {
+  return { minArgs: 1, maxArgs: 1, invoke: ([x]) => fn(x!) };
+}
+
+function logarithm(name: string, fn: (x: number) => number): MathFunctionSpec {
+  return unary((x) => {
+    if (x <= 0) throw new Error(`${name} requer número positivo.`);
+    return fn(x);
+  });
+}
+
 const FUNCTIONS: Readonly<Record<string, MathFunctionSpec>> = {
-  sqrt: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => {
-      if (x! < 0) throw new Error('Raiz quadrada de número negativo não é real.');
-      return Math.sqrt(x!);
-    },
-  },
-  cbrt: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.cbrt(x!),
-  },
-  abs: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.abs(x!),
-  },
-  round: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.round(x!),
-  },
-  floor: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.floor(x!),
-  },
-  ceil: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.ceil(x!),
-  },
-  sin: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.sin(x!),
-  },
-  cos: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.cos(x!),
-  },
-  tan: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.tan(x!),
-  },
-  asin: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => {
-      if (x! < -1 || x! > 1) throw new Error('asin requer valor entre -1 e 1.');
-      return Math.asin(x!);
-    },
-  },
-  acos: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => {
-      if (x! < -1 || x! > 1) throw new Error('acos requer valor entre -1 e 1.');
-      return Math.acos(x!);
-    },
-  },
-  atan: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.atan(x!),
-  },
-  log: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => {
-      if (x! <= 0) throw new Error('log requer número positivo.');
-      return Math.log10(x!);
-    },
-  },
-  ln: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => {
-      if (x! <= 0) throw new Error('ln requer número positivo.');
-      return Math.log(x!);
-    },
-  },
-  log2: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => {
-      if (x! <= 0) throw new Error('log2 requer número positivo.');
-      return Math.log2(x!);
-    },
-  },
-  exp: {
-    minArgs: 1,
-    maxArgs: 1,
-    invoke: ([x]) => Math.exp(x!),
-  },
+  sqrt: unary((x) => {
+    if (x < 0) throw new Error('Raiz quadrada de número negativo não é real.');
+    return Math.sqrt(x);
+  }),
+  cbrt: unary(Math.cbrt),
+  abs: unary(Math.abs),
+  round: unary(Math.round),
+  floor: unary(Math.floor),
+  ceil: unary(Math.ceil),
+  sin: unary(Math.sin),
+  cos: unary(Math.cos),
+  tan: unary(Math.tan),
+  asin: unary((x) => {
+    if (x < -1 || x > 1) throw new Error('asin requer valor entre -1 e 1.');
+    return Math.asin(x);
+  }),
+  acos: unary((x) => {
+    if (x < -1 || x > 1) throw new Error('acos requer valor entre -1 e 1.');
+    return Math.acos(x);
+  }),
+  atan: unary(Math.atan),
+  log: logarithm('log', Math.log10),
+  ln: logarithm('ln', Math.log),
+  log2: logarithm('log2', Math.log2),
+  exp: unary(Math.exp),
   pow: {
     minArgs: 2,
     maxArgs: 2,
@@ -448,7 +386,7 @@ class MathParser {
   private parenDepth = 0;
   private recursionDepth = 0;
 
-  constructor(tokens: readonly Token[]) {
+  constructor(tokens: readonly Token[], private readonly x?: number) {
     this.tokens = tokens;
   }
 
@@ -660,14 +598,15 @@ class MathParser {
     if (token.type === 'ident') {
       this.consume();
       const name = token.value;
+      if (name === 'x' && this.x !== undefined) return { value: this.x, isPercent: false };
       if (this.peek().type === 'lparen') {
         return this.parseFunctionCall(name);
       }
-      const constant = CONSTANTS[name];
+      const constant = Object.hasOwn(CONSTANTS, name) ? CONSTANTS[name] : undefined;
       if (constant !== undefined) {
         return { value: constant, isPercent: false };
       }
-      if (FUNCTIONS[name] !== undefined) {
+      if (Object.hasOwn(FUNCTIONS, name)) {
         throw new Error(`A função "${name}" requer parênteses.`);
       }
       throw new Error(`Identificador desconhecido: "${name}".`);
@@ -677,7 +616,7 @@ class MathParser {
   }
 
   private parseFunctionCall(name: string): EvalNode {
-    const spec = FUNCTIONS[name];
+    const spec = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : undefined;
     if (spec === undefined) {
       throw new Error(`Função desconhecida: "${name}".`);
     }
@@ -725,7 +664,7 @@ class MathParser {
   }
 }
 
-export function evaluateMath(expression: string): MathEvaluationResult {
+function expressionTokens(expression: string): readonly Token[] {
   if (typeof expression !== 'string') {
     throw new Error('A expressão deve ser uma string.');
   }
@@ -738,14 +677,21 @@ export function evaluateMath(expression: string): MathEvaluationResult {
   }
 
   const normalized = normalizeExpression(trimmed.replace(/%\s+(?:de|of)\s+/gi, '% * '));
-  const tokens = tokenize(normalized);
-  const parser = new MathParser(tokens);
-  const value = parser.parse();
+  return tokenize(normalized);
+}
+
+export function evaluateMath(expression: string): MathEvaluationResult {
+  const value = new MathParser(expressionTokens(expression)).parse();
 
   return {
     value,
     formatted: formatNumber(value),
   };
+}
+
+export function preparePlot(expression: string): (x: number) => number {
+  const tokens = expressionTokens(expression);
+  return (x) => new MathParser(tokens, x).parse();
 }
 
 type UnitCategory = 'temperature' | 'length' | 'mass' | 'time' | 'data';
@@ -869,7 +815,12 @@ export function convertUnit(value: number, from: string, to: string): UnitConver
   if (fromSpec.category === 'temperature' && toSpec.category === 'temperature') {
     rawResult = convertTemperature(value, fromSpec.code, toSpec.code);
   } else if (fromSpec.category !== 'temperature' && toSpec.category !== 'temperature') {
-    rawResult = fromSpec.code === toSpec.code ? value : (value * fromSpec.toBase) / toSpec.toBase;
+    const base = value * fromSpec.toBase;
+    rawResult = fromSpec.code === toSpec.code
+      ? value
+      : Number.isFinite(base)
+        ? base / toSpec.toBase
+        : value * (fromSpec.toBase / toSpec.toBase);
   } else {
     throw new Error('Categorias de unidade incompatíveis.');
   }

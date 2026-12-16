@@ -1,4 +1,4 @@
-import { getCachedToolValue, setCachedToolValue } from '../state.js';
+import { cachedTool } from '../state.js';
 import type { SourceLink, ToolDefinition, ToolExecutionContext, ToolResult } from '../types.js';
 
 export type SportsLeague = {
@@ -144,10 +144,6 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export function resolveLeague(input?: string): SportsLeague | null {
   if (!input) return null;
   const normalized = normalizeText(input);
@@ -156,11 +152,9 @@ export function resolveLeague(input?: string): SportsLeague | null {
   const exact = EXACT_ALIAS_MAP.get(normalized);
   if (exact) return exact;
 
+  const padded = ` ${normalized} `;
   for (const candidate of SORTED_ALIASES) {
-    const pattern = new RegExp(`(?:^|\\s)${escapeRegExp(candidate.alias)}(?:$|\\s)`);
-    if (pattern.test(normalized)) {
-      return candidate.league;
-    }
+    if (padded.includes(` ${candidate.alias} `)) return candidate.league;
   }
 
   return null;
@@ -303,10 +297,6 @@ type EspnEvent = {
   readonly links?: readonly EspnLink[];
   readonly status?: EspnStatus;
   readonly competitions?: readonly EspnCompetition[];
-};
-
-type EspnScoreboardResponse = {
-  readonly events?: readonly EspnEvent[];
 };
 
 type ParsedEventWithIndex = {
@@ -694,42 +684,36 @@ async function fetchLeagueScoreboard(
   league: SportsLeague,
   date: string | undefined,
   ctx: ToolExecutionContext,
-  nowMs: number,
 ): Promise<CachedScoreboard> {
   const url = buildScoreboardUrl(league, date);
   const cacheKey = `sports:${url}`;
 
-  const cached = getCachedToolValue<CachedScoreboard>(cacheKey, nowMs);
-  if (cached) return cached;
+  return cachedTool<CachedScoreboard>(ctx, cacheKey, SCOREBOARD_CACHE_TTL_MS, async () => {
+    const fetchImpl = ctx.fetchImpl ?? fetch;
+    const timeoutMs = ctx.config.toolTimeoutMs > 0 ? ctx.config.toolTimeoutMs : 8_000;
 
-  const fetchImpl = ctx.fetchImpl ?? fetch;
-  const timeoutMs = ctx.config.toolTimeoutMs > 0 ? ctx.config.toolTimeoutMs : 8_000;
+    const response = await fetchImpl(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'ace-bot/1.0',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
-  const response = await fetchImpl(url, {
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'ace-bot/1.0',
-    },
-    signal: AbortSignal.timeout(timeoutMs),
+    if (!response.ok) {
+      throw new Error(`ESPN respondeu HTTP ${response.status} para ${league.label}.`);
+    }
+
+    const body = (await response.json()) as unknown;
+    if (!isRecord(body) || !Array.isArray(body.events) || !body.events.every(isRecord)) {
+      throw new Error('Resposta inválida da ESPN.');
+    }
+
+    return {
+      league,
+      events: body.events as EspnEvent[],
+    };
   });
-
-  if (!response.ok) {
-    throw new Error(`ESPN respondeu HTTP ${response.status} para ${league.label}.`);
-  }
-
-  const body = (await response.json()) as unknown;
-  const events: readonly EspnEvent[] =
-    isRecord(body) && Array.isArray((body as EspnScoreboardResponse).events)
-      ? ((body as EspnScoreboardResponse).events as readonly EspnEvent[])
-      : [];
-
-  const result: CachedScoreboard = {
-    league,
-    events,
-  };
-
-  setCachedToolValue(cacheKey, result, SCOREBOARD_CACHE_TTL_MS, nowMs);
-  return result;
 }
 
 function formatFetchError(err: unknown): string {
@@ -759,8 +743,8 @@ async function executeSports(
   const normalizedDate = parsedDate.value;
   const normalizedTeam = teamInput ? normalizeText(teamInput) : undefined;
 
-  if (leagueInput) {
-    const resolved = resolveLeague(leagueInput);
+  if (leagueInput || !normalizedTeam) {
+    const resolved = leagueInput ? resolveLeague(leagueInput) : LEAGUES.brasileirao;
     if (!resolved) {
       return {
         ok: false,
@@ -771,7 +755,7 @@ async function executeSports(
     }
 
     try {
-      const scoreboard = await fetchLeagueScoreboard(resolved, normalizedDate, ctx, nowMs);
+      const scoreboard = await fetchLeagueScoreboard(resolved, normalizedDate, ctx);
       const parsedEvents = scoreboard.events.map((event) =>
         parseEvent(event, resolved, normalizedTeam),
       );
@@ -785,7 +769,7 @@ async function executeSports(
         ok: true,
         data: {
           league: resolved.label,
-          ...(teamInput ? { team: teamInput } : {}),
+          ...(leagueInput && teamInput ? { team: teamInput } : {}),
           ...(normalizedDate ? { date: normalizedDate } : {}),
           events: finalEvents,
         },
@@ -801,100 +785,72 @@ async function executeSports(
     }
   }
 
-  if (normalizedTeam) {
-    const settled = await Promise.allSettled(
-      DEFAULT_TEAM_SEARCH_LEAGUES.map((league) =>
-        fetchLeagueScoreboard(league, normalizedDate, ctx, nowMs),
-      ),
-    );
+  const settled = await Promise.allSettled(
+    DEFAULT_TEAM_SEARCH_LEAGUES.map((league) =>
+      fetchLeagueScoreboard(league, normalizedDate, ctx),
+    ),
+  );
 
-    const fulfilled: CachedScoreboard[] = [];
-    let firstError: unknown;
-    for (const outcome of settled) {
-      if (outcome.status === 'fulfilled') {
-        fulfilled.push(outcome.value);
-      } else if (firstError === undefined) {
-        firstError = outcome.reason;
-      }
+  const fulfilled: CachedScoreboard[] = [];
+  let firstError: unknown;
+  for (const outcome of settled) {
+    if (outcome.status === 'fulfilled') {
+      fulfilled.push(outcome.value);
+    } else if (firstError === undefined) {
+      firstError = outcome.reason;
     }
-
-    if (fulfilled.length === 0) {
-      return {
-        ok: false,
-        error: formatFetchError(firstError),
-        externalData: true,
-      };
-    }
-
-    const seenEventKeys = new Set<string>();
-    const matchedEvents: SportsEventSummary[] = [];
-    const matchedLeagueLabels = new Set<string>();
-
-    for (const scoreboard of fulfilled) {
-      for (const rawEvent of scoreboard.events) {
-        const parsed = parseEvent(rawEvent, scoreboard.league, normalizedTeam);
-        if (!matchesTeam(parsed, normalizedTeam)) continue;
-        const dedupeKey = parsed.summary.id
-          ? `${scoreboard.league.sport}:${scoreboard.league.league}:${parsed.summary.id}`
-          : `${scoreboard.league.league}:${parsed.summary.name}:${parsed.summary.date ?? ''}`;
-        if (seenEventKeys.has(dedupeKey)) continue;
-        seenEventKeys.add(dedupeKey);
-        matchedEvents.push(parsed.summary);
-        matchedLeagueLabels.add(scoreboard.league.label);
-      }
-    }
-
-    const finalEvents = prioritizeEvents(matchedEvents);
-    const matchedLeagueObjects = fulfilled
-      .map((item) => item.league)
-      .filter((league) => matchedLeagueLabels.has(league.label));
-    const sources = buildSources(
-      finalEvents,
-      matchedLeagueObjects.length > 0 ? matchedLeagueObjects : [LEAGUES.brasileirao],
-    );
-    const leagueLabel =
-      matchedLeagueLabels.size > 0
-        ? Array.from(matchedLeagueLabels).join(', ')
-        : 'Múltiplas ligas';
-
-    return {
-      ok: true,
-      data: {
-        league: leagueLabel,
-        team: teamInput,
-        ...(normalizedDate ? { date: normalizedDate } : {}),
-        events: finalEvents,
-      },
-      sources,
-      externalData: true,
-    };
   }
 
-  // Sem liga e sem time: padrão para Brasileirão Série A.
-  const defaultLeague = LEAGUES.brasileirao;
-  try {
-    const scoreboard = await fetchLeagueScoreboard(defaultLeague, normalizedDate, ctx, nowMs);
-    const parsedEvents = scoreboard.events.map((event) => parseEvent(event, defaultLeague));
-    const finalEvents = prioritizeEvents(parsedEvents.map((entry) => entry.summary));
-    const sources = buildSources(finalEvents, [defaultLeague]);
-
-    return {
-      ok: true,
-      data: {
-        league: defaultLeague.label,
-        ...(normalizedDate ? { date: normalizedDate } : {}),
-        events: finalEvents,
-      },
-      sources,
-      externalData: true,
-    };
-  } catch (err) {
+  if (fulfilled.length === 0) {
     return {
       ok: false,
-      error: formatFetchError(err),
+      error: formatFetchError(firstError),
       externalData: true,
     };
   }
+
+  const seenEventKeys = new Set<string>();
+  const matchedEvents: SportsEventSummary[] = [];
+  const matchedLeagueLabels = new Set<string>();
+
+  for (const scoreboard of fulfilled) {
+    for (const rawEvent of scoreboard.events) {
+      const parsed = parseEvent(rawEvent, scoreboard.league, normalizedTeam);
+      if (!matchesTeam(parsed, normalizedTeam)) continue;
+      const dedupeKey = parsed.summary.id
+        ? `${scoreboard.league.sport}:${scoreboard.league.league}:${parsed.summary.id}`
+        : `${scoreboard.league.league}:${parsed.summary.name}:${parsed.summary.date ?? ''}`;
+      if (seenEventKeys.has(dedupeKey)) continue;
+      seenEventKeys.add(dedupeKey);
+      matchedEvents.push(parsed.summary);
+      matchedLeagueLabels.add(scoreboard.league.label);
+    }
+  }
+
+  const finalEvents = prioritizeEvents(matchedEvents);
+  const matchedLeagueObjects = fulfilled
+    .map((item) => item.league)
+    .filter((league) => matchedLeagueLabels.has(league.label));
+  const sources = buildSources(
+    finalEvents,
+    matchedLeagueObjects.length > 0 ? matchedLeagueObjects : [LEAGUES.brasileirao],
+  );
+  const leagueLabel =
+    matchedLeagueLabels.size > 0
+      ? Array.from(matchedLeagueLabels).join(', ')
+      : 'Múltiplas ligas';
+
+  return {
+    ok: true,
+    data: {
+      league: leagueLabel,
+      team: teamInput,
+      ...(normalizedDate ? { date: normalizedDate } : {}),
+      events: finalEvents,
+    },
+    sources,
+    externalData: true,
+  };
 }
 
 export const sportsTool: ToolDefinition = {

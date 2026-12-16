@@ -1,11 +1,22 @@
+import type { JsonValue } from 'yuzuha';
+import { logAiWarn } from '../metrics.js';
+import { readVariable, updateVariables, valueOf } from '../variables.js';
 import { completeChat } from './client.js';
 import type { AiPool } from './pool.js';
 import { sanitizeAssistantText } from './prompt.js';
 import {
+  DEFAULT_MEMORY_MEMO_TTL_MS,
+  DEFAULT_MEMORY_SUMMARY_TTL_MS,
+  loadAiConfig,
+} from './config.js';
+import {
   appendChannelTurn,
   clearChannelTurns,
+  clearGuildTurns,
+  clearUserTurns,
   getAiStore,
   getChannelTurns,
+  rememberChannelGuild,
   trimChannelTurns,
 } from './state.js';
 import type {
@@ -21,6 +32,8 @@ export const MAX_SUMMARY_CHARS = 900;
 export const MAX_TURN_CHARS = 700;
 export const MAX_MEMOS_PER_SCOPE = 20;
 export const MAX_MEMO_FACT_CHARS = 180;
+export const MEMORY_SCHEMA_VERSION = 1;
+export const MEMORY_CHANNEL_PREFIX = 'ai_memory/channel/';
 
 const MEMORY_VARIABLE_NAME = 'ai_memory';
 const MEMOS_VARIABLE_NAME = 'ai_memos';
@@ -42,13 +55,92 @@ const COMPACT_SYSTEM_PROMPT = [
 const SUMMARY_TITLE_PREFIX_RE =
   /^(?:resumo(?:\s+do\s+canal|\s+da\s+conversa)?|mem[oó]ria(?:\s+do\s+canal)?|contexto(?:\s+recente)?)\s*:?\s*\n+(?=-\s+)/i;
 
-const compactingChannels = new Set<string>();
+type CompactionJob = {
+  guildId?: string | null;
+  participants: Set<string>;
+};
+
+const compactingChannels = new Map<string, CompactionJob>();
 
 const memoryKey = (channelId: string): string =>
+  JSON.stringify(['global', 'ace', `${MEMORY_CHANNEL_PREFIX}${channelId}`]);
+
+const legacyMemoryKey = (channelId: string): string =>
   JSON.stringify(['channel', channelId, MEMORY_VARIABLE_NAME]);
 
 const memosKey = (scope: MemoScope, targetId: string): string =>
   JSON.stringify([scope, targetId, MEMOS_VARIABLE_NAME]);
+
+
+let memoryPersistenceFailures = 0;
+
+export function getMemoryPersistenceFailureCount(): number {
+  return memoryPersistenceFailures;
+}
+
+function notePersistenceFailure(operation: string, error: unknown): void {
+  memoryPersistenceFailures += 1;
+  const detail = error instanceof Error ? error.message : String(error);
+  logAiWarn(`memória: ${operation} falhou (${detail.slice(0, 120)})`);
+}
+
+function expiryFromTtl(ttlMs: number): number | null {
+  return ttlMs > 0 ? Date.now() + ttlMs : null;
+}
+
+function channelMemoryPayload(record: ChannelMemoryRecord): JsonValue {
+  return {
+    schemaVersion: MEMORY_SCHEMA_VERSION,
+    summary: truncateText(record.summary, MAX_SUMMARY_CHARS),
+    updatedAt: Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now(),
+    compactedCount:
+      Number.isFinite(record.compactedCount) && record.compactedCount >= 0
+        ? Math.trunc(record.compactedCount)
+        : 0,
+    ...(typeof record.guildId === 'string' && record.guildId.length > 0 ? { guildId: record.guildId } : {}),
+    ...(Array.isArray(record.participantIds) && record.participantIds.length > 0
+      ? { participantIds: [...new Set(record.participantIds)].slice(0, 100) }
+      : {}),
+  };
+}
+
+function memoListPayload(list: readonly string[]): JsonValue {
+  return {
+    schemaVersion: MEMORY_SCHEMA_VERSION,
+    updatedAt: Date.now(),
+    items: list.slice(-MAX_MEMOS_PER_SCOPE),
+  };
+}
+
+function memoryChannelId(key: string): string | undefined {
+  if (!key.includes(MEMORY_VARIABLE_NAME)) return;
+  let parts: unknown;
+  try {
+    parts = JSON.parse(key);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(parts) || parts.length !== 3) return;
+  const [scope, subject, name] = parts;
+  if (scope === 'channel' && name === MEMORY_VARIABLE_NAME && typeof subject === 'string') return subject;
+  if (
+    scope === 'global' &&
+    subject === 'ace' &&
+    typeof name === 'string' &&
+    name.startsWith(MEMORY_CHANNEL_PREFIX)
+  ) {
+    return name.slice(MEMORY_CHANNEL_PREFIX.length);
+  }
+  return undefined;
+}
+
+function memoryRetention(): { summaryTtlMs: number; memoTtlMs: number } {
+  const config = loadAiConfig();
+  return {
+    summaryTtlMs: config.memorySummaryTtlMs ?? DEFAULT_MEMORY_SUMMARY_TTL_MS,
+    memoTtlMs: config.memoryMemoTtlMs ?? DEFAULT_MEMORY_MEMO_TTL_MS,
+  };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -74,7 +166,8 @@ function truncateText(text: string, maxChars: number): string {
 
 function parseMemoryRecord(raw: unknown): ChannelMemoryRecord | null {
   if (!isRecord(raw)) return null;
-  const { summary, updatedAt, compactedCount } = raw;
+  const { summary, updatedAt, compactedCount, schemaVersion, guildId, participantIds } = raw;
+  if (typeof schemaVersion === 'number' && schemaVersion > MEMORY_SCHEMA_VERSION) return null;
   if (typeof summary !== 'string') return null;
   if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) return null;
   if (
@@ -84,10 +177,15 @@ function parseMemoryRecord(raw: unknown): ChannelMemoryRecord | null {
   ) {
     return null;
   }
+  const participants = Array.isArray(participantIds)
+    ? [...new Set(participantIds.filter((item): item is string => typeof item === 'string' && item.length > 0))].slice(0, 100)
+    : [];
   return {
     summary: truncateText(summary, MAX_SUMMARY_CHARS),
     updatedAt,
     compactedCount: Math.trunc(compactedCount),
+    ...(typeof guildId === 'string' && guildId.length > 0 ? { guildId } : {}),
+    ...(participants.length > 0 ? { participantIds: participants } : {}),
   };
 }
 
@@ -97,17 +195,31 @@ export async function readChannelSummary(channelId: string): Promise<ChannelMemo
   if (!store) return null;
 
   const key = memoryKey(channelId);
+  const legacyKey = legacyMemoryKey(channelId);
   try {
-    const raw = store.readVariable
-      ? await store.readVariable(key, Date.now)
-      : await store.read((state) => {
-          if (!Object.hasOwn(state.variables, key)) return undefined;
-          const expiry = state.variableExpirations?.[key];
-          if (expiry !== undefined && expiry <= Date.now()) return undefined;
-          return state.variables[key];
-        });
-    return parseMemoryRecord(raw);
-  } catch {
+    const raw = await readVariable(store, key);
+    if (raw !== undefined) return parseMemoryRecord(raw);
+
+    const legacyRaw = await readVariable(store, legacyKey);
+    const legacyParsed = parseMemoryRecord(legacyRaw);
+    if (!legacyParsed) return null;
+
+    try {
+      return await updateVariables(store, vars => {
+        const current = valueOf(vars, key);
+        if (current !== undefined) return parseMemoryRecord(current);
+        const latestLegacy = parseMemoryRecord(valueOf(vars, legacyKey));
+        if (!latestLegacy) return null;
+        vars.set(key, channelMemoryPayload(latestLegacy), expiryFromTtl(memoryRetention().summaryTtlMs));
+        vars.delete(legacyKey);
+        return latestLegacy;
+      });
+    } catch (error) {
+      notePersistenceFailure('migrar resumo legado', error);
+      return legacyParsed;
+    }
+  } catch (error) {
+    notePersistenceFailure('ler resumo do canal', error);
     return null;
   }
 }
@@ -120,31 +232,13 @@ export async function writeChannelSummary(
   const store = getAiStore();
   if (!store) return;
 
-  const payload = {
-    summary: truncateText(record.summary, MAX_SUMMARY_CHARS),
-    updatedAt: Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now(),
-    compactedCount:
-      Number.isFinite(record.compactedCount) && record.compactedCount >= 0
-        ? Math.trunc(record.compactedCount)
-        : 0,
-  };
-  const key = memoryKey(channelId);
-
   try {
-    if (store.updateVariables) {
-      await store.updateVariables((variables) => {
-        variables.set(key, payload, null);
-      });
-    } else {
-      await store.update((state) => {
-        state.variables[key] = payload;
-        if (state.variableExpirations) {
-          delete state.variableExpirations[key];
-        }
-      });
-    }
-  } catch {
-    // Persistência de resumo é best-effort; falhas do store não devem interromper o fluxo.
+    await updateVariables(store, vars => {
+      vars.set(memoryKey(channelId), channelMemoryPayload(record), expiryFromTtl(memoryRetention().summaryTtlMs));
+      vars.delete(legacyMemoryKey(channelId));
+    });
+  } catch (error) {
+    notePersistenceFailure('gravar resumo do canal', error);
   }
 }
 
@@ -228,6 +322,26 @@ export function parseMemos(raw: string): { cleanText: string; memos: ParsedMemo[
   };
 }
 
+
+function parseMemoItems(raw: unknown): string[] {
+  const source = Array.isArray(raw)
+    ? raw
+    : isRecord(raw) &&
+        (raw.schemaVersion === undefined ||
+          (typeof raw.schemaVersion === 'number' && raw.schemaVersion <= MEMORY_SCHEMA_VERSION)) &&
+        Array.isArray(raw.items)
+      ? raw.items
+      : [];
+  const out: string[] = [];
+  for (const item of source) {
+    if (typeof item === 'string') {
+      const clean = truncateText(item.replace(/\s+/g, ' '), MAX_MEMO_FACT_CHARS);
+      if (clean.length > 0) out.push(clean);
+    }
+  }
+  return out.slice(-MAX_MEMOS_PER_SCOPE);
+}
+
 async function readMemoList(scope: MemoScope, targetId: string | null | undefined): Promise<string[]> {
   if (!targetId) return [];
   const store = getAiStore();
@@ -235,57 +349,27 @@ async function readMemoList(scope: MemoScope, targetId: string | null | undefine
 
   const key = memosKey(scope, targetId);
   try {
-    const raw = store.readVariable
-      ? await store.readVariable(key, Date.now)
-      : await store.read((state) => {
-          if (!Object.hasOwn(state.variables, key)) return undefined;
-          const expiry = state.variableExpirations?.[key];
-          if (expiry !== undefined && expiry <= Date.now()) return undefined;
-          return state.variables[key];
+    const raw = await readVariable(store, key);
+    const items = parseMemoItems(raw);
+    if (Array.isArray(raw) && items.length > 0) {
+      try {
+        return await updateVariables(store, vars => {
+          const latest = valueOf(vars, key);
+          if (!Array.isArray(latest)) return parseMemoItems(latest);
+          const latestItems = parseMemoItems(latest);
+          if (latestItems.length > 0) {
+            vars.set(key, memoListPayload(latestItems), expiryFromTtl(memoryRetention().memoTtlMs));
+          }
+          return latestItems;
         });
-    if (!Array.isArray(raw)) return [];
-    const out: string[] = [];
-    for (const item of raw) {
-      if (typeof item === 'string') {
-        const clean = truncateText(item.replace(/\s+/g, ' '), MAX_MEMO_FACT_CHARS);
-        if (clean.length > 0) out.push(clean);
+      } catch (error) {
+        notePersistenceFailure('migrar memórias legadas', error);
       }
     }
-    return out.slice(-MAX_MEMOS_PER_SCOPE);
-  } catch {
+    return items;
+  } catch (error) {
+    notePersistenceFailure('ler memórias', error);
     return [];
-  }
-}
-
-async function writeMemoList(
-  scope: MemoScope,
-  targetId: string,
-  list: readonly string[],
-): Promise<void> {
-  const store = getAiStore();
-  if (!store) return;
-
-  const trimmed = list
-    .map((item) => truncateText(item.replace(/\s+/g, ' '), MAX_MEMO_FACT_CHARS))
-    .filter((item) => item.length > 0)
-    .slice(-MAX_MEMOS_PER_SCOPE);
-  const key = memosKey(scope, targetId);
-
-  try {
-    if (store.updateVariables) {
-      await store.updateVariables((variables) => {
-        variables.set(key, trimmed, null);
-      });
-    } else {
-      await store.update((state) => {
-        state.variables[key] = trimmed;
-        if (state.variableExpirations) {
-          delete state.variableExpirations[key];
-        }
-      });
-    }
-  } catch {
-    // Persistência de memórias é best-effort.
   }
 }
 
@@ -297,41 +381,89 @@ export async function readGuildMemos(guildId: string | null | undefined): Promis
   return readMemoList('guild', guildId);
 }
 
-async function deleteVariableKey(key: string): Promise<void> {
+async function deleteVariableKeys(keys: readonly string[], operation: string): Promise<void> {
+  if (keys.length === 0) return;
   const store = getAiStore();
   if (!store) return;
   try {
-    if (store.updateVariables) {
-      await store.updateVariables((variables) => {
-        variables.delete(key);
-      });
-    } else {
-      await store.update((state) => {
-        delete state.variables[key];
-        if (state.variableExpirations) {
-          delete state.variableExpirations[key];
-        }
-      });
-    }
-  } catch {
-    // Limpeza de memória é best-effort.
+    await updateVariables(store, vars => {
+      for (const key of keys) vars.delete(key);
+    });
+  } catch (error) {
+    notePersistenceFailure(operation, error);
+    throw error;
   }
 }
 
 export async function clearChannelMemory(channelId: string): Promise<void> {
   if (!channelId) return;
+  compactingChannels.delete(channelId);
   clearChannelTurns(channelId);
-  await deleteVariableKey(memoryKey(channelId));
+  await deleteVariableKeys(
+    [memoryKey(channelId), legacyMemoryKey(channelId)],
+    'apagar memória do canal',
+  );
 }
 
 export async function clearUserMemos(userId: string): Promise<void> {
   if (!userId) return;
-  await deleteVariableKey(memosKey('user', userId));
+  await deleteVariableKeys([memosKey('user', userId)], 'apagar memórias do usuário');
+}
+
+async function clearScopedMemory(scope: MemoScope, id: string): Promise<void> {
+  if (!id) return;
+  for (const [channel, job] of compactingChannels) {
+    if (scope === 'user' ? job.participants.has(id) : job.guildId === id) {
+      compactingChannels.delete(channel);
+    }
+  }
+  const store = getAiStore();
+  if (!store) return;
+
+  const memoKey = memosKey(scope, id);
+  const operation = scope === 'user' ? 'apagar memória do usuário' : 'apagar memória do servidor';
+  try {
+    await store.update(state => {
+      const remove = (key: string): void => {
+        delete state.variables[key];
+        if (state.variableExpirations) delete state.variableExpirations[key];
+      };
+      remove(memoKey);
+      for (const key of Object.keys(state.variables)) {
+        const channel = memoryChannelId(key);
+        if (!channel) continue;
+        const record = state.variables[key];
+        if (!isRecord(record)) continue;
+        const match = scope === 'user'
+          ? Array.isArray(record.participantIds) && record.participantIds.includes(id)
+          : record.guildId === id;
+        if (!match) continue;
+        compactingChannels.delete(channel);
+        remove(key);
+        if (key === memoryKey(channel)) remove(legacyMemoryKey(channel));
+      }
+    });
+  } catch (error) {
+    notePersistenceFailure(operation, error);
+    throw error;
+  }
+}
+
+export async function clearUserMemory(userId: string): Promise<void> {
+  if (!userId) return;
+  clearUserTurns(userId);
+  await clearScopedMemory('user', userId);
 }
 
 export async function clearGuildMemos(guildId: string | null | undefined): Promise<void> {
   if (!guildId) return;
-  await deleteVariableKey(memosKey('guild', guildId));
+  await deleteVariableKeys([memosKey('guild', guildId)], 'apagar memórias do servidor');
+}
+
+export async function clearGuildMemory(guildId: string | null | undefined): Promise<void> {
+  if (!guildId) return;
+  clearGuildTurns(guildId);
+  await clearScopedMemory('guild', guildId);
 }
 
 export async function saveParsedMemos(
@@ -340,51 +472,43 @@ export async function saveParsedMemos(
   memos: readonly ParsedMemo[],
 ): Promise<number> {
   if (memos.length === 0) return 0;
+  const store = getAiStore();
+  if (!store) return 0;
+  const hasUserMemo = Boolean(userId) && memos.some(memo => memo.scope === 'user');
+  const hasGuildMemo = Boolean(guildId) && memos.some(memo => memo.scope === 'guild');
+  if (!hasUserMemo && !hasGuildMemo) return 0;
+  const memoExpiresAt = expiryFromTtl(memoryRetention().memoTtlMs);
 
-  const userFacts: string[] = [];
-  const guildFacts: string[] = [];
-  for (const memo of memos) {
-    if (memo.scope === 'user') userFacts.push(memo.fact);
-    else if (memo.scope === 'guild' && guildId) guildFacts.push(memo.fact);
+  try {
+    return await updateVariables(store, vars => {
+      let saved = 0;
+      for (const scope of ['user', 'guild'] as const) {
+        const target = scope === 'user' ? userId : guildId;
+        if (!target || !memos.some(memo => memo.scope === scope)) continue;
+        const key = memosKey(scope, target);
+        const raw = valueOf(vars, key);
+        if (isRecord(raw) && typeof raw.schemaVersion === 'number' && raw.schemaVersion > MEMORY_SCHEMA_VERSION) continue;
+        const items = parseMemoItems(raw);
+        const seen = new Set(items.map(item => item.toLowerCase()));
+        const before = items.length;
+        for (const memo of memos) {
+          if (memo.scope !== scope) continue;
+          const fact = truncateText(memo.fact.replace(/\s+/g, ' '), MAX_MEMO_FACT_CHARS);
+          if (!fact || seen.has(fact.toLowerCase())) continue;
+          seen.add(fact.toLowerCase());
+          items.push(fact);
+        }
+        if (items.length > before) {
+          saved += items.length - before;
+          vars.set(key, memoListPayload(items), memoExpiresAt);
+        }
+      }
+      return saved;
+    });
+  } catch (error) {
+    notePersistenceFailure('gravar memórias', error);
+    return 0;
   }
-
-  let saved = 0;
-
-  const mergeAndSave = async (
-    scope: MemoScope,
-    targetId: string,
-    incoming: readonly string[],
-  ): Promise<void> => {
-    if (incoming.length === 0) return;
-    const current = await readMemoList(scope, targetId);
-    const seen = new Set(current.map((item) => item.toLowerCase()));
-    const next = [...current];
-    let added = 0;
-    for (const fact of incoming) {
-      const normalized = fact.toLowerCase();
-      if (seen.has(normalized)) continue;
-      seen.add(normalized);
-      next.push(fact);
-      added += 1;
-    }
-    if (added > 0) {
-      await writeMemoList(scope, targetId, next.slice(-MAX_MEMOS_PER_SCOPE));
-      saved += added;
-    }
-  };
-
-  const tasks: Promise<void>[] = [];
-  if (userId && userFacts.length > 0) {
-    tasks.push(mergeAndSave('user', userId, userFacts));
-  }
-  if (guildId && guildFacts.length > 0) {
-    tasks.push(mergeAndSave('guild', guildId, guildFacts));
-  }
-  if (tasks.length > 0) {
-    await Promise.all(tasks);
-  }
-
-  return saved;
 }
 
 function filterTurnsForAuthor(turns: readonly AiTurn[], userId?: string): readonly AiTurn[] {
@@ -407,6 +531,7 @@ export async function buildConversationMessages(params: {
   referencedContent?: string | null;
   referencedAuthor?: string | null;
   config: AiConfig;
+  memoryEnabled?: boolean;
   now?: number;
 }): Promise<{
   turns: readonly AiTurn[];
@@ -415,6 +540,16 @@ export async function buildConversationMessages(params: {
   guildMemos: readonly string[];
   historyMessages: ChatMessage[];
 }> {
+  if (params.memoryEnabled === false) {
+    return {
+      turns: [],
+      summary: null,
+      userMemos: [],
+      guildMemos: [],
+      historyMessages: [{ role: 'user', content: formatCurrentUserMessage(params) }],
+    };
+  }
+
   const now = params.now ?? Date.now();
   const [record, userMemos, guildMemos] = await Promise.all([
     readChannelSummary(params.channelId),
@@ -453,19 +588,43 @@ function cleanCompactedSummary(raw: string): string {
 
 async function compactChannelMemory(params: {
   channelId: string;
+  guildId?: string | null;
   config: AiConfig;
   pool: AiPool;
   now: number;
 }): Promise<void> {
-  const { channelId, config, pool, now } = params;
+  const { channelId, guildId, config, pool, now } = params;
   if (compactingChannels.has(channelId)) return;
-  compactingChannels.add(channelId);
+  const token: CompactionJob = { guildId, participants: new Set<string>() };
+  const activeStore = getAiStore();
+  compactingChannels.set(channelId, token);
+  const stillCurrent = (): boolean =>
+    compactingChannels.get(channelId) === token && getAiStore() === activeStore;
 
   try {
     const removed = trimChannelTurns(channelId, config.maxMemoryTurns);
     if (removed.length === 0) return;
+    for (const turn of removed) {
+      if (turn.authorId) token.participants.add(turn.authorId);
+    }
+    const newParticipants = new Set(token.participants);
 
     const existing = await readChannelSummary(channelId);
+    if (!stillCurrent()) return;
+    if (!token.guildId && existing?.guildId) token.guildId = existing.guildId;
+    for (const participant of existing?.participantIds ?? []) {
+      token.participants.add(participant);
+    }
+
+    let includePreviousSummary = Boolean(existing && existing.summary.length > 0);
+    let compactedCount = (existing?.compactedCount ?? 0) + removed.length;
+    if (token.participants.size > 100) {
+      if (newParticipants.size > 100) return;
+      token.participants = newParticipants;
+      includePreviousSummary = false;
+      compactedCount = removed.length;
+    }
+
     const transcript = removed
       .map((turn) => {
         const speaker = turn.role === 'user' ? turn.author?.trim() || 'usuário' : 'ace';
@@ -475,7 +634,7 @@ async function compactChannelMemory(params: {
       .join('\n');
 
     const userSections: string[] = [];
-    if (existing && existing.summary.length > 0) {
+    if (existing && includePreviousSummary) {
       userSections.push(`resumo anterior:\n${existing.summary}`);
     }
     userSections.push(`turnos antigos:\n${transcript}`);
@@ -500,23 +659,27 @@ async function compactChannelMemory(params: {
       timeoutMs: COMPACT_TIMEOUT_MS,
     });
 
+    if (!stillCurrent()) return;
     const nextSummary = completion.content ? cleanCompactedSummary(completion.content) : '';
     if (!nextSummary) return;
 
     await writeChannelSummary(channelId, {
       summary: nextSummary,
       updatedAt: now,
-      compactedCount: (existing?.compactedCount ?? 0) + removed.length,
+      compactedCount,
+      ...(token.guildId ? { guildId: token.guildId } : {}),
+      ...(token.participants.size > 0 ? { participantIds: [...token.participants] } : {}),
     });
   } catch {
     // Compactação em background é best-effort e nunca deve propagar rejeição.
   } finally {
-    compactingChannels.delete(channelId);
+    if (compactingChannels.get(channelId) === token) compactingChannels.delete(channelId);
   }
 }
 
 export function recordTurnAndMaybeCompact(params: {
   channelId: string;
+  guildId?: string | null;
   authorName: string;
   authorId?: string;
   userText: string;
@@ -525,9 +688,10 @@ export function recordTurnAndMaybeCompact(params: {
   pool: AiPool;
   now?: number;
 }): void {
-  const { channelId, authorName, authorId, userText, assistantText, config, pool } = params;
+  const { channelId, guildId, authorName, authorId, userText, assistantText, config, pool } = params;
   if (!channelId) return;
 
+  rememberChannelGuild(channelId, guildId);
   const now = params.now ?? Date.now();
   const maxMemoryTurns = Math.max(0, Math.floor(config.maxMemoryTurns));
   const threshold = maxMemoryTurns + COMPACT_EXTRA_TURNS;
@@ -573,6 +737,7 @@ export function recordTurnAndMaybeCompact(params: {
   if (currentCount > threshold && !compactingChannels.has(channelId)) {
     void compactChannelMemory({
       channelId,
+      ...(guildId ? { guildId } : {}),
       config,
       pool,
       now,
