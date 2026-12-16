@@ -6,26 +6,6 @@ export type CloudSample = {
   readonly mist: number;
 };
 
-/** Exact Bayer (1973) recursive 4x4 ordered threshold matrix (ranks 0..15). */
-export const BAYER_4X4: readonly (readonly number[])[] = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
-
-/** Exact Bayer (1973) recursive 8x8 ordered threshold matrix (ranks 0..63). */
-export const BAYER_8X8: readonly (readonly number[])[] = [
-  [0, 32, 8, 40, 2, 34, 10, 42],
-  [48, 16, 56, 24, 50, 18, 58, 26],
-  [12, 44, 4, 36, 14, 46, 6, 38],
-  [60, 28, 52, 20, 62, 30, 54, 22],
-  [3, 35, 11, 43, 1, 33, 9, 41],
-  [51, 19, 59, 27, 49, 17, 57, 25],
-  [15, 47, 7, 39, 13, 45, 5, 37],
-  [63, 31, 55, 23, 61, 29, 53, 21],
-];
-
 const BAYER_4X4_FLAT = new Uint8Array([
   0, 8, 2, 10,
   12, 4, 14, 6,
@@ -95,16 +75,30 @@ export function blueNoiseThreshold(x: number, y: number): number {
   return (rank + 0.5) / 256;
 }
 
-export function srgbToLinear(c: number): number {
+const LUT_SIZE = 2048;
+const SRGB_TO_LINEAR = new Float32Array(LUT_SIZE + 1);
+const LINEAR_TO_SRGB = new Float32Array(LUT_SIZE + 1);
+for (let i = 0; i <= LUT_SIZE; i += 1) {
+  const x = i / LUT_SIZE;
+  SRGB_TO_LINEAR[i] = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  LINEAR_TO_SRGB[i] = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+}
+
+function lookup(table: Float32Array, c: number): number {
   if (c <= 0) return 0;
   if (c >= 1) return 1;
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  const pos = c * LUT_SIZE;
+  const i = Math.floor(pos);
+  const f = pos - i;
+  return table[i]! + (table[i + 1]! - table[i]!) * f;
+}
+
+export function srgbToLinear(c: number): number {
+  return lookup(SRGB_TO_LINEAR, c);
 }
 
 export function linearToSrgb(c: number): number {
-  if (c <= 0) return 0;
-  if (c >= 1) return 1;
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return lookup(LINEAR_TO_SRGB, c);
 }
 
 export function smoothstep(edge0: number, edge1: number, x: number): number {

@@ -1,5 +1,9 @@
-export type CommandCategory = "Moderação" | "Informações" | "Utilidades";
-export type ModelTierTone = "accent" | "neutral" | "outline" | "success";
+export type CommandCategory =
+  | "Moderação"
+  | "Administração"
+  | "Configuração"
+  | "Informações"
+  | "Utilidades";
 
 export type AceCommand = {
   readonly id: string;
@@ -13,27 +17,10 @@ export type AceCommand = {
   readonly aliases: readonly string[];
 };
 
-export type AiModelProfile = {
-  readonly id: string;
-  readonly profile: string;
-  readonly model: string;
-  readonly tone: ModelTierTone;
-  readonly tierLabel: string;
-  readonly role: string;
-};
-
-export type AiToolEntry = {
-  readonly id: string;
-  readonly name: string;
-  readonly tone: ModelTierTone;
-  readonly source: string;
-  readonly summary: string;
-};
-
 export const ACE_META = {
   name: "Ace",
   version: __ACE_VERSION__,
-  mainCommit: __ACE_MAIN_COMMIT__,
+  commit: __ACE_COMMIT__,
   defaultPrefix: "a.",
   inviteUrl:
     "https://web.fluxer.app/oauth2/authorize?client_id=1565400101596172288&scope=bot&permissions=18014398509829120",
@@ -47,9 +34,19 @@ export const ACE_META = {
 
 export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
   "Moderação",
+  "Administração",
+  "Configuração",
   "Informações",
   "Utilidades",
 ];
+
+export const COMMAND_CATEGORY_DESCRIPTIONS: Readonly<Record<CommandCategory, string>> = {
+  "Moderação": "Punições, bloqueio de canais e limpeza de mensagens.",
+  "Administração": "Criação e edição de cargos, canais e ajustes estruturais do servidor.",
+  "Configuração": "Prefixo, entrada de membros, logs e agente de IA.",
+  "Informações": "Status do Ace, ajuda e dados de usuários e servidores.",
+  "Utilidades": "Avatares, banners, ícones e exportação de emojis e stickers.",
+};
 
 export const ACE_COMMANDS: readonly AceCommand[] = [
   {
@@ -152,6 +149,106 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     aliases: ["purgar", "nuke", "cleanuser", "limparuser"],
   },
   {
+    id: "cargo",
+    name: "a.cargo",
+    category: "Administração",
+    usage: "a.cargo <criar|dar|tirar|renomear|cor|separar|mencionar|perms|mover|apagar> ...",
+    example: "a.cargo criar Membro Verificado #57f287",
+    description: "Cria, edita, entrega, remove e apaga cargos do servidor.",
+    scope: "Servidor",
+    permission: "Gerenciar cargos",
+    aliases: ["role", "cargos", "roles", "admincargo"],
+  },
+  {
+    id: "canal",
+    name: "a.canal",
+    category: "Administração",
+    usage: "a.canal <criar|renomear|topico|slowmode|nsfw|categoria|mover|apagar> ...",
+    example: "a.canal criar texto bate-papo",
+    description: "Cria, edita, move e apaga canais do servidor.",
+    scope: "Servidor",
+    permission: "Gerenciar canais",
+    aliases: ["channel", "canais", "channels", "admincanal"],
+  },
+  {
+    id: "servidor",
+    name: "a.servidor",
+    category: "Administração",
+    usage: "a.servidor <nome|sistema|afk|afktempo> ...",
+    example: "a.servidor nome Comunidade Ace",
+    description: "Edita configurações estruturais básicas do servidor.",
+    scope: "Servidor",
+    permission: "Gerenciar servidor",
+    aliases: ["guilda", "adminservidor", "srv"],
+  },
+  {
+    id: "setprefix",
+    name: "a.setprefix",
+    category: "Configuração",
+    usage: "a.setprefix <prefixo|reset>",
+    example: "a.setprefix !",
+    description: "Troca o prefixo do Ace neste servidor.",
+    scope: "Servidor",
+    permission: "Gerenciar servidor",
+    aliases: [
+      "prefixo", "setarprefixo", "mudarprefixo", "prefix", "mudaprefixo",
+      "trocarprefixo", "novoprefixo", "sp", "prefixset",
+    ],
+  },
+  {
+    id: "autorole",
+    name: "a.autorole",
+    category: "Configuração",
+    usage: "a.autorole <all|user|app> [cargos]",
+    example: "a.autorole user @Membro",
+    description: "Define cargos automáticos para quem entra por tipo de conta.",
+    scope: "Servidor",
+    permission: "Gerenciar cargos",
+    aliases: ["joinrole", "autocargo", "autojoinrole"],
+  },
+  {
+    id: "novato",
+    name: "a.novato",
+    category: "Configuração",
+    usage: "a.novato <@cargo> <duração> [user|all|app]",
+    example: "a.novato @Novato 24h",
+    description: "Entrega um cargo temporário para novos membros e remove depois do tempo definido.",
+    scope: "Servidor",
+    permission: "Gerenciar cargos",
+    aliases: [
+      "newbie", "temprole", "cargotemp", "membronovo",
+      "calouro", "newmember", "novatorole",
+    ],
+  },
+  {
+    id: "logs",
+    name: "a.logs",
+    category: "Configuração",
+    usage: "a.logs <#canal|categoria|off>",
+    example: "a.logs #logs",
+    description: "Configura logs de mensagens, membros, moderação, servidor e voz.",
+    scope: "Servidor",
+    permission: "Gerenciar servidor",
+    aliases: [
+      "log", "audit", "auditoria", "modlog", "modlogs",
+      "registro", "registros", "setlogs",
+    ],
+  },
+  {
+    id: "agente",
+    name: "a.agente",
+    category: "Configuração",
+    usage: "a.agente [modelos|estilo|cooldown|canais|on|off]",
+    example: "a.agente estilo curto",
+    description: "Mostra informações e configura o agente de IA no servidor.",
+    scope: "Servidor e DM",
+    permission: "Gerenciar servidor",
+    aliases: [
+      "agent", "ia", "ai", "botia", "configagente",
+      "agenteconfig", "aiinfo",
+    ],
+  },
+  {
     id: "ajuda",
     name: "a.ajuda",
     category: "Informações",
@@ -227,73 +324,6 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     scope: "Servidor",
     permission: null,
     aliases: ["serverinfo", "server", "guild", "infoserver", "infoguild", "si"],
-  },
-  {
-    id: "setprefix",
-    name: "a.setprefix",
-    category: "Informações",
-    usage: "a.setprefix <prefixo|reset>",
-    example: "a.setprefix !",
-    description: "Troca o prefixo do Ace neste servidor.",
-    scope: "Servidor",
-    permission: "Gerenciar servidor",
-    aliases: [
-      "prefixo", "setarprefixo", "mudarprefixo", "prefix", "mudaprefixo",
-      "trocarprefixo", "novoprefixo", "sp", "prefixset",
-    ],
-  },
-  {
-    id: "autorole",
-    name: "a.autorole",
-    category: "Informações",
-    usage: "a.autorole <all|user|app> [cargos]",
-    example: "a.autorole user @Membro",
-    description: "Define cargos automáticos para quem entra por tipo de conta.",
-    scope: "Servidor",
-    permission: "Gerenciar cargos",
-    aliases: ["joinrole", "autocargo", "autojoinrole"],
-  },
-  {
-    id: "novato",
-    name: "a.novato",
-    category: "Informações",
-    usage: "a.novato <@cargo> <duração> [user|all|app]",
-    example: "a.novato @Novato 24h",
-    description: "Entrega um cargo temporário para novos membros e remove depois do tempo definido.",
-    scope: "Servidor",
-    permission: "Gerenciar cargos",
-    aliases: [
-      "newbie", "temprole", "cargotemp", "membronovo",
-      "calouro", "newmember", "novatorole",
-    ],
-  },
-  {
-    id: "logs",
-    name: "a.logs",
-    category: "Informações",
-    usage: "a.logs <#canal|categoria|off>",
-    example: "a.logs #logs",
-    description: "Configura logs de mensagens, membros, moderação, servidor e voz.",
-    scope: "Servidor",
-    permission: "Gerenciar servidor",
-    aliases: [
-      "log", "audit", "auditoria", "modlog", "modlogs",
-      "registro", "registros", "setlogs",
-    ],
-  },
-  {
-    id: "agente",
-    name: "a.agente",
-    category: "Informações",
-    usage: "a.agente [modelos|estilo|cooldown|canais|on|off]",
-    example: "a.agente estilo curto",
-    description: "Mostra informações e configura o agente de IA no servidor.",
-    scope: "Servidor e DM",
-    permission: "Gerenciar servidor",
-    aliases: [
-      "agent", "ia", "ai", "botia", "configagente",
-      "agenteconfig", "aiinfo",
-    ],
   },
   {
     id: "avatar",
@@ -404,99 +434,5 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     scope: "Servidor",
     permission: null,
     aliases: ["emojidrop", "dropids", "drop"],
-  },
-];
-
-export const AI_MODELS: readonly AiModelProfile[] = [
-  {
-    id: "classifier",
-    profile: "Classificador",
-    model: "@cf/cloudflare/clef-flash",
-    tone: "outline",
-    tierLabel: "Roteador",
-    role: "Classifica complexidade e intenção de ferramenta no modo Cloudflare.",
-  },
-  {
-    id: "ultra_fast",
-    profile: "Ultra rápido",
-    model: "inkling-2-small",
-    tone: "neutral",
-    tierLabel: "Cerebras",
-    role: "Primeira preferência para respostas rápidas e failover.",
-  },
-  {
-    id: "agent",
-    profile: "Rápido e agente",
-    model: "openai/gpt-oss-20b",
-    tone: "accent",
-    tierLabel: "Groq",
-    role: "Segundo nível para conversas médias e chamadas de ferramentas.",
-  },
-  {
-    id: "deep",
-    profile: "Profundo",
-    model: "moonshotai/kimi-k3.1-pro",
-    tone: "success",
-    tierLabel: "NVIDIA NIM",
-    role: "Terceiro nível para análise detalhada, arquitetura e código.",
-  },
-];
-
-export const AI_TOOLS: readonly AiToolEntry[] = [
-  {
-    id: "render_canvas",
-    name: "render_canvas",
-    tone: "accent",
-    source: "Yuzuha Canvas",
-    summary: "Gera gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
-  },
-  {
-    id: "web_search",
-    name: "web_search",
-    tone: "neutral",
-    source: "Tavily, DuckDuckGo e Wikipedia",
-    summary: "Pesquisa na web com citações de fontes e failover entre provedores.",
-  },
-  {
-    id: "fetch_page",
-    name: "fetch_page",
-    tone: "outline",
-    source: "HTTP com bloqueio anti-SSRF",
-    summary: "Lê páginas públicas para extrair trechos e verificar links.",
-  },
-  {
-    id: "weather",
-    name: "weather",
-    tone: "neutral",
-    source: "Open-Meteo",
-    summary: "Consulta clima atual e previsão por cidade sem precisar de chave.",
-  },
-  {
-    id: "market_quote",
-    name: "market_quote",
-    tone: "neutral",
-    source: "Yahoo Finance, AwesomeAPI e Brapi",
-    summary: "Cotações de ações, índices, câmbio e criptomoedas em tempo real.",
-  },
-  {
-    id: "sports",
-    name: "sports",
-    tone: "neutral",
-    source: "ESPN",
-    summary: "Placares ao vivo, agenda de partidas e classificações.",
-  },
-  {
-    id: "calculate",
-    name: "calculate",
-    tone: "success",
-    source: "Avaliador local seguro",
-    summary: "Cálculos matemáticos e conversões de unidade sem chamada externa.",
-  },
-  {
-    id: "create_embed",
-    name: "create_embed",
-    tone: "outline",
-    source: "Tokens de marca do Ace",
-    summary: "Monta embeds estruturados prontos para envio no canal.",
   },
 ];

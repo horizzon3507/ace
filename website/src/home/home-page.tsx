@@ -1,34 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
 import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/docs";
 import { routeHref } from "@/lib/router";
+import { AceIdleSvg } from "./ace-studio";
 import { ChatDemo } from "./chat-demo";
 import { DitherBand } from "./dither-band";
-import { DEFAULT_MOOD } from "./expressions";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
+import { ArrowUpRightIcon } from "./icons";
 
 type BandVariant = "fade-down" | "fade-up" | "ridge";
-
-function ArrowUpRightIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3.5 10.5 10.5 3.5M10.5 3.5H4.75M10.5 3.5v5.75"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 type FaqItem = {
   readonly id: string;
@@ -75,17 +62,42 @@ const CHANNEL_LABEL: Record<ChangelogRelease["channel"], string> = {
   alpha: "alpha",
 };
 
-function HeroAce() {
+function HeroAce({ awake }: { readonly awake: boolean }) {
+  const [blinkAt, setBlinkAt] = useState(0);
+  const [excited, setExcited] = useState(false);
+  const excitedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (excitedTimerRef.current !== null) window.clearTimeout(excitedTimerRef.current);
+  }, []);
+
+  const poke = () => {
+    setExcited(true);
+    if (excitedTimerRef.current !== null) window.clearTimeout(excitedTimerRef.current);
+    excitedTimerRef.current = window.setTimeout(() => {
+      setExcited(false);
+      setBlinkAt(performance.now());
+      excitedTimerRef.current = null;
+    }, 560);
+  };
+
   return (
-    <span className="hero-ace-wrap" aria-hidden="true">
+    <span
+      className="hero-ace-wrap"
+      aria-hidden="true"
+      data-excited={excited ? "true" : "false"}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch") return;
+        setBlinkAt(performance.now());
+      }}
+      onClick={poke}
+    >
       <span className="hero-ace">
-        <img
-          src={DEFAULT_MOOD.src}
-          alt=""
-          width={512}
-          height={512}
-          fetchPriority="high"
-          draggable={false}
+        <AceIdleSvg
+          size={96}
+          expression={excited ? "empolgado" : "normal"}
+          gazeMode={awake ? "mouse" : "auto"}
+          blinkAt={blinkAt}
         />
       </span>
     </span>
@@ -94,9 +106,65 @@ function HeroAce() {
 
 function Hero() {
   const dark = useHomeDark();
+  const [awake, setAwake] = useState(false);
+  const heroRef = useRef<HTMLElement | null>(null);
+  const parallaxFrameRef = useRef<number | null>(null);
+  const parallaxTargetRef = useRef({ x: 0, y: 0 });
+
+  useEffect(() => () => {
+    if (parallaxFrameRef.current !== null) {
+      cancelAnimationFrame(parallaxFrameRef.current);
+    }
+  }, []);
+
+  const setParallax = (x: number, y: number) => {
+    const hero = heroRef.current;
+    if (!hero) return;
+    hero.style.setProperty("--hero-px", x.toFixed(3));
+    hero.style.setProperty("--hero-py", y.toFixed(3));
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === "touch") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const hero = heroRef.current;
+    if (!hero) return;
+    const rect = hero.getBoundingClientRect();
+    const x = Math.max(
+      -1,
+      Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1),
+    );
+    const y = Math.max(
+      -1,
+      Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1),
+    );
+    parallaxTargetRef.current = { x, y };
+    if (parallaxFrameRef.current !== null) return;
+    parallaxFrameRef.current = requestAnimationFrame(() => {
+      parallaxFrameRef.current = null;
+      setParallax(parallaxTargetRef.current.x, parallaxTargetRef.current.y);
+    });
+  };
+
+  const resetParallax = () => {
+    parallaxTargetRef.current = { x: 0, y: 0 };
+    setParallax(0, 0);
+  };
 
   return (
-    <section className="hero" aria-labelledby="hero-title">
+    <section
+      ref={heroRef}
+      className="hero"
+      aria-labelledby="hero-title"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") setAwake(true);
+      }}
+      onPointerLeave={() => {
+        setAwake(false);
+        resetParallax();
+      }}
+      onPointerMove={handlePointerMove}
+    >
       <div className="hero-sky" aria-hidden="true">
         <HalftoneSky
           seed={19}
@@ -109,8 +177,10 @@ function Hero() {
 
       <div className="wrap hero-inner">
         <h1 id="hero-title">
-          Um bot leve <HeroAce /> para
-          <span className="hero-line">o seu Fluxer.</span>
+          <span className="hero-line hero-line-one">
+            Um bot leve <HeroAce awake={awake} /> para
+          </span>{" "}
+          <span className="hero-line hero-line-two">o seu Fluxer.</span>
         </h1>
 
         <p className="hero-lede">
@@ -120,15 +190,15 @@ function Hero() {
 
         <div className="hero-actions">
           <a
-            className="pill pill-primary"
+            className="pill pill-solid"
             href={ACE_META.inviteUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
             Adicionar ao Fluxer
           </a>
-          <a className="pill pill-light" href={routeHref("commands")}>
-            Explorar comandos
+          <a className="pill pill-ghost" href={routeHref("commands")}>
+            Explorar comandos <ArrowUpRightIcon />
           </a>
         </div>
       </div>
@@ -583,7 +653,7 @@ function FinalCta() {
         </p>
         <div className="cta-actions">
           <a
-            className="pill pill-primary"
+            className="pill pill-solid"
             href={ACE_META.inviteUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -591,12 +661,12 @@ function FinalCta() {
             Adicionar ao Fluxer
           </a>
           <a
-            className="pill pill-light"
+            className="pill pill-ghost"
             href={ACE_META.repoUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Ver no GitHub
+            Ver no GitHub <ArrowUpRightIcon />
           </a>
         </div>
       </div>

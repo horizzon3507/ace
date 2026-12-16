@@ -1,6 +1,8 @@
 import { useState } from "react";
+import "./pages.css";
 import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/docs";
 import { routeHref } from "@/lib/router";
+import { AceIdleSvg } from "./ace-studio";
 import { SubpageHero } from "./subpage";
 
 type AgentCapability = {
@@ -54,22 +56,22 @@ const DEMO_USERS: Record<
 > = {
   canvas: {
     author: "Marina",
-    avatar: "./assets/avatars/marina.png",
+    avatar: "./assets/avatars/marina.webp",
     time: "16:40",
   },
   weather: {
     author: "Bia",
-    avatar: "./assets/avatars/bia.png",
+    avatar: "./assets/avatars/bia.webp",
     time: "18:12",
   },
   market: {
     author: "Kaio",
-    avatar: "./assets/avatars/kaio.png",
+    avatar: "./assets/avatars/kaio.webp",
     time: "09:27",
   },
   deep: {
     author: "Lucas",
-    avatar: "./assets/avatars/lucas.png",
+    avatar: "./assets/avatars/lucas.webp",
     time: "21:03",
   },
 };
@@ -156,7 +158,7 @@ function AgentScenarioChat({
             alt=""
             width={32}
             height={32}
-            loading="eager"
+            loading="lazy"
             decoding="async"
           />
           <div className="chat-line-main">
@@ -173,15 +175,7 @@ function AgentScenarioChat({
         </div>
 
         <div className="chat-line">
-          <img
-            className="chat-avatar"
-            src={scenario.expression}
-            alt=""
-            width={32}
-            height={32}
-            loading="eager"
-            decoding="async"
-          />
+          <AceIdleSvg size={32} className="chat-avatar" />
           <div className="chat-line-main">
             <div className="chat-line-head">
               <span className="chat-author">Ace</span>

@@ -1,4 +1,4 @@
-import { type JSX, useEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useRef } from "react";
 import { bayerQuantize, smoothstep } from "./dither-engine";
 
 export type DitherBandVariant = "fade-down" | "fade-up" | "ridge";
@@ -84,7 +84,7 @@ export function DitherBand({
 }: DitherBandProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const context = canvas.getContext("2d");

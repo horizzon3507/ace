@@ -1,4 +1,5 @@
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
+import "./pages.css";
 import { routeHref } from "@/lib/router";
 import { ArrowUpRightIcon, PageBand, SubpageHero } from "./subpage";
 
@@ -34,7 +35,7 @@ const STACK = [
   },
   {
     name: `${ACE_COMMANDS.length} comandos`,
-    note: "Moderação, informações do servidor e utilidades no chat.",
+    note: "Moderação, administração, configuração, informações e utilidades no chat.",
   },
 ];
 

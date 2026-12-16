@@ -1,4 +1,5 @@
 import { ACE_META } from "@/data/ace";
+import "./pages.css";
 import { routeHref } from "@/lib/router";
 import { ArrowUpRightIcon, PageBand, SubpageHero } from "./subpage";
 

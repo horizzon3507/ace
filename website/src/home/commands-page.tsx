@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import "./pages.css";
 import {
   ACE_COMMANDS,
   COMMAND_CATEGORIES,
+  COMMAND_CATEGORY_DESCRIPTIONS,
   type AceCommand,
   type CommandCategory,
 } from "@/data/ace";
@@ -39,17 +41,110 @@ function SearchIcon() {
   );
 }
 
+const normalizeText = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+const categorySlug = (category: CommandCategory) =>
+  normalizeText(category).replace(/[^a-z0-9]+/g, "-");
+
 function matchesQuery(cmd: AceCommand, query: string): boolean {
-  const q = query.trim().toLowerCase();
+  const q = normalizeText(query.trim());
   if (!q) return true;
   return (
-    cmd.name.toLowerCase().includes(q) ||
-    cmd.usage.toLowerCase().includes(q) ||
-    cmd.description.toLowerCase().includes(q) ||
-    cmd.category.toLowerCase().includes(q) ||
-    cmd.scope.toLowerCase().includes(q) ||
-    cmd.aliases.some((alias) => alias.toLowerCase().includes(q)) ||
-    (cmd.permission?.toLowerCase().includes(q) ?? false)
+    normalizeText(cmd.name).includes(q) ||
+    normalizeText(cmd.usage).includes(q) ||
+    normalizeText(cmd.description).includes(q) ||
+    normalizeText(cmd.category).includes(q) ||
+    normalizeText(cmd.scope).includes(q) ||
+    cmd.aliases.some((alias) => normalizeText(alias).includes(q)) ||
+    (cmd.permission ? normalizeText(cmd.permission).includes(q) : false)
+  );
+}
+
+function CommandCategorySection({
+  category,
+  commands,
+  forceOpen,
+}: {
+  readonly category: CommandCategory;
+  readonly commands: readonly AceCommand[];
+  readonly forceOpen: boolean;
+}) {
+  const headingId = `cmd-group-${categorySlug(category)}`;
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    if (forceOpen) setOpen(true);
+  }, [forceOpen]);
+
+  return (
+    <details
+      className="cmd-group"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cmd-group-head" aria-labelledby={headingId}>
+        <span className="cmd-group-heading">
+          <span
+            className="cmd-group-title"
+            id={headingId}
+            role="heading"
+            aria-level={3}
+          >
+            {category}
+          </span>
+          <span className="cmd-group-desc">
+            {COMMAND_CATEGORY_DESCRIPTIONS[category]}
+          </span>
+        </span>
+        <span className="cmd-group-count">
+          {commands.length} {commands.length === 1 ? "comando" : "comandos"}
+        </span>
+      </summary>
+      <div
+        className="cmd-table-wrap"
+        role="region"
+        aria-label={`Comandos de ${category}`}
+        tabIndex={0}
+      >
+        <table className="cmd-table">
+          <thead>
+            <tr>
+              <th scope="col">Nome</th>
+              <th scope="col">Descrição</th>
+              <th scope="col">Escopo</th>
+              <th scope="col">Permissão</th>
+              <th scope="col">Exemplo</th>
+              <th scope="col">Aliases</th>
+            </tr>
+          </thead>
+          <tbody>
+            {commands.map((cmd) => (
+              <tr key={cmd.id}>
+                <th scope="row">
+                  <a
+                    className="cmd-name"
+                    href={routeHref("docs", `cmd-${cmd.id}`)}
+                  >
+                    {cmd.name}
+                  </a>
+                  {cmd.usage !== cmd.name && (
+                    <span className="cmd-usage">{cmd.usage}</span>
+                  )}
+                </th>
+                <td>{cmd.description}</td>
+                <td>{cmd.scope}</td>
+                <td>{cmd.permission ?? "—"}</td>
+                <td>
+                  <code>{cmd.example}</code>
+                </td>
+                <td>{cmd.aliases.length > 0 ? cmd.aliases.join(", ") : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 
@@ -71,6 +166,23 @@ export function CommandsPage() {
       }),
     [query, categories, scopes],
   );
+
+  const grouped = useMemo(
+    () =>
+      COMMAND_CATEGORIES.map((category) => ({
+        category,
+        commands: filtered.filter((cmd) => cmd.category === category),
+      })).filter((group) => group.commands.length > 0),
+    [filtered],
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<CommandCategory, number>();
+    for (const cmd of ACE_COMMANDS) {
+      counts.set(cmd.category, (counts.get(cmd.category) ?? 0) + 1);
+    }
+    return counts;
+  }, []);
 
   const hasFilters = query.trim().length > 0 || categories.length > 0 || scopes.length > 0;
 
@@ -107,7 +219,7 @@ export function CommandsPage() {
         titleId="commands-title"
         kicker="Ace / Referência"
         title="Comandos"
-        lede="Tudo o que o Ace responde no Fluxer: moderação, informações do servidor e utilidades. Clique em um comando para abrir a referência completa na documentação."
+        lede="Tudo o que o Ace responde no Fluxer, organizado em moderação, administração, configuração, informações e utilidades. Clique em um comando para abrir a referência completa na documentação."
         meta={
           <>
             <span>
@@ -164,6 +276,9 @@ export function CommandsPage() {
                       onClick={() => toggleCategory(category)}
                     >
                       {category}
+                      <span className="cmds-chip-count">
+                        {categoryCounts.get(category) ?? 0}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -221,52 +336,15 @@ export function CommandsPage() {
               </button>
             </div>
           ) : (
-            <div
-              className="cmd-table-wrap"
-              role="region"
-              aria-label="Catálogo de comandos"
-              tabIndex={0}
-            >
-              <table className="cmd-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Nome</th>
-                    <th scope="col">Categoria</th>
-                    <th scope="col">Descrição</th>
-                    <th scope="col">Escopo</th>
-                    <th scope="col">Permissão</th>
-                    <th scope="col">Exemplo</th>
-                    <th scope="col">Aliases</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((cmd) => (
-                    <tr key={cmd.id}>
-                      <th scope="row">
-                        <a
-                          className="cmd-name"
-                          href={routeHref("docs", `cmd-${cmd.id}`)}
-                        >
-                          {cmd.name}
-                        </a>
-                        {cmd.usage !== cmd.name && (
-                          <span className="cmd-usage">{cmd.usage}</span>
-                        )}
-                      </th>
-                      <td>{cmd.category}</td>
-                      <td>{cmd.description}</td>
-                      <td>{cmd.scope}</td>
-                      <td>{cmd.permission ?? "—"}</td>
-                      <td>
-                        <code>{cmd.example}</code>
-                      </td>
-                      <td>
-                        {cmd.aliases.length > 0 ? cmd.aliases.join(", ") : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="cmd-groups">
+              {grouped.map(({ category, commands }) => (
+                <CommandCategorySection
+                  key={category}
+                  category={category}
+                  commands={commands}
+                  forceOpen={hasFilters}
+                />
+              ))}
             </div>
           )}
         </section>

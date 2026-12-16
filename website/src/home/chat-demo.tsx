@@ -1,4 +1,11 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { AceIdleSvg } from "./ace-studio";
 
 type ChartBar = {
   readonly label: string;
@@ -14,7 +21,7 @@ type DemoTool = {
 
 type DemoLine = {
   readonly author: string;
-  readonly avatar: string;
+  readonly avatar?: string;
   readonly time: string;
   readonly bot?: boolean;
   readonly text: ReactNode;
@@ -37,7 +44,7 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Marina",
-        avatar: "./assets/avatars/marina.png",
+        avatar: "./assets/avatars/marina.webp",
         time: "21:14",
         text: (
           <>
@@ -48,7 +55,6 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-02-feliz.png",
         time: "21:14",
         bot: true,
         text: "Hoje teve três coisas: o protótipo da home ficou pronto, a votação do mapa fechou e o deploy foi para a canary. Quer que eu marque os responsáveis?",
@@ -56,13 +62,12 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Marina",
-        avatar: "./assets/avatars/marina.png",
+        avatar: "./assets/avatars/marina.webp",
         time: "21:15",
         text: "marca o Lucas no deploy, por favor",
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-02-feliz.png",
         time: "21:15",
         bot: true,
         text: "Feito. O Lucas já recebeu o aviso no fio do deploy.",
@@ -76,7 +81,7 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Kaio",
-        avatar: "./assets/avatars/kaio.png",
+        avatar: "./assets/avatars/kaio.webp",
         time: "18:02",
         text: (
           <>
@@ -86,7 +91,6 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-12-pensativo.png",
         time: "18:02",
         bot: true,
         text: "Já resolvi. Apliquei timeout de 10 minutos em dois membros e apaguei as últimas 20 mensagens.",
@@ -97,7 +101,6 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-12-pensativo.png",
         time: "18:03",
         bot: true,
         text: "Se voltar, é só chamar que eu tranco o canal com a.lock.",
@@ -111,7 +114,7 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Lucas",
-        avatar: "./assets/avatars/lucas.png",
+        avatar: "./assets/avatars/lucas.webp",
         time: "16:40",
         text: (
           <>
@@ -122,7 +125,6 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-09-empolgado.png",
         time: "16:40",
         bot: true,
         text: "Pronto. Hollow Knight lidera com 48%, seguido de Celeste (31%) e Hades (21%).",
@@ -135,13 +137,12 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Lucas",
-        avatar: "./assets/avatars/lucas.png",
+        avatar: "./assets/avatars/lucas.webp",
         time: "16:41",
         text: "mandou bem",
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-09-empolgado.png",
         time: "16:41",
         bot: true,
         text: "Se quiser outro recorte, é só pedir.",
@@ -155,7 +156,7 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Bia",
-        avatar: "./assets/avatars/bia.png",
+        avatar: "./assets/avatars/bia.webp",
         time: "10:08",
         text: (
           <>
@@ -167,7 +168,6 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-13-encantado.png",
         time: "10:08",
         bot: true,
         text: "Pronto: @Membro entra automático em novos membros. Encontrei 15 emojis nesta página.",
@@ -178,13 +178,12 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Bia",
-        avatar: "./assets/avatars/bia.png",
+        avatar: "./assets/avatars/bia.webp",
         time: "10:09",
         text: "e dá pra baixar todos?",
       },
       {
         author: "Ace",
-        avatar: "./assets/expressions/ace-13-encantado.png",
         time: "10:09",
         bot: true,
         text: "Dá. O a.emojidump empacota tudo em um zip.",
@@ -232,18 +231,33 @@ function ReturnIcon() {
   );
 }
 
-function ChatLine({ line }: { readonly line: DemoLine }) {
+function ChatLine({
+  line,
+  active,
+}: {
+  readonly line: DemoLine;
+  readonly active: boolean;
+}) {
   return (
     <div className="chat-line">
-      <img
-        className="chat-avatar"
-        src={line.avatar}
-        alt=""
-        width={32}
-        height={32}
-        loading="eager"
-        decoding="async"
-      />
+      {line.bot ? (
+        <AceIdleSvg
+          size={32}
+          className="chat-avatar"
+          still={!active}
+          blink={active}
+        />
+      ) : (
+        <img
+          className="chat-avatar"
+          src={line.avatar}
+          alt=""
+          width={32}
+          height={32}
+          loading="lazy"
+          decoding="async"
+        />
+      )}
       <div className="chat-line-main">
         <div className="chat-line-head">
           <span className="chat-author">{line.author}</span>
@@ -296,10 +310,30 @@ function ChatLine({ line }: { readonly line: DemoLine }) {
 
 export function ChatDemo() {
   const [activeId, setActiveId] = useState(SCENES[0]!.id);
+  const [leavingId, setLeavingId] = useState<string | null>(null);
+  const [direction, setDirection] = useState<"next" | "prev">("next");
+  const leaveTimerRef = useRef<number | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scene = SCENES.find((item) => item.id === activeId) ?? SCENES[0]!;
 
-  const select = (id: string) => setActiveId(id);
+  useEffect(() => () => {
+    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+  }, []);
+
+  const select = (id: string) => {
+    if (id === activeId) return;
+    const from = SCENES.findIndex((item) => item.id === activeId);
+    const to = SCENES.findIndex((item) => item.id === id);
+    if (from === -1 || to === -1) return;
+    setDirection(to > from ? "next" : "prev");
+    setLeavingId(activeId);
+    setActiveId(id);
+    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+    leaveTimerRef.current = window.setTimeout(() => {
+      setLeavingId(null);
+      leaveTimerRef.current = null;
+    }, 360);
+  };
 
   const onTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -368,17 +402,40 @@ export function ChatDemo() {
             <b>papo-ia</b>
             <span className="chat-place">Fluxer</span>
           </div>
-          <span className="chat-demo-tag">{scene.note}</span>
+          <span className="chat-demo-tag" key={scene.id}>
+            {scene.note}
+          </span>
         </div>
 
         <p className="sr-only" aria-live="polite">
           Cena: {scene.label}
         </p>
 
-        <div className="chat-thread" key={scene.id}>
-          {scene.lines.map((line, index) => (
-            <ChatLine key={`${scene.id}-${line.author}-${index}`} line={line} />
-          ))}
+        <div className="chat-thread" data-dir={direction}>
+          {SCENES.map((item) => {
+            const state =
+              item.id === scene.id
+                ? "active"
+                : item.id === leavingId
+                  ? "leaving"
+                  : "idle";
+            return (
+              <div
+                key={item.id}
+                className="chat-scene"
+                data-state={state}
+                aria-hidden={state !== "active"}
+              >
+                {item.lines.map((line, index) => (
+                  <ChatLine
+                    key={`${item.id}-${line.author}-${index}`}
+                    line={line}
+                    active={state === "active"}
+                  />
+                ))}
+              </div>
+            );
+          })}
         </div>
 
         <div className="chat-compose" aria-hidden="true">

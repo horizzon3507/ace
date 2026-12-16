@@ -1,4 +1,4 @@
-import { type JSX, useEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useRef } from "react";
 import {
   bayerThreshold,
   blueNoiseThreshold,
@@ -172,7 +172,7 @@ export function HalftoneSky({
 }: HalftoneSkyProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const context = canvas.getContext("2d");
@@ -285,24 +285,23 @@ export function HalftoneSky({
       return true;
     };
 
-    const renderFrame = (currentTime: number) => {
+    const renderFrame = (currentTime: number, force = false) => {
       if (width <= 0 || height <= 0 || !imageData || !pixels32) return;
+
+      const aspect = width / height;
+      const gridStale =
+        aspect !== cloudGridAspect ||
+        Math.abs(currentTime - cloudGridTime) >= CLOUD_REFRESH_SECONDS;
+      if (gridStale) refreshCloudGrid(currentTime, aspect);
+      else if (!force) return;
 
       pixels32.fill(0);
 
-      const aspect = width / height;
       const pitch = width >= DESKTOP_BREAKPOINT ? DESKTOP_PITCH : MOBILE_PITCH;
       const colStep = pitch * SQRT2;
       const rowStep = colStep * 0.5;
       const maxRadius = pitch * MAX_RADIUS_RATIO;
       const radiusSpan = maxRadius - MIN_DOT_RADIUS;
-
-      if (
-        aspect !== cloudGridAspect ||
-        Math.abs(currentTime - cloudGridTime) >= CLOUD_REFRESH_SECONDS
-      ) {
-        refreshCloudGrid(currentTime, aspect);
-      }
 
       tierCounts[0] = 0;
       tierCounts[1] = 0;
@@ -498,8 +497,7 @@ export function HalftoneSky({
     };
 
     const handleResize = () => {
-      syncSize();
-      renderFrame(time);
+      if (syncSize()) renderFrame(time, true);
     };
 
     const handleVisibilityChange = () => {
@@ -510,7 +508,7 @@ export function HalftoneSky({
       isReducedMotion = event.matches;
       if (isReducedMotion) {
         stopLoop();
-        renderFrame(time);
+        renderFrame(time, true);
       } else {
         syncLoopState();
       }
@@ -536,7 +534,7 @@ export function HalftoneSky({
     reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
 
     syncSize();
-    renderFrame(time);
+    renderFrame(time, true);
     syncLoopState();
 
     return () => {
