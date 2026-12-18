@@ -8,6 +8,7 @@ Node 22.21 ou mais novo. `npm install`, copie `.env.example` para `.env` e preen
 
 ```sh
 npm run typecheck
+npm run lint
 npm test
 ```
 
