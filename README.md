@@ -8,7 +8,7 @@
 
 # Ace
 
-Bot do Fluxer chamado Ace, feito com Node + Yuzuha: agente de IA, utilidades, moderação e prefixo por servidor.
+Bot do Fluxer chamado Ace, feito com Yuzuha: agente de IA, utilidades, moderação e prefixo por servidor. Desenvolvimento local com Bun; produção com Node.
 
 ## Rodar
 
@@ -94,10 +94,10 @@ O website multi-página (landing, catálogo de comandos, página do agente de IA
 
 ```sh
 cd website
-npm install
-npm run dev        # servidor local do site
-npm run build      # typecheck + build de produção
-npm run typecheck  # tsc sem gerar build
+bun install
+bun run dev        # servidor local do site
+bun run build      # typecheck + build de produção
+bun run typecheck  # tsc sem gerar build
 ```
 
 ## Dados

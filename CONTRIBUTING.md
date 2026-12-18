@@ -2,7 +2,7 @@
 
 ## Ambiente
 
-Node 22.21 ou mais novo. `npm install`, copie `.env.example` para `.env` e preencha `FLUXER_BOT_TOKEN`.
+Desenvolvimento local usa **Bun 1.4.2 ou mais novo**: `bun install`, copie `.env.example` para `.env` e preencha `FLUXER_BOT_TOKEN`. Em produção (sem Bun), o runtime é Node 22.21+ com `npm install` e `npm start`.
 
 ## Antes de commitar
 

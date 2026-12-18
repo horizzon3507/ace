@@ -10,7 +10,7 @@ Autor/repositório: **horizzon3507** — `https://github.com/horizzon3507/ace`. 
 
 - Node 22.21+, TypeScript; testes com `tsx --test` em `test/` (suíte completa com `npm test`); `tsc --noEmit` para typecheck.
 - Dependências do bot: `yuzuha` e `@napi-rs/canvas`.
-- Comandos: `npm run dev` (CLI com hot-reload de `commands/` e parte de `src/`), `npm start`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run check`, `npm run doctor`, `npm run brand:check`, `npm run build:estudio`.
+- Comandos locais: `bun run dev` (CLI com hot-reload de `commands/` e parte de `src/`), `bun run test`, `bun run typecheck`, `bun run lint`, `bun run check`, `bun run doctor`, `bun run brand:check`, `bun run build:estudio`. Produção: `npm install` e `npm start`.
 - Configuração: `.env` (nunca versionado) com `FLUXER_BOT_TOKEN`, `PREFIX` e chaves opcionais; `yuzuha.config.ts` define o bot; dados do Yuzuha ficam em `data/` sob o nome `ace`.
 - O estado global que precisa sobreviver a reload mora na store do Yuzuha; caches de prefixo, por exemplo.
 

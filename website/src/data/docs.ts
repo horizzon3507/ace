@@ -487,11 +487,11 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Esta página é para quem tem experiência com terminal ou quer hospedar o Ace por conta própria. Para só usar o bot no Fluxer, veja Início rápido.",
         paragraphs: [
-          "Para rodar o bot localmente você precisa de Node 22.21 ou mais novo, Git e o token do bot no .env.",
+          "Para desenvolvimento local você precisa de Bun 1.4.2 ou mais novo, Git e o token do bot no .env; em produção, o bot roda com Node 22.21+ via npm start.",
         ],
         bullets: [
           "O bot usa o framework Yuzuha 0.8 com recarga ao vivo em desenvolvimento.",
-          "O website fica isolado em website/ e usa React, TypeScript, Vite e Ace UI.",
+          "O website fica isolado em website/ e usa React, TypeScript, Vite e Ace UI (dev local com Bun).",
           "O .env e o diretório data/ nunca devem entrar no Git.",
         ],
       },
@@ -504,17 +504,17 @@ export const DOCS_PAGES: readonly DocPage[] = [
           content: [
             "git clone https://github.com/horizzon3507/ace.git",
             "cd ace",
-            "npm install",
+            "bun install",
             "cp .env.example .env",
-            "npm run dev",
+            "bun run dev",
           ].join("\n"),
         },
         bullets: [
-          "npm run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
-          "npm start sobe a CLI sem recarga ao vivo, como em produção.",
-          "npm run check valida os 33 comandos sem abrir conexão nem ler o .env.",
-          "npm run doctor faz um diagnóstico offline de ambiente e caches.",
-          "npm run typecheck, npm run lint e npm test validam tipos, comentários e a suíte automatizada.",
+          "bun run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
+          "Em produção, npm install e npm start sobem a CLI via Node/tsx sem recarga ao vivo.",
+          "bun run check valida os 33 comandos sem abrir conexão nem ler o .env.",
+          "bun run doctor faz um diagnóstico offline de ambiente e caches.",
+          "bun run typecheck, bun run lint e bun run test validam tipos, comentários e a suíte automatizada.",
         ],
       },
       {
@@ -1208,12 +1208,12 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "ambiente",
         heading: "Ambiente",
         paragraphs: [
-          "Precisa de Node 22.21 ou mais novo. Rode npm install, copie .env.example para .env e preencha FLUXER_BOT_TOKEN.",
+          "Desenvolvimento local usa Bun 1.4.2 ou mais novo: rode bun install, copie .env.example para .env e preencha FLUXER_BOT_TOKEN. Em produção, use Node 22.21+ com npm install e npm start.",
         ],
         code: {
           title: "ambiente",
           copyLabel: "Copiar comandos de ambiente",
-          content: "npm install\ncp .env.example .env",
+          content: "bun install\ncp .env.example .env",
         },
       },
       {
@@ -1226,7 +1226,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         code: {
           title: "verificação",
           copyLabel: "Copiar verificações",
-          content: "npm run typecheck\nnpm run lint\nnpm test\nnpm run check",
+          content: "bun run typecheck\nbun run lint\nbun run test\nbun run check",
         },
       },
       {
@@ -1267,7 +1267,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "hot-reload",
         heading: "Hot-reload",
         paragraphs: [
-          "Com npm run dev, salvar recarrega commands/ e os arquivos de runtime de src/ (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). yuzuha.config.ts, a CLI e o resto de src/ pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.",
+          "Com bun run dev, salvar recarrega commands/ e os arquivos de runtime de src/ (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). yuzuha.config.ts, a CLI e o resto de src/ pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.",
         ],
       },
     ],
@@ -1662,8 +1662,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "rodar-painel",
         heading: "Rodar o painel localmente",
         paragraphs: [
-          "A API do painel só sobe pelo CLI do bot, em npm run dev ou npm start; importar yuzuha.config.ts sozinho não inicia servidor. Por padrão ela escuta em 127.0.0.1:3480.",
-          "Em desenvolvimento, rode o site com npm run dev em website/ e use ACE_DASHBOARD_WEB_ORIGIN=http://localhost:5173. Em produção, rode npm run build e deixe a API servir website/dist na mesma origem.",
+          "A API do painel só sobe pelo CLI do bot, em bun run dev ou npm start; importar yuzuha.config.ts sozinho não inicia servidor. Por padrão ela escuta em 127.0.0.1:3480.",
+          "Em desenvolvimento, rode o site com bun run dev em website/ e use ACE_DASHBOARD_WEB_ORIGIN=http://localhost:5173. Em produção, rode npm run build em website/ e deixe a API servir website/dist na mesma origem.",
         ],
         code: {
           title: "terminal, painel",
