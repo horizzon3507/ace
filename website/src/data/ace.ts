@@ -28,7 +28,7 @@ export const ACE_META = {
   licenseUrl: "https://github.com/horizzon3507/ace/blob/main/LICENSE",
   licenseName: "AGPL-3.0",
   framework: "Yuzuha 0.8",
-  runtime: "Bun 1.4+",
+  runtime: "Node 22.21+",
   maxConcurrentAuthors: 3,
 } as const;
 

@@ -225,7 +225,7 @@ export async function applyChanges(root: string, bot: Yuzuha, commandsPath: stri
       reloadSeq += 1;
       const stamp = `${Date.now().toString(36)}${reloadSeq.toString(36)}`;
       const snapshotCommandsPath = await prepareCommandsSnapshot(root, commandsPath, stamp);
-      // @external Bun ignora query strings no cache ESM; o snapshot em caminho único força reavaliação.
+      // @external O cache ESM ignora query strings; o snapshot em caminho único força reavaliação.
       await bot.load(snapshotCommandsPath, true);
       await pruneCommandSnapshots(root, stamp);
       const names = bot.listCommands().filter((command) => !command.hidden).map((command) => command.name).sort();

@@ -29,7 +29,7 @@ Esta skill é autocontida: referências, scripts, fontes, specs e o kit essencia
 | `assets/tokens.json` | Cópia autocontida dos tokens oficiais (`brand/tokens.json` no repositório). |
 | `assets/estudio/ace-estudio.html` | Estúdio completo standalone (HTML único, abre direto do disco). |
 
-No repositório do Ace, a fonte canônica é `brand/tokens.json`, o kit completo fica em `brand/kit/` e os espelhos são `src/brand.ts`, `website/src/brand/ace-brand.css` e `website/src/brand/ace-brand.ts`. Nunca escreva hex oficial à mão; rode `bun run brand:check` para conferir.
+No repositório do Ace, a fonte canônica é `brand/tokens.json`, o kit completo fica em `brand/kit/` e os espelhos são `src/brand.ts`, `website/src/brand/ace-brand.css` e `website/src/brand/ace-brand.ts`. Nunca escreva hex oficial à mão; rode `npm run brand:check` para conferir.
 
 ## Regras que não mudam
 

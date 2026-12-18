@@ -7,7 +7,7 @@ Seguimos [Semantic Versioning](https://semver.org/) e [Keep a Changelog](https:/
 
 Toda versão começa com `v` (obrigatório), ex.: `v0.1.0-alpha`, `v1.0.0-stable`.
 
-A superfície instalável é **CLI** (o bot `ace` rodando no terminal via `bun run dev` / `bun start`).
+A superfície instalável é **CLI** (o bot `ace` rodando no terminal via `npm run dev` / `npm start`).
 
 | Parte | O que você instala | Exemplo |
 | --- | --- | --- |
@@ -31,25 +31,25 @@ Só chamamos algo de **stable** quando é pra valer.
 
 ## v1.0.0-canary.0 · 19/11/2026
 
-Agente de IA conversacional com ferramentas, Groq `openai/gpt-oss-20b` primário, fallback NVIDIA NIM, migração para Bun e atualização para Yuzuha 0.8.0 — experimental, exclusivo da branch `canary`. Esta versão foi feita para CLI com canal de release canary em 19/11/2026 (v1.0.0-canary.0).
+Agente de IA conversacional com ferramentas, Groq `openai/gpt-oss-20b` primário, fallback NVIDIA NIM, runtime Node com tsx e atualização para Yuzuha 0.8.0 — experimental, exclusivo da branch `canary`. Esta versão foi feita para CLI com canal de release canary em 19/11/2026 (v1.0.0-canary.0).
 
-- Migração do bot para Bun + Yuzuha, incluindo instalação com `bun install`, testes isolados com `bun test --isolate` e recarga de runtime por snapshots compatíveis com o cache de módulos do Bun.
+- Atualização do runtime para Node 22 com `tsx`, testes com `tsx --test` e recarga de runtime por snapshots de módulos ESM.
 - Provedores OpenAI-compatíveis do agente: `GROQ_API_KEY` usa `openai/gpt-oss-20b` como primário e `NVIDIA_NIM_API_KEY`/`NVIDIA_API_KEY` entra como fallback na mesma conversa com `moonshotai/kimi-k3.1-pro` (o `gpt-oss-20b` saiu do catálogo NIM); sem essas chaves, o modo legado Cloudflare Workers AI continua disponível.
 - Atualização da biblioteca `yuzuha` de `^0.7.0` para `^0.8.0`.
 - Agente de IA acionado por menção (`@Ace <pedido>`), reply em mensagens do Ace ou DM (sem comando dedicado), mantendo menção seca inalterada.
 - Modo legado Cloudflare Workers AI com pool multi-conta (`CF_ACCOUNT_ID` e `CF_API_TOKEN` separados por vírgula), rotação sticky, failover automático, cooldown por conta respeitando `Retry-After`, redaction rigoroso de credenciais e suporte opcional a `CF_AI_GATEWAY`.
 - Roteamento heurístico em 0 ms entre os perfis `ultra_fast`, `fast`, `agent`, `deep` e `fallback`, usando `openai/gpt-oss-20b` por padrão na Groq, `moonshotai/kimi-k3.1-pro` no fallback NIM e sobrescrevível via `ACE_AI_MODEL_*`/`NVIDIA_NIM_MODEL` no `.env`.
 - Ferramentas integradas em paralelo com cache TTL: `calculate` (parser matemático seguro e conversões), `weather` (Open-Meteo), `market_quote` (Yahoo Finance / Brapi / AwesomeAPI), `sports` (ESPN Scoreboard), `web_search` (Tavily multi-chave com fallback DuckDuckGo/Wikipedia), `fetch_page` (leitura limpa com anti-SSRF) e `create_embed` (tokens de `src/brand.ts`).
-- Cooldown/rate limit por usuário e servidor, trava de concorrência por canal, memória em duas camadas (RAM + `bot.store` com resumo assíncrono em background) e integração com hot-reload em `bun run dev`.
+- Cooldown/rate limit por usuário e servidor, trava de concorrência por canal, memória em duas camadas (RAM + `bot.store` com resumo assíncrono em background) e integração com hot-reload em `npm run dev`.
 - `a.beta` liga ou desliga o acesso antecipado por servidor (canal beta), com confirmação por reação ✅/❌, permissão Gerenciar Servidor e aviso de risco de perda de dados. Na `main`, os recursos novos (comandos novos, agente de IA, logs, novato, cargos por reação, administração e painel do servidor) ficam bloqueados até o servidor ativar o `a.beta`; quem não ativou continua só com os comandos antigos.
 - Reaction roles por servidor com `a.reactionrole add|remover|listar|limpar`: admins ligam emoji + mensagem + cargo (até 25 mensagens e 20 reações por mensagem), o Ace reage na mensagem ao configurar, reagir entrega o cargo e tirar a reação remove, inclusive quando o gateway agrupa reações rápidas; cargos duplicados em mais de uma reação só saem quando a última reação correspondente é removida. Emojis custom são canonicalizados (`<:vip:123>` → `vip:123`) e o painel sincroniza as reações do bot ao salvar, remover ligação ou limpar o painel.
-- Marca consolidada em `brand/`: `tokens.json` como fonte única, kit em `brand/kit/`, fontes Geist/Geist Mono/Geist Serif com licenças OFL, duas skills autocontidas (`ace-bot` e `ace-website`), PDFs refeitos (`bun run build:manual`), Estúdio standalone (`bun run build:estudio`) e verificação `bun run brand:check`. Hierarquia de cores explícita: Ace Blue no personagem, Electric na UI, branco de complemento, Canary e estados como cores específicas.
+- Marca consolidada em `brand/`: `tokens.json` como fonte única, kit em `brand/kit/`, fontes Geist/Geist Mono/Geist Serif com licenças OFL, duas skills autocontidas (`ace-bot` e `ace-website`), PDFs refeitos (`npm run build:manual`), Estúdio standalone (`npm run build:estudio`) e verificação `npm run brand:check`. Hierarquia de cores explícita: Ace Blue no personagem, Electric na UI, branco de complemento, Canary e estados como cores específicas.
 - Site redesenhado com Ace UI e light mode próprio (landing, subpáginas, hero, CTA, dither/halftone só no editorial); manual de marca com o Estúdio embutido em `#/docs/marca`; Segurança, Contribuir, Licença, Termos e condições e Privacidade viraram páginas das docs na categoria Projeto.
 - Painel do servidor com sidebar, seletor de servidor, tema claro/escuro, seletor de canais e cargos (com ID manual), módulo **Cargos por Reação** (até 25 mensagens e 20 ligações por mensagem) e sincronização das reações ao salvar. Logs e Cargos por Reação aceitam canais de texto, anúncio, voz e palco (chat do canal de voz); o agente de IA continua só em canais de texto e anúncio.
 - Agente de IA: prefetch paralelo de ferramentas (página, clima e cotação), parser de JSON de ferramentas separado em `src/ai/tool-json.ts`, toggles `a.agente canvas|web|memoria|bots` e memórias em campos paginados.
 - Logs com cache LRU dedicado (`src/guild-logs-cache.ts`), fusão de eventos simplificada e auditoria mais enxuta.
 - Runtime: lock de instância com escrita atômica, leitura assíncrona do changelog, `a.setprefix` recusa prefixo múltiplo ou com espaços, `a.guildinfo` com diagnóstico inline e `a.emojidump` refeito.
-- Lint de comentários (`bun run lint`) no CI e limpeza de comentários redundantes no código.
+- Lint de comentários (`npm run lint`) no CI e limpeza de comentários redundantes no código.
 
 ## v0.1.3-alpha · 19/11/2026
 

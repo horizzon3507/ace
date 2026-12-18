@@ -51,4 +51,4 @@ A Ace UI é o sistema de design do site e do painel do Ace. Ela vive em `website
 - O tema escuro foi conferido?
 - O texto sobre o acento usa `--ace-on-accent`?
 - O componente da Ace UI existente foi reaproveitado?
-- `bun run brand:check` passa?
+- `npm run brand:check` passa?

@@ -23,12 +23,12 @@ test('gatewayDetail traduz os erros do gateway', () => {
   assert.equal(gatewayDetail('4004'), null);
 });
 
-test('usage lidera com os scripts Bun', () => {
+test('usage lidera com os scripts npm', () => {
   const text = usage();
-  assert.match(text, /bun run dev/);
-  assert.match(text, /bun start/);
-  assert.match(text, /bun run check/);
-  assert.match(text, /bun run test/);
+  assert.match(text, /npm run dev/);
+  assert.match(text, /npm start/);
+  assert.match(text, /npm run check/);
+  assert.match(text, /npm test/);
 });
 
 test('clock formata HH:MM:SS sem depender de ICU', () => {
@@ -60,9 +60,9 @@ test('explain formata ConfigError, StoreError e TransportError da yuzuha 0.7.0 e
 
 test('usage inclui subcomandos status, commands e typecheck', () => {
   const text = usage();
-  assert.match(text, /bun run status/);
-  assert.match(text, /bun run commands/);
-  assert.match(text, /bun run typecheck/);
+  assert.match(text, /npm run status/);
+  assert.match(text, /npm run commands/);
+  assert.match(text, /npm run typecheck/);
 });
 
 test('redact mascara segredos extras (OAuth, provedores de IA, Tavily, Brapi) e ignora strings de 1 char', (t) => {

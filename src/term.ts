@@ -314,7 +314,7 @@ export function formatBanner(panel: Panel, color: boolean): string {
     ? (panel.compactCommands
       ? 'comandos, IA, moderação, utilidades, marca e PREFIX'
       : 'comandos, menção, prefixo, marca, cargo, kick/ban e PREFIX')
-    : 'desligado (bun run dev)';
+    : 'desligado (npm run dev)';
 
   const sections: string[] = [
     `${chip(color, 'ACE')}  ${dim(color, panel.mode.toUpperCase())}`,

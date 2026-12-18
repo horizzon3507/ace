@@ -8,29 +8,29 @@
 
 # Ace
 
-Bot do Fluxer chamado Ace, feito com Bun + Yuzuha: agente de IA, utilidades, moderação e prefixo por servidor.
+Bot do Fluxer chamado Ace, feito com Node + Yuzuha: agente de IA, utilidades, moderação e prefixo por servidor.
 
 ## Rodar
 
-Precisa de Bun 1.4.2 ou mais novo.
+Precisa de Node 22.21 ou mais novo.
 
 ```sh
-bun install
+npm install
 cp .env.example .env
 ```
 
 Preencha `FLUXER_BOT_TOKEN` no `.env`. O `PREFIX` já vem como `a.`. Para o agente de IA, configure `GROQ_API_KEY` e, como fallback, `NVIDIA_NIM_API_KEY`.
 
 ```sh
-bun run dev        # CLI com recarga ao salvar
-bun start          # mesma CLI, sem recarga
-bun run test       # suíte de testes
-bun run typecheck  # tsc --noEmit
-bun run check      # config, sem ler o .env
-bun run doctor     # diagnostico offline de ambiente e caches
+npm run dev        # CLI com recarga ao salvar
+npm start          # mesma CLI, sem recarga
+npm test       # suíte de testes
+npm run typecheck  # tsc --noEmit
+npm run check      # config, sem ler o .env
+npm run doctor     # diagnostico offline de ambiente e caches
 ```
 
-Com `bun run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
+Com `npm run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
 
 ## Comandos
 
@@ -94,10 +94,10 @@ O website multi-página (landing, catálogo de comandos, página do agente de IA
 
 ```sh
 cd website
-bun install
-bun run dev        # servidor local do site
-bun run build      # typecheck + build de produção
-bun run typecheck  # tsc sem gerar build
+npm install
+npm run dev        # servidor local do site
+npm run build      # typecheck + build de produção
+npm run typecheck  # tsc sem gerar build
 ```
 
 ## Dados

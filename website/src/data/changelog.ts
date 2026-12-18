@@ -30,7 +30,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     summary:
       "Migração para Yuzuha 0.7.0, caches LRU com coalescência concorrente e ampliação de testes.",
     highlights: [
-      "Ativação de memberCache, cacheSweepers, concurrency, owners e script bun run doctor.",
+      "Ativação de memberCache, cacheSweepers, concurrency, owners e script npm run doctor.",
       "Caches LRU para prefixos e autoroles, buildZip em alocação única e short-circuit de mensagens sem prefixo.",
       "Suítes dedicadas para moderação, mídias, paginador, resolvedores e regressão de performance.",
     ],

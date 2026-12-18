@@ -89,7 +89,7 @@ Taxas: divisão celular 50 fps; avatar 30 fps; padrão/status/erro 25 fps; onlin
 - **Bot no Fluxer:** avatar 512 × 512 px dentro do corte circular com fundo `#171717`; banners 1000 × 500; emojis 512 × 512 (128 × 128 recomendado), fundo transparente, nomes `ace_*`; stickers WebP/GIF. Embeds usam faixa lateral na cor do estado (`brand.primary`, `brand.online`, `brand.error`, `brand.unstable`; Canary só no canal canary), autor com avatar e imagem do recurso; sem gradiente, dither ou Electric. Limite de emoji: 256 KB em comunidades gratuitas (confirme na documentação oficial do Fluxer).
 - **Site e painel (Ace UI):** Electric é o acento do site, docs, dashboard e componentes; a esfera do Ace continua Ace Blue. Componentes da Ace UI em `website/src/brand/ace-ui/`. Texto sobre Electric: `#FFFFFF` no claro e `#0F0F0D` no escuro. Light mode: página `#FFFFFF`, superfície `#F6F5F2`, tinta `#0F0F0D`, linhas `#E6E4DF`.
 - **Editorial × técnica:** home, projetos, security, contribuições e termos podem usar dither/halftone e gradientes; `uitests`, docs, dashboard e comandos são limpos.
-- **Estúdio:** embutido no manual de marca (`#/docs/marca`, seção Estúdio) e no Brandkit; gerador com personalização, timeline e exportação SVG/PNG/WebP/GIF/APNG/vídeo/folha/JSON; artefato standalone em `dist-estudio/ace-estudio.html` (`bun run build:estudio`).
+- **Estúdio:** embutido no manual de marca (`#/docs/marca`, seção Estúdio) e no Brandkit; gerador com personalização, timeline e exportação SVG/PNG/WebP/GIF/APNG/vídeo/folha/JSON; artefato standalone em `dist-estudio/ace-estudio.html` (`npm run build:estudio`).
 
 ## Voz e escrita
 
@@ -103,4 +103,4 @@ O bot responde curto e direto em pt-BR (`pong!`, `trancado.`, `feito.`). O nome 
 - `brand/skills/ace-bot/` — skill do bot/personagem (autocontida).
 - `brand/skills/ace-website/` — skill do site/UI/Estúdio (autocontida).
 - `brand/docs/` — este manual e o guia de skills.
-- `brand/scripts/check.mjs` — `bun run brand:check`.
+- `brand/scripts/check.mjs` — `npm run brand:check`.

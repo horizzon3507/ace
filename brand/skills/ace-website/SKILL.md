@@ -36,7 +36,7 @@ Em todas elas o acento de UI continua Electric e o personagem continua Ace Blue.
 
 ## Regras da interface
 
-1. **Nunca hex manual.** Consuma `var(--ace-*)` em CSS e `aceBrandHex` em TS/canvas; a fonte é `brand/tokens.json`, verificada por `bun run brand:check`.
+1. **Nunca hex manual.** Consuma `var(--ace-*)` em CSS e `aceBrandHex` em TS/canvas; a fonte é `brand/tokens.json`, verificada por `npm run brand:check`.
 2. **Claro e escuro usam papéis.** `--ace-accent`, `--ace-accent-hover`, `--ace-accent-active`, `--ace-accent-wash`, `--ace-accent-line`, `--ace-on-accent`; `[data-theme="dark"]` resolve os valores.
 3. **A esfera do Ace não muda com o tema.** Continua Ace Blue (ou Canary no cenário canary).
 4. **Componentes da Ace UI primeiro.** Antes de criar botão, campo, card, chip, switch ou badge, use `website/src/brand/ace-ui/`.
@@ -72,7 +72,7 @@ Embutido no manual de marca (`#/docs/marca`, seção Estúdio) e no Brandkit. Ge
 2. Escolha o papel correto: Electric para ação/foco, Ace Blue para o personagem, específica só para estado/canal.
 3. Use o componente da Ace UI existente; se criar variante, use os papéis `--ace-*`, nunca hex.
 4. Confira claro e escuro, foco visível e contraste.
-5. Rode `bun run brand:check` e o typecheck do website.
+5. Rode `npm run brand:check` e o typecheck do website.
 
 ## Lista de verificação
 
@@ -81,7 +81,7 @@ Embutido no manual de marca (`#/docs/marca`, seção Estúdio) e no Brandkit. Ge
 - A página é técnica e está limpa de dither/halftone, ou editorial e usando a camada expressiva?
 - Algum hex solto fora dos tokens?
 - Claro e escuro conferidos? Foco visível em todo interativo?
-- `bun run brand:check` passa?
+- `npm run brand:check` passa?
 
 ## Referências
 

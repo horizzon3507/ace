@@ -46,7 +46,7 @@ const CONTRIB_STEPS = [
   },
   {
     title: "Rode as verificações",
-    body: "bun run typecheck, bun run lint, bun run test e bun run check precisam passar antes de commitar.",
+    body: "npm run typecheck, npm run lint, npm test e npm run check precisam passar antes de commitar.",
   },
   {
     title: "Commite no canary, local",
@@ -231,11 +231,11 @@ export function ProjectPage() {
 
               <pre className="code-panel">
                 <code>{`npm install
-bun run typecheck
-bun run lint
-bun run test
-bun run check
-bun run dev`}</code>
+npm run typecheck
+npm run lint
+npm test
+npm run check
+npm run dev`}</code>
               </pre>
 
               <div className="branch-line">

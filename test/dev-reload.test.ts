@@ -64,7 +64,7 @@ test('refreshRuntime recarrega módulos reais duas vezes mantendo referências e
   assert.equal(unknownCommandMessage('r2.ajuda', 'r2.', ['ajuda']), undefined);
 });
 
-test('applyChanges recarrega comandos por snapshot único compatível com Bun', async (t) => {
+test('applyChanges recarrega comandos por snapshot único de módulos ESM', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ace-reload-commands-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const commandsPath = join(dir, 'commands');

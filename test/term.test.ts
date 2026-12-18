@@ -45,7 +45,7 @@ test('o painel lista conta, comandos e o que recarrega', () => {
   assert.equal(text.indexOf('a.hello'), text.lastIndexOf('a.hello'));
   assert.ok(text.indexOf('a.hello') < text.indexOf('a.ping'));
   assert.equal(text.includes('\x1b['), false);
-  assert.match(formatBanner({ ...panel, mode: 'start' }, false), /desligado \(bun run dev\)/);
+  assert.match(formatBanner({ ...panel, mode: 'start' }, false), /desligado \(npm run dev\)/);
   assert.match(formatConnecting('dev', false), /\[ACE\] {2}DEV {2}conectando ao Fluxer/);
 });
 

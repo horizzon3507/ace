@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { prepareCommandsSnapshot, prepareRuntimeSnapshot } from '../src/dev-reload.js';
 
-test('snapshot do runtime isola recargas em Bun sem query string', async (t) => {
+test('snapshot do runtime isola recargas em ESM sem query string', async (t) => {
   const root = resolve('.');
   const firstDir = await prepareRuntimeSnapshot(root, 'teste-a');
   const secondDir = await prepareRuntimeSnapshot(root, 'teste-b');

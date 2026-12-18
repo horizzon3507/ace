@@ -26,11 +26,11 @@ Copie a pasta da skill (`brand/skills/ace-bot` e/ou `brand/skills/ace-website`) 
 ## Verificação no repositório
 
 ```bash
-bun run brand:check
-bun run typecheck
-bun run test
-cd website && bun run build
-bun run build:estudio
+npm run brand:check
+npm run typecheck
+npm test
+cd website && npm run build
+npm run build:estudio
 ```
 
 `brand:check` confere `brand/tokens.json` contra CSS, TS, espelho do bot e kit.

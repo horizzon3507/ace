@@ -8,9 +8,9 @@ Autor/repositório: **horizzon3507** — `https://github.com/horizzon3507/ace`. 
 
 ## Stack e execução
 
-- Bun 1.4.2+, TypeScript; testes com `bun test --isolate` em `test/` (suíte completa com `bun run test`); `tsc --noEmit` para typecheck.
+- Node 22.21+, TypeScript; testes com `tsx --test` em `test/` (suíte completa com `npm test`); `tsc --noEmit` para typecheck.
 - Dependências do bot: `yuzuha` e `@napi-rs/canvas`.
-- Comandos: `bun run dev` (CLI com hot-reload de `commands/` e parte de `src/`), `bun start`, `bun run test`, `bun run typecheck`, `bun run lint`, `bun run check`, `bun run doctor`, `bun run brand:check`, `bun run build:estudio`.
+- Comandos: `npm run dev` (CLI com hot-reload de `commands/` e parte de `src/`), `npm start`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run check`, `npm run doctor`, `npm run brand:check`, `npm run build:estudio`.
 - Configuração: `.env` (nunca versionado) com `FLUXER_BOT_TOKEN`, `PREFIX` e chaves opcionais; `yuzuha.config.ts` define o bot; dados do Yuzuha ficam em `data/` sob o nome `ace`.
 - O estado global que precisa sobreviver a reload mora na store do Yuzuha; caches de prefixo, por exemplo.
 
@@ -29,7 +29,7 @@ Autor/repositório: **horizzon3507** — `https://github.com/horizzon3507/ace`. 
 
 Fica em `website/`: React 19, TypeScript e Vite, com o design system próprio **Ace UI**. Rotas hash: `#/` (landing), `#/comandos`, `#/projeto`, `#/agente`, `#/dashboard`, `#/docs/<slug>`, `#/changelog` e `#/uitests`. O manual público fica em `#/docs/marca` (com o Estúdio embutido); a categoria **Projeto** nas docs reúne Manual de marca, Segurança, Contribuir, Licença, Termos e condições, Privacidade e Uitests.
 
-- **Estúdio:** embutido no manual de marca (`#/docs/marca`, seção Estúdio); gerador vetorial do Ace com personalização, timeline e exportação SVG/PNG/WebP/GIF/APNG/vídeo/folha/JSON; build standalone `bun run build:estudio` gera `dist-estudio/ace-estudio.html`.
+- **Estúdio:** embutido no manual de marca (`#/docs/marca`, seção Estúdio); gerador vetorial do Ace com personalização, timeline e exportação SVG/PNG/WebP/GIF/APNG/vídeo/folha/JSON; build standalone `npm run build:estudio` gera `dist-estudio/ace-estudio.html`.
 - **Ace UI:** `website/src/brand/` (tokens, primitivas `--ace-*`, papéis, componentes React, ícones, fontes).
 - **Documentação:** `website/src/data/docs.ts` define grupos e páginas; `docs-page.tsx` renderiza o leitor, busca e índice.
 - **Marca:** organização em `brand/` (tokens, kit, fontes, skills `ace-bot` e `ace-website`, scripts de verificação). A hierarquia atual: Ace Blue é o personagem/bot/arte; Electric é a UI do site/docs/dashboard; White `#FFFFFF` é o branco de complemento; Canary e as cores de estado são específicas e nunca protagonistas.
@@ -37,6 +37,6 @@ Fica em `website/`: React 19, TypeScript e Vite, com o design system próprio **
 ## Convenções
 
 - Commits pequenos e lógicos em pt-BR no infinitivo, com prefixos `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `build:`.
-- Antes de commitar: `bun run typecheck`, `bun run test` e `bun run check`. Nada de segredo, `.env` ou `data/` no Git.
+- Antes de commitar: `npm run typecheck`, `npm test` e `npm run check`. Nada de segredo, `.env` ou `data/` no Git.
 - Nada é pushado sem pedido do dono do repositório.
 - Textos do bot em pt-BR, emojis via `src/emoji.ts`, respostas curtas e diretas; manuais e documentos em tom formal, sem gírias.
