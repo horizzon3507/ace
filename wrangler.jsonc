@@ -13,6 +13,6 @@
     // { "pattern": "ace.is-a.bot", "custom_domain": true }
   ],
   "vars": {
-    "ACE_API_ORIGIN": "https://ace-api.hory.one"
+    "ACE_API_ORIGIN": "http://sg-sgp02.altare.global:25232"
   }
 }

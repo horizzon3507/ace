@@ -116,7 +116,7 @@ ACE_DASHBOARD_TRUST_PROXY=1
 
 Cadastre a mesma `FLUXER_REDIRECT_URI` no app OAuth do Fluxer.
 
-2. O Worker precisa alcançar o bot por HTTPS público (não consegue acessar `127.0.0.1`). Exponha a porta 3480 com Cloudflare Tunnel, por exemplo `cloudflared tunnel --url http://127.0.0.1:3480` ou um tunnel nomeado `ace-api.seudominio`.
+2. O Worker precisa alcançar a API do bot por um endereço público. Em hospedagem como a Altare, use a allocation do servidor e deixe o painel escutando nela: `ACE_DASHBOARD_HOST=0.0.0.0` e `ACE_DASHBOARD_PORT=<porta da allocation>`; o `ACE_API_ORIGIN` do Worker vira `http://<host-da-allocation>:<porta>`.
 
 3. Em `wrangler.jsonc`, troque `ACE_API_ORIGIN` pelo origin público do bot (ex.: `https://ace-api.seudominio`).
 

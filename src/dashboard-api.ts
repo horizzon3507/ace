@@ -55,6 +55,7 @@ export function startDashboardApi(
   if (process.env.ACE_DASHBOARD_ENABLED === '0') return undefined;
 
   const port = options?.port ?? configuredPort();
+  const host = options?.host ?? (process.env.ACE_DASHBOARD_HOST?.trim() || '127.0.0.1');
   const server = http.createServer(createDashboardRequestHandler(bridge, options));
   function release(): void {
     if (activeServer === server && !server.listening) {
@@ -64,7 +65,7 @@ export function startDashboardApi(
   }
   server.on('error', release);
   server.once('close', release);
-  server.listen(port, options?.host ?? '127.0.0.1');
+  server.listen(port, host);
   activeServer = server;
   activePort = port;
   return server;
