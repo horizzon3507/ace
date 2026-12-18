@@ -1,6 +1,3 @@
-// Tokens oficiais da marca — espelho numérico do brandkit do site
-// (website/src/brand/ace-brand.css, primitivas --ace-*), cuja fonte é
-// assets/brand/03-cores/ace-colors.json. Mudar a marca: mude lá e aqui.
 export const brand = Object.freeze({
   primary: 0x648de5,
   primaryDeep: 0x2d4780,

@@ -1,15 +1,9 @@
-/* Geist variable, latin subset only (pt-BR accents live in Latin-1). */
+@import "./ui-fonts.css";
+
 @font-face {
-  font-family: "Geist Variable";
+  font-family: "Geist Serif";
   font-style: normal;
   font-display: swap;
-  font-weight: 100 900;
-  src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
-}
-@font-face {
-  font-family: "Geist Mono Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("../../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 400 600;
+  src: url("../../../brand/fonts/geist-serif.woff2") format("woff2-variations");
 }

@@ -1,0 +1,15 @@
+{
+ "id": "minha_expressao",
+ "label": "Minha expressão",
+ "uso": "descreva quando o bot deve usar",
+ "eyes": {
+  "left": [
+   {
+    "t": "capsule",
+    "ru": 0.1282,
+    "hh": 0.2781
+   }
+  ],
+  "right": "mirror"
+ }
+}

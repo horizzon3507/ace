@@ -1,60 +1,42 @@
-/* Ace brandkit — a camada fluida de marca.
-   Fonte única das primitivas: assets/brand/03-cores/ace-colors.json (kit oficial)
-   e assets/brand/00-LEIA-ME.txt. Bot (src/brand.ts), sistema próprio (ace-ui.css)
-   e home leem daqui; nenhum hex oficial deve morar fora desta camada + espelho TS.
-
-   Primitivas --ace-*: cor crua do kit. Papéis semânticos (--ace-accent,
-   --ace-accent-hover...) resolvem claro/escuro. ace-ui.css consome estes nomes —
-   retunar a marca é trocar aqui.
-
-   Canary (#F5841F) é canal, não padrão: só entra via [data-hue="canary"]
-   (ver home/uitests.css) ou em src/brand.ts como brand.canary. */
 
 :root {
-  /* == Primitivas do kit == */
-  --ace-blue: #648de5; /* Ace Blue | esfera do Ace, ação primária */
-  --ace-blue-deep: #2d4780; /* Ace Blue Deep | detalhe e contraste */
-  --ace-blue-light: #9eb7e5; /* Ace Blue Light | apoio e detalhe */
-  --ace-ink: #171717; /* Ink | fundo escuro e texto */
-  --ace-eye: #f1f1f1; /* Eye White | olhos e traços sobre o Ace */
-  --ace-white: #ffffff; /* White | fundo claro */
-  --ace-online: #34b878; /* Online | Ace verde, estado/marca */
-  --ace-online-text: #1f9e60; /* Online Text | texto "online" sobre claro */
-  --ace-error: #e53e3e; /* Error | Ace vermelho, olhos em x */
-  --ace-unstable: #8c919a; /* Unstable | Ace cinza, olhos em traço */
-  --ace-canary: #f5841f; /* Canary Orange | cor principal do canal canary */
-  --ace-canary-deep: #a94a0c; /* Canary Deep | detalhe canary */
-  --ace-canary-light: #f9c697; /* Canary Light | apoio canary */
+  --ace-blue: #648de5;
+  --ace-blue-deep: #2d4780;
+  --ace-blue-light: #9eb7e5;
+  --ace-ink: #171717;
+  --ace-eye: #f1f1f1;
+  --ace-white: #ffffff;
+  --ace-online: #34b878;
+  --ace-online-text: #1f9e60;
+  --ace-error: #e53e3e;
+  --ace-unstable: #8c919a;
+  --ace-canary: #f5841f;
+  --ace-canary-deep: #a94a0c;
+  --ace-canary-light: #f9c697;
 
-  /* Azul elétrico — o azul da UI: botões, foco e ação da home inteira.
-     O personagem NÃO usa esta cor: a esfera do Ace é sempre Ace Blue. */
-  --ace-electric: #165df5; /* Electric | acento de UI (botões, foco, CTA) */
+  --ace-electric: #165df5;
 
-  /* == Papéis semânticos (claro) == */
-  --ace-accent: var(--ace-electric); /* a cor de ação da UI — o azul do hero, em botões e afins */
-  --ace-accent-hover: #0e4cd8; /* degrau derivado: hover do Electric */
-  --ace-accent-active: #0c41b8; /* degrau derivado: pressed do Electric */
-  --ace-accent-wash: #e3edff; /* seleção, chip suave */
-  --ace-accent-line: #134dd1; /* foco, contorno, ícone sobre branco */
-  --ace-on-accent: #0f0f0d; /* texto sobre o acento, claro e escuro */
+  --ace-accent: var(--ace-electric);
+  --ace-accent-hover: #0e4cd8;
+  --ace-accent-active: #0c41b8;
+  --ace-accent-wash: #e3edff;
+  --ace-accent-line: #134dd1;
+  --ace-on-accent: #ffffff;
 
-  /* == Tipo do kit (Geist) == */
-  --ace-font-sans: "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --ace-font-serif: "Geist Serif", Georgia, serif; /* apoio editorial, quando disponível */
-  --ace-font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ace-font-sans: "Geist Variable", sans-serif;
+  --ace-font-serif: "Geist Serif", serif;
+  --ace-font-mono: "Geist Mono Variable", monospace;
 
-  /* == Gradientes do kit (diagonal: canto superior direito -> inferior esquerdo) == */
-  --ace-grad-blue: linear-gradient(225deg, #ecf2fd 0%, #165df5 100%); /* gradiente azul (Electric) */
-  --ace-grad-light: linear-gradient(225deg, #ffffff 0%, #cfddf5 100%); /* gradiente claro */
-  --ace-grad-canary: linear-gradient(225deg, #fff3e9 0%, #f5841f 100%); /* gradiente canary */
+  --ace-grad-blue: linear-gradient(225deg, #ecf2fd 0%, #165df5 100%);
+  --ace-grad-light: linear-gradient(225deg, #ffffff 0%, #cfddf5 100%);
+  --ace-grad-canary: linear-gradient(225deg, #fff3e9 0%, #f5841f 100%);
 }
 
-/* Escuro: o acento desce um degrau para não gritar na página quase preta.
-   O texto sobre ele continua tinta (ver --ace-on-accent). */
 [data-theme="dark"] {
-  --ace-accent: #2b78ff; /* Electric calmo para o escuro */
+  --ace-on-accent: #0f0f0d;
+  --ace-accent: #2b78ff;
   --ace-accent-hover: #4a8dff;
   --ace-accent-active: var(--ace-electric);
   --ace-accent-wash: #0c1e42;
-  --ace-accent-line: #2b78ff; /* no escuro, a linha é a própria marca */
+  --ace-accent-line: #2b78ff;
 }

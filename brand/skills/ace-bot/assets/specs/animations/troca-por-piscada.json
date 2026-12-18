@@ -1,0 +1,43 @@
+{
+ "_doc": "Troca de expressões fechando e reabrindo os olhos (útil quando o morph não é possível, como surpreso).",
+ "fps": 25,
+ "duration": 6.0,
+ "expr": [
+  {
+   "t": 0,
+   "expr": "normal"
+  },
+  {
+   "t": 1.5,
+   "expr": "surpreso",
+   "via": "swap",
+   "dur": 0.3
+  },
+  {
+   "t": 3.0,
+   "expr": "feliz",
+   "via": "swap",
+   "dur": 0.3
+  },
+  {
+   "t": 4.5,
+   "expr": "normal",
+   "via": "swap",
+   "dur": 0.3
+  }
+ ],
+ "gaze": [
+  [
+   0,
+   0,
+   0
+  ]
+ ],
+ "blinks": [
+  5.5
+ ],
+ "breath": {
+  "amp": 0.012,
+  "cycles": 2
+ }
+}

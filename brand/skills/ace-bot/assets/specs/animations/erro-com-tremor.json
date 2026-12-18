@@ -1,0 +1,61 @@
+{
+ "_doc": "Normal -> x x com tremor -> volta ao normal por morph; loop de 6 s.",
+ "fps": 25,
+ "duration": 6.0,
+ "expr": [
+  {
+   "t": 0,
+   "expr": "normal"
+  },
+  {
+   "t": 2.6,
+   "expr": "erro",
+   "via": "morph",
+   "dur": 0.22
+  },
+  {
+   "t": 4.4,
+   "expr": "normal",
+   "via": "morph",
+   "dur": 0.5
+  }
+ ],
+ "gaze": [
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0.4,
+   0.9,
+   0
+  ],
+  [
+   1.0,
+   -0.9,
+   0
+  ],
+  [
+   1.7,
+   0,
+   -0.7
+  ],
+  [
+   2.3,
+   0,
+   0
+  ]
+ ],
+ "blinks": [
+  1.45,
+  5.2
+ ],
+ "shake": [
+  {
+   "t0": 2.6,
+   "t1": 3.9,
+   "amp": 0.03
+  }
+ ]
+}

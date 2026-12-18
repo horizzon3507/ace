@@ -1,0 +1,51 @@
+{
+ "_doc": "Olha para os lados e pisca; loop de 5 s, sem troca de expressão.",
+ "fps": 25,
+ "duration": 5.0,
+ "expr": [
+  {
+   "t": 0,
+   "expr": "normal"
+  }
+ ],
+ "gaze": [
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   0.5,
+   0.85,
+   0
+  ],
+  [
+   1.5,
+   -0.85,
+   0
+  ],
+  [
+   2.4,
+   0,
+   -0.6
+  ],
+  [
+   3.2,
+   0.5,
+   0.4
+  ],
+  [
+   3.9,
+   0,
+   0
+  ]
+ ],
+ "blinks": [
+  2.0,
+  4.4
+ ],
+ "breath": {
+  "amp": 0.01,
+  "cycles": 2
+ }
+}

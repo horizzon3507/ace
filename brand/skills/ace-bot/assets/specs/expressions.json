@@ -1,0 +1,267 @@
+{
+ "_doc": "Expressões do Ace como especificações declarativas. Coordenadas em radianos sobre a esfera; ver references/primitives.md.",
+ "expressions": [
+  {
+   "id": "normal",
+   "label": "Normal",
+   "uso": "padrão; avatar; resposta neutra",
+   "eyes": {
+    "left": [
+     {
+      "t": "capsule",
+      "ru": 0.1282,
+      "hh": 0.2781
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "feliz",
+   "label": "Feliz",
+   "uso": "comando concluído com sucesso",
+   "eyes": {
+    "left": [
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        -0.19,
+        0.09
+       ],
+       [
+        0,
+        -0.12
+       ],
+       [
+        0.19,
+        0.09
+       ]
+      ],
+      "r": 0.07051
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "sonolento",
+   "label": "Sonolento",
+   "uso": "ociosidade; modo de espera",
+   "eyes": {
+    "left": [
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        -0.18,
+        -0.07
+       ],
+       [
+        -0.09,
+        0.03
+       ],
+       [
+        0,
+        0.065
+       ],
+       [
+        0.09,
+        0.03
+       ],
+       [
+        0.18,
+        -0.07
+       ]
+      ],
+      "r": 0.07051
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "surpreso",
+   "label": "Surpreso",
+   "uso": "novo evento",
+   "eyes": {
+    "left": [
+     {
+      "t": "capsule",
+      "ru": 0.10256,
+      "hh": 0.33928
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "pontos",
+   "label": "Pontos",
+   "uso": "carregando",
+   "eyes": {
+    "left": [
+     {
+      "t": "capsule",
+      "ru": 0.13461,
+      "hh": 0.13461
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "irritado",
+   "label": "Irritado",
+   "uso": "permissão negada",
+   "eyes": {
+    "left": [
+     {
+      "t": "capsule",
+      "ru": 0.1282,
+      "hh": 0.2781,
+      "phi": 0.5
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "triste",
+   "label": "Triste",
+   "uso": "falha comum",
+   "eyes": {
+    "left": [
+     {
+      "t": "capsule",
+      "ru": 0.1282,
+      "hh": 0.2781,
+      "phi": -0.5
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "empolgado",
+   "label": "Empolgado",
+   "uso": "celebração",
+   "eyes": {
+    "left": [
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        -0.11,
+        -0.13
+       ],
+       [
+        0.11,
+        0
+       ],
+       [
+        -0.11,
+        0.13
+       ]
+      ],
+      "r": 0.07051
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "indiferente",
+   "label": "Indiferente",
+   "uso": "sem alteração",
+   "eyes": {
+    "left": [
+     {
+      "t": "capsule",
+      "ru": 0.1282,
+      "hh": 0.20858,
+      "phi": 1.5708
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "erro",
+   "label": "Erro",
+   "uso": "falha crítica",
+   "eyes": {
+    "left": [
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        -0.1,
+        -0.1
+       ],
+       [
+        0.1,
+        0.1
+       ]
+      ],
+      "r": 0.07051
+     },
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        0.1,
+        -0.1
+       ],
+       [
+        -0.1,
+        0.1
+       ]
+      ],
+      "r": 0.07051
+     }
+    ],
+    "right": "mirror"
+   }
+  },
+  {
+   "id": "instavel",
+   "label": "Instável",
+   "uso": "serviço degradado",
+   "eyes": {
+    "left": [
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        -0.17,
+        -0.02
+       ],
+       [
+        0.17,
+        -0.02
+       ]
+      ],
+      "r": 0.05
+     }
+    ],
+    "right": [
+     {
+      "t": "stroke",
+      "pts": [
+       [
+        -0.12,
+        0.06
+       ],
+       [
+        0.12,
+        0.06
+       ]
+      ],
+      "r": 0.05
+     }
+    ]
+   }
+  }
+ ]
+}

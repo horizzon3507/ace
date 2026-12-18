@@ -1,7 +1,3 @@
-// Espelho TS do brandkit para canvas/TSX que precisam de cor fora de CSS.
-// Fonte única: ace-brand.css (primitivas --ace-*) ← assets/brand/03-cores/ace-colors.json.
-// Em runtime CSS, prefira var(--ace-*) / getComputedStyle; este objeto é para canvas 2D,
-// SVG inline e testes. Bot: src/brand.ts é o espelho numérico (0xaabbcc).
 
 export const aceBrandHex = Object.freeze({
   blue: "#648de5",
