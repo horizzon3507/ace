@@ -137,6 +137,12 @@ html[data-theme="dark"] .ace-home .site-header[data-open="true"] {
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1;
+  transition: color 150ms var(--ease);
+}
+
+.ace-home .brand:hover .brand-word,
+.ace-home .brand:focus-visible .brand-word {
+  color: var(--ace-blue);
 }
 
 .ace-home .desk-nav {
