@@ -22,6 +22,7 @@ import {
   reactionEmojiTag,
   sameReactionEmoji,
 } from '../src/reaction-emoji.js';
+import { betaOnly } from '../src/guild-beta.js';
 
 const ID_RE = /^\d+$/;
 const MESSAGE_LINK_RE = /\/channels\/(?:\d+|@me)\/(\d+)\/(\d+)(?:[/?#]|$)/;
@@ -133,6 +134,7 @@ export default defineCommand({
   permissions: Object.freeze(['ManageRoles']) as string[],
   botPermissions: Object.freeze(['ManageRoles', 'AddReactions']) as string[],
   cooldown: 3_000,
+  checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
   examples: Object.freeze([
     'reactionrole add 123456789012345678 🔥 @Verificado',
     'reactionrole add #cargos 123456789012345678 <:vip:123456789012345678> @VIP',

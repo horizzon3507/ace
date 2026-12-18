@@ -62,6 +62,7 @@ import type {
   ChatCompletionPayload,
   ToolSchema,
 } from '../src/ai/types.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const BOT_ID = '999000111222';
 
@@ -246,6 +247,9 @@ beforeEach(() => {
   resetAiState();
   bindAiStore(undefined);
   clearGuildAiCache();
+  for (const guildId of ['guild-1', 'g', 'g-1', 'g-cutoff', 'g-lock', 'g-tools', 'guild-toggle', 'guild-bot']) {
+    setGuildBetaCache(guildId, true);
+  }
 });
 
 afterEach(() => {
@@ -2283,6 +2287,21 @@ describe('agent.ts (end-to-end)', () => {
   });
 });
 
+
+describe('beta gate', () => {
+  it('ignora mensagens de guild fora do canal beta', async () => {
+    const bot = makeBot();
+    const { fetchImpl, calls } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'não deveria responder' })),
+    );
+    const msg = makeMessage({ content: `<@${BOT_ID}> oi`, guildId: 'guild-normal' });
+    assert.equal(
+      await handleAiMessage(msg.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
+      false,
+    );
+    assert.equal(calls.length, 0);
+  });
+});
 
 describe('agent.ts (bots)', () => {
   it('conta avisos de cooldown para não criar um ciclo infinito entre bots', async () => {

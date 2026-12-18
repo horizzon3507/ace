@@ -36,6 +36,7 @@ import { bindNewbieStore, grantNewbieRole } from '../src/newbie-role.js';
 import { fetchGuildResources } from '../src/dashboard/resources.js';
 import { createSession } from '../src/dashboard/sessions.js';
 import { readPackageVersion } from '../src/version.js';
+import { bindGuildBeta, clearGuildBetaCache, setGuildBetaCache } from '../src/guild-beta.js';
 
 const ENV_KEYS = [
   'CF_ACCOUNT_ID',
@@ -104,6 +105,7 @@ async function createAuthenticatedCookie(params: {
   manageableGuildIds: readonly string[];
   unmanageableGuildIds?: readonly string[];
 }): Promise<string> {
+  for (const id of params.manageableGuildIds) setGuildBetaCache(id, true);
   const prevSecret = process.env.FLUXER_CLIENT_SECRET;
   const prevFetch = globalThis.fetch;
   process.env.FLUXER_CLIENT_SECRET = 'test-oauth-client-secret-value';
@@ -184,6 +186,7 @@ function bindAllStores(fixture: ReturnType<typeof createTestBot>): () => Promise
   bindGuildNewbie(fixture.store);
   bindGuildLogs(fixture.store);
   bindGuildReactionRoles(fixture.store);
+  bindGuildBeta(fixture.store);
   bindNewbieStore(fixture.store);
   bindAiStore(fixture.store);
   return async () => {
@@ -193,10 +196,12 @@ function bindAllStores(fixture: ReturnType<typeof createTestBot>): () => Promise
     clearGuildNewbieCache();
     clearGuildLogsCache();
     clearGuildReactionRolesCache();
+    clearGuildBetaCache();
     bindGuildAi(undefined);
     bindGuildNewbie(undefined);
     bindGuildLogs(undefined);
     bindGuildReactionRoles(undefined);
+    bindGuildBeta(undefined);
     bindNewbieStore(undefined);
     bindAiStore(undefined);
     await fixture.destroy();
@@ -1736,4 +1741,33 @@ test('fetchGuildResources mantém categorias e separa opções incompatíveis', 
   assert.equal(result.unavailableRoles[0]?.name, 'Bot');
   assert.equal(result.roles[0]?.hoist, true);
   assert.equal(result.roles[1]?.category, 'Entrada');
+});
+
+test('dashboard recusa servidor fora do canal beta', async (t) => {
+  const envSnap = snapshotEnv();
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  const guildId = '600000000000000001';
+  const server = await startEphemeralServer({
+    store: fixture.store,
+    hasGuild: (id) => id === guildId,
+    listChannels: async () => [],
+    listRoles: async () => [],
+  });
+  process.env.ACE_DASHBOARD_WEB_ORIGIN = server.baseUrl;
+  t.after(async () => {
+    await server.close();
+    restoreEnv(envSnap);
+    await unbind();
+  });
+  const cookie = await createAuthenticatedCookie({
+    baseUrl: server.baseUrl,
+    userId: '777000000000000021',
+    username: 'beta-gate',
+    manageableGuildIds: [guildId],
+  });
+  setGuildBetaCache(guildId, undefined);
+  const res = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, { headers: { cookie } });
+  assert.equal(res.status, 403);
+  assert.match((await res.json() as { error?: string }).error ?? '', /canal normal.*a\.beta/);
 });

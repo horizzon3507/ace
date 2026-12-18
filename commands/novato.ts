@@ -16,6 +16,7 @@ import {
   clearGuildNewbieExpirations,
   listGuildNewbieExpirations,
 } from '../src/newbie-role.js';
+import { betaOnly } from '../src/guild-beta.js';
 
 const ON_RE = /^(on|ligar|ligado|ativar|ativo|enable)$/i;
 const OFF_RE = /^(off|desligar|desligado|desativar|inativo|disable)$/i;
@@ -74,6 +75,7 @@ export default defineCommand({
   permissions: Object.freeze(['ManageRoles']) as string[],
   botPermissions: Object.freeze(['ManageRoles']) as string[],
   cooldown: 3_000,
+  checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
   examples: Object.freeze([
     'novato @Novato 24h',
     'novato @Novato 7d user',

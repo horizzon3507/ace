@@ -1,4 +1,5 @@
 import type { MessagesResources, RolesResources } from 'yuzuha';
+import { guildBeta } from './guild-beta.js';
 import {
   guildReactionRoles,
   type ReactionRoleConfig,
@@ -73,6 +74,7 @@ async function applyReactionRoleNow(
   resources: ReactionRoleResources,
   input: ReactionRoleApplyInput,
 ): Promise<ReactionRoleApplyResult> {
+  if (!(await guildBeta(input.guildID))) return { status: 'ignored' };
   const config = await guildReactionRoles(input.guildID);
   const panel = config?.messages[input.messageID];
   if (!panel || panel.channelId !== input.channelID) return { status: 'ignored' };

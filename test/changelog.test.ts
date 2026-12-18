@@ -5,6 +5,7 @@ import { brand } from '../src/brand.js';
 import { emoji } from '../src/emoji.js';
 import { findChangelogIndex, formatChangelogEmbed, parseChangelog, readChangelog } from '../src/changelog.js';
 import changelog from '../commands/changelog.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -27,6 +28,7 @@ function bot(votes?: ReturnType<typeof voteQueue>) {
     collectors: votes ? votes.collectors : { awaitReaction: async () => null },
     messages: { removeReaction: async () => undefined, clearReactions: async () => undefined },
   };
+  setGuildBetaCache('100', true);
   return createTestBot({ prefix: 'a.', commands: [changelog], emoji, authorization: 'off', resources });
 }
 

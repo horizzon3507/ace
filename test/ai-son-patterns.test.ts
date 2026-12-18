@@ -23,6 +23,7 @@ import {
 } from '../src/ai/prompt.js';
 import { bindAiStore, resetAiState } from '../src/ai/state.js';
 import { formatAiTurnMetrics } from '../src/metrics.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -30,6 +31,8 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'content-type': 'application/json' },
   });
 }
+
+setGuildBetaCache('g-1', true);
 
 test('DEFAULT_MODELS usa arquitetura multi-modelo sem Llama (GLM 4.7 Flash, Gemma 4, Qwen 3.8, GPT-OSS 120B) + clef-flash', () => {
   assert.equal(DEFAULT_MODELS.ultra_fast, '@cf/zai-org/glm-4.7-flash');

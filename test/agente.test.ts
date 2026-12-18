@@ -7,6 +7,7 @@ import { readGuildMemos, readUserMemos, saveParsedMemos, writeChannelSummary } f
 import { bindAiStore, resetAiState } from '../src/ai/state.js';
 import { emoji } from '../src/emoji.js';
 import { bindGuildAi, clearGuildAiCache, guildAiConfig, setGuildAiCache } from '../src/guild-ai.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const VAR = JSON.stringify(['guild', '100', 'ai_config']);
 const AI_ENV_KEYS = ['CF_ACCOUNT_ID', 'CF_API_TOKEN', 'GROQ_API_KEY', 'NVIDIA_NIM_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_NIM_MODEL', 'NVIDIA_MODEL'] as const;
@@ -79,6 +80,7 @@ const nonAdminResources: MockResourceOverrides = {
 };
 
 function makeBot(resources?: MockResourceOverrides) {
+  setGuildBetaCache('100', true);
   const fixture = createTestBot({ prefix: 'a.', commands: [agente], emoji, resources });
   bindGuildAi(fixture.store);
   bindAiStore(fixture.store);

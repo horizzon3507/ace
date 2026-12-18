@@ -201,7 +201,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     category: "Administração",
     usage: "a.beta",
     example: "a.beta",
-    description: "Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação.",
+    description: "Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação; libera todos os recursos novos e avisa sobre risco de perda de dados.",
     scope: "Servidor",
     permission: "Gerenciar servidor",
     aliases: ["acessoantecipado", "acesso-antecipado", "earlyaccess", "early-access", "canalbeta"],

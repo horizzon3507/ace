@@ -1,5 +1,6 @@
 import { defineCommand } from 'yuzuha';
 import { runRoleAdmin } from '../src/admin.js';
+import { betaOnly } from '../src/guild-beta.js';
 
 export default defineCommand({
   name: 'cargo',
@@ -9,6 +10,7 @@ export default defineCommand({
   permissions: Object.freeze(['ManageRoles']) as string[],
   botPermissions: Object.freeze(['ManageRoles']) as string[],
   cooldown: 3_000,
+  checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
   examples: Object.freeze([
     'cargo criar Membro Verificado #57f287',
     'cargo dar @Membro @usuario',

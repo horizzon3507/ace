@@ -9,6 +9,7 @@ import emojilist from '../commands/emojilist.js';
 import emojidump from '../commands/emojidump.js';
 import iddrop from '../commands/iddrop.js';
 import stickerdump from '../commands/stickerdump.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const makeEmojis = (count: number) => Array.from({ length: count }, (_, i) => ({
   id: `${1000 + i}`,
@@ -53,6 +54,7 @@ function bot(count: number, votes: string[] = [], stickerCount = count) {
     collectors: voteQueue(votes).collectors,
     messages: { removeReaction: async () => undefined, clearReactions: async () => undefined },
   };
+  setGuildBetaCache('100', true);
   return createTestBot({ prefix: 'a.', commands: [emojilist, emojidump, iddrop, stickerdump], emoji, authorization: 'off', resources });
 }
 

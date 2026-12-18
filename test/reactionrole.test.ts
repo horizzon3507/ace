@@ -22,6 +22,9 @@ import {
   reactionEmojiKey,
   reactionEmojiTag,
 } from '../src/reaction-emoji.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
+
+setGuildBetaCache('100', true);
 
 const VAR = JSON.stringify(['guild', '100', REACTION_ROLE_VARIABLE]);
 
@@ -96,6 +99,7 @@ const baseResources = (): MockResourceOverrides => ({
 });
 
 function bot(resources?: MockResourceOverrides) {
+  setGuildBetaCache('100', true);
   const fixture = createTestBot({ prefix: 'a.', commands: [reactionrole], emoji, resources });
   bindGuildReactionRoles(fixture.store);
   return fixture;

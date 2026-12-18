@@ -2,7 +2,7 @@ import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore, resetBotChain } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
-import { bindGuildBeta } from './src/guild-beta.js';
+import { bindGuildBeta, guildBeta } from './src/guild-beta.js';
 import { handleAuditLogEntry } from './src/guild-logs-audit.js';
 import { bindGuildLogs } from './src/guild-logs.js';
 import {
@@ -209,9 +209,10 @@ export default defineConfig({
     bot.on(SDK.Events.GuildMemberAdd, async (member) => {
       const startedAt = performance.now();
       const input = member.user?.username ?? member.id ?? '';
+      const beta = member.guild?.id ? await guildBeta(member.guild.id) : false;
       const [granted, newbie] = await Promise.all([
         grantJoinRole(member),
-        grantNewbieRole(member).catch(() => ({ granted: false })),
+        beta ? grantNewbieRole(member).catch(() => ({ granted: false })) : Promise.resolve({ granted: false }),
         logMemberJoin(member).catch(() => false),
       ]);
       for (const [label, applied] of [['autorole', granted], ['novato', newbie.granted]] as const) {

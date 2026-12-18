@@ -27,6 +27,7 @@ import {
   setGuildNewbieCache,
 } from '../guild-newbie.js';
 import { setGuildPrefixCache } from '../guild-prefix.js';
+import { guildBeta } from '../guild-beta.js';
 import {
   guildReactionRoles,
   normalizeReactionRoleConfig,
@@ -433,6 +434,12 @@ export async function handleDashboardRequest(
     const guildId = guildMatch[1]!;
     if (!session.guilds.some((g) => g.id === guildId)) {
       sendJson(res, 403, { error: 'Sem permissão para gerenciar este servidor.' });
+      return;
+    }
+    if (!(await guildBeta(guildId))) {
+      sendJson(res, 403, {
+        error: 'Este servidor está no canal normal. Ative o acesso antecipado com a.beta para usar o painel.',
+      });
       return;
     }
 

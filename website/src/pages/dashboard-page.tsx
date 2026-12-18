@@ -219,7 +219,8 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
       credentials: "include",
     }).then(async (res) => {
       if (!res.ok) {
-        throw new Error(`Erro HTTP ${res.status}`);
+        const body = await res.json().catch(() => null) as { error?: string } | null;
+        throw new Error(body?.error || `Erro HTTP ${res.status}`);
       }
       return (await res.json()) as GuildConfigApiResponse;
     });
@@ -258,11 +259,14 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
         setNoticeVisible(false);
         setConfigLoading(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return;
         setConfigLoading(false);
+        const detail = error instanceof Error && error.message && !/fetch|network/i.test(error.message)
+          ? error.message
+          : null;
         setConfigError(
-          `Não foi possível carregar as configurações de ${guildMeta.name}. Verifique se o bot está rodando e tente novamente.`,
+          detail ?? `Não foi possível carregar as configurações de ${guildMeta.name}. Verifique se o bot está rodando e tente novamente.`,
         );
       });
 

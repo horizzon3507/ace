@@ -364,6 +364,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Esta página é opcional. Você não precisa dela para usar o bot no Fluxer.",
         paragraphs: [
           "Para o agente de IA responder, o bot precisa de uma chave: Groq é o provedor principal e NVIDIA NIM o fallback. Sem chaves Groq/NVIDIA, CF_ACCOUNT_ID e CF_API_TOKEN continuam ativando o modo legado Cloudflare Workers AI.",
+          "Na main, os recursos novos (incluindo o agente de IA, logs, novato, cargos por reação, administração e painel) ficam atrás do a.beta. Quem tem Gerenciar Servidor pode ativar o acesso antecipado com a.beta, que pede confirmação por reação e avisa sobre risco de perda de dados.",
           "Você pode configurar uma ou várias chaves separadas por vírgula. Se todas as chaves Groq falharem, o Ace cai para a NVIDIA NIM e volta a priorizar a Groq nas próximas mensagens.",
           "Sem nenhuma chave, o agente fica desligado sem afetar os outros comandos do bot.",
         ],

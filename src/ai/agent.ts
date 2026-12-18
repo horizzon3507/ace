@@ -49,6 +49,7 @@ import type {
   ToolExecutionContext,
   ToolResult,
 } from './types.js';
+import { guildBeta } from '../guild-beta.js';
 
 export { splitReplyChunks } from './delivery.js';
 export { tryFastCalculate } from './fast-path.js';
@@ -181,6 +182,7 @@ export async function handleAiMessage(
   if (message.author.id === selfId) return false;
 
   const guildId = message.guildId ?? message.guildID ?? null;
+  if (guildId && !(await guildBeta(guildId))) return false;
   if (guildId && message.referencedMessage?.author?.id !== selfId && !message.content?.includes('<@')) return false;
 
   const commandPrefix = options?.commandPrefix ?? prefix();

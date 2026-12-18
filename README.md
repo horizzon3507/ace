@@ -63,13 +63,15 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 | `a.setprefix` | `<prefixo>` ou `reset` | Troca o prefixo do Ace no servidor. |
 | `a.autorole` | `<all|user|app> [cargos]`, `reset <categoria>` ou `off` | Cargos automáticos pra quem entra, por tipo de conta. |
 | `a.reactionrole` | `add/remover/listar/limpar ...` | Liga emojis de mensagens (ID ou link) a cargos; reagir entrega e tirar a reação remove. |
-| `a.beta` | | Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação. |
+| `a.beta` | | Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação; libera os recursos novos e avisa sobre risco de perda de dados. |
 | `a.novato` | `<cargo> <duração> [all|user|app]`, `off` ou `reset` | Cargo temporário para membros novos, removido sozinho depois do tempo. |
 | `a.logs` | `#canal`, `<categoria> #canal`, `<categoria> off`, `ignorar` ou `testar` | Configura logs de mensagens, membros, moderação, servidor e voz. |
 | `a.agente` | `modelos/canais/cooldown/estilo/memorias/off ...` | Mostra informações e configura o agente de IA no servidor. |
 | `a.cargo` | `criar/dar/tirar/editar/apagar ...` | Administra cargos, permissões, cor, separação, menção e posição. |
 | `a.canal` | `criar/renomear/topico/slowmode/apagar ...` | Cria e edita canais, categoria, posição, modo lento e NSFW. |
 | `a.servidor` | `nome/sistema/afk/afktempo ...` | Edita nome, canal de sistema e configuração AFK do servidor. |
+
+Na `main`, os comandos e recursos novos (agente de IA, logs, novato, cargos por reação, administração, changelog, stickerdump e painel do servidor) ficam atrás do `a.beta`. Quem não ativou o acesso antecipado continua só com os comandos antigos; o `a.beta` libera tudo e mostra o aviso de risco de perda de dados.
 
 `usuário` aceita menção, ID ou nome (nome resolve por busca no servidor; no `a.unban`, na lista de bans). Sem argumento, `a.avatar`, `a.userbanner` e `a.userinfo` mostram o seu.
 

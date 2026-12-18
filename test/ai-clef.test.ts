@@ -15,6 +15,7 @@ import { AiPool, buildWorkersAiRunUrl } from '../src/ai/pool.js';
 import { routeRequest } from '../src/ai/router.js';
 import { resetAiState } from '../src/ai/state.js';
 import type { ChatCompletionPayload } from '../src/ai/types.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -32,6 +33,8 @@ afterEach(() => {
   resetAiState();
   resetClefCache();
 });
+
+for (const guildId of ['g-clef', 'g-skip', 'g-implicit']) setGuildBetaCache(guildId, true);
 
 describe('clef-flash classifier & anti-hallucination routing', () => {
   it('buildWorkersAiRunUrl monta endpoint nativo direto e via AI Gateway', () => {

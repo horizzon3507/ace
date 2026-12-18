@@ -23,6 +23,7 @@ import {
 import { guildPrefix } from '../src/guild-prefix.js';
 import { brand, prefix } from '../src/live.js';
 import { shortModelName } from '../src/metrics.js';
+import { betaOnly } from '../src/guild-beta.js';
 
 const ADMIN_BIT = 0x8n;
 const MANAGE_GUILD_BIT = 0x20n;
@@ -137,6 +138,7 @@ export default defineCommand({
     'aiinfo',
   ]) as string[],
   cooldown: 3_000,
+  checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
   examples: Object.freeze([
     'agente',
     'agente modelos',

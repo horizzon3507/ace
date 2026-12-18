@@ -6,6 +6,7 @@ import { diffPermissionLabels } from '../src/permissions.js';
 import cargo from '../commands/cargo.js';
 import canal from '../commands/canal.js';
 import servidor from '../commands/servidor.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const commands = [cargo, canal, servidor];
 
@@ -109,6 +110,7 @@ function fixture() {
       },
     },
   };
+  setGuildBetaCache('100', true);
   return { fixture: createTestBot({ prefix: 'a.', commands, emoji, resources: resources as never }), calls, roles, channels };
 }
 

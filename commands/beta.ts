@@ -36,7 +36,7 @@ export default defineCommand({
         active ? palette.unstable : palette.primary,
         active
           ? 'O acesso antecipado está **ativo** neste servidor.\nQuer sair do canal beta e voltar ao canal normal?'
-          : 'O acesso antecipado está **desativado** neste servidor.\nQuer entrar no canal beta e receber recursos experimentais primeiro?',
+          : 'O acesso antecipado está **desativado** neste servidor.\nQuer entrar no canal beta e receber todos os recursos novos primeiro?\n\n⚠️ **Aviso:** recursos experimentais podem mudar, falhar ou causar perda de dados. Use por sua conta e risco.',
         `Reaja com ${CONFIRM_EMOJI} para confirmar ou ${CANCEL_EMOJI} para cancelar · expira em 60s`,
       )],
     });

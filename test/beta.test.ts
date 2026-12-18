@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestBot } from 'yuzuha/testing';
 import beta from '../commands/beta.js';
+import changelog from '../commands/changelog.js';
 import { emoji } from '../src/emoji.js';
 import {
   BETA_VARIABLE,
@@ -93,4 +94,19 @@ test('a.beta desativa o acesso antecipado com ✅ quando já está ativo', async
 test('a.beta exige servidor e permissão Gerenciar Servidor', () => {
   assert.equal(beta.guildOnly, true);
   assert.deepEqual(beta.permissions, ['ManageGuild']);
+});
+
+test('comandos novos recusam sem o a.beta ativo', async (t) => {
+  clearGuildBetaCache();
+  const fixture = createTestBot({
+    prefix: 'a.',
+    commands: [changelog],
+    emoji,
+    authorization: 'off',
+    resources: { messages: { clearReactions: async () => undefined, removeReaction: async () => undefined } },
+  });
+  t.after(clean(fixture));
+
+  assert.equal(await fixture.send('a.changelog'), 'guarded');
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /canal beta.*a\.beta/);
 });

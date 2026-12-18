@@ -21,6 +21,7 @@ import {
   scheduleDomainFusion,
   type LogFusionData,
 } from './guild-logs-fusion.js';
+import { guildBeta } from './guild-beta.js';
 
 export { LOG_CATEGORIES, LOG_CATEGORY_LABELS };
 export type { GuildLogsConfig, LogCategory };
@@ -483,6 +484,7 @@ export async function dispatchLog(
   sourceChannelId?: string | null,
 ): Promise<boolean> {
   if (!guildId || !transport) return false;
+  if (!(await guildBeta(guildId))) return false;
   const target = logDestination(await guildLogsConfig(guildId), category, sourceChannelId);
   return target ? sendLog(target, card) : false;
 }

@@ -15,6 +15,7 @@ import {
 import { guildPrefix } from '../src/guild-prefix.js';
 import { brand, prefix } from '../src/live.js';
 import { normalizeArg } from '../src/resolve.js';
+import { betaOnly } from '../src/guild-beta.js';
 
 const ON_RE = /^(on|ligar|ligado|ativar|ativo|enable|sim|true|1)$/i;
 const OFF_RE = /^(off|desligar|desligado|desativar|inativo|disable|n[aã]o|false|0)$/i;
@@ -64,6 +65,7 @@ export default defineCommand({
   guildOnly: true,
   permissions: Object.freeze(['ManageGuild']) as string[],
   cooldown: 3_000,
+  checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
   examples: Object.freeze([
     'logs #logs',
     'logs mensagens #log-mensagens',

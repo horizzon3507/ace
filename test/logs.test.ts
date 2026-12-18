@@ -35,6 +35,7 @@ import {
   rememberMessageForLogs,
   resetGuildLogsRuntime,
 } from '../src/guild-logs-engine.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const VAR = JSON.stringify(['guild', '100', 'logs']);
 
@@ -83,6 +84,7 @@ const channelResources: MockResourceOverrides = {
 };
 
 function makeBot(resources?: MockResourceOverrides) {
+  setGuildBetaCache('100', true);
   const fixture = createTestBot({ prefix: 'a.', commands: [logs], emoji, resources });
   bindGuildLogs(fixture.store);
   return fixture;

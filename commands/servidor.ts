@@ -1,5 +1,6 @@
 import { defineCommand } from 'yuzuha';
 import { runGuildAdmin } from '../src/admin.js';
+import { betaOnly } from '../src/guild-beta.js';
 
 export default defineCommand({
   name: 'servidor',
@@ -9,6 +10,7 @@ export default defineCommand({
   permissions: Object.freeze(['ManageGuild']) as string[],
   botPermissions: Object.freeze(['ManageGuild']) as string[],
   cooldown: 3_000,
+  checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
   examples: Object.freeze([
     'servidor nome Comunidade Ace',
     'servidor sistema #avisos',

@@ -20,6 +20,7 @@ import {
   stopNewbieRoleSweeper,
   sweepExpiredNewbieRoles,
 } from '../src/newbie-role.js';
+import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const VAR = JSON.stringify(['guild', '100', 'newbie_role']);
 
@@ -76,6 +77,7 @@ const hierarchy: MockResourceOverrides = {
 };
 
 function makeBot(resources?: MockResourceOverrides) {
+  setGuildBetaCache('100', true);
   const fixture = createTestBot({ prefix: 'a.', commands: [novato], emoji, resources });
   bindGuildNewbie(fixture.store);
   bindNewbieStore(fixture.store);
