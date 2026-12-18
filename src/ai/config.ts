@@ -19,11 +19,8 @@ export const DEFAULT_OPENAI_MODELS: AiModelMap = Object.freeze({
 });
 
 export const DEFAULT_CLASSIFIER_MODEL = '@cf/cloudflare/clef-flash';
-export const CEREBRAS_CHAT_COMPLETIONS_URL = 'https://api.cerebras.ai/v1/chat/completions';
-export const GROQ_CHAT_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
-export const NVIDIA_NIM_CHAT_COMPLETIONS_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-export const DEFAULT_CEREBRAS_MODEL = 'inkling-2-small';
-export const DEFAULT_GROQ_MODEL = OPENAI_COMPAT_DEFAULT_MODEL;
+export const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
+export const DEFAULT_NVIDIA_NIM_BASE_URL = 'https://integrate.api.nvidia.com/v1';
 export const DEFAULT_NVIDIA_NIM_MODEL = 'moonshotai/kimi-k3.1-pro';
 
 const MAX_TAVILY_KEYS = 5;
@@ -121,12 +118,16 @@ function readCredentialLists(env: Readonly<NodeJS.ProcessEnv>): {
   return { accountIds, apiTokens };
 }
 
+function normalizeBaseUrl(raw: string | undefined, fallback: string): string {
+  return (raw?.trim() || fallback).replace(/\/+$/, '');
+}
 
 function readOpenAiCredentials(
   env: Readonly<NodeJS.ProcessEnv>,
   provider: Exclude<AiProvider, 'cloudflare'>,
   keyNames: readonly string[],
-  model: string,
+  baseUrl: string,
+  model?: string,
 ): readonly AiCredential[] {
   const keys = pickCommaList(env, ...keyNames);
   return Object.freeze(
@@ -135,7 +136,8 @@ function readOpenAiCredentials(
         accountId: `${provider}-${index + 1}`,
         apiToken,
         provider,
-        model,
+        baseUrl,
+        ...(model !== undefined ? { model } : {}),
       }),
     ),
   );
@@ -145,23 +147,25 @@ function readProviderCredentials(env: Readonly<NodeJS.ProcessEnv>): {
   readonly credentials: readonly AiCredential[];
   readonly cloudflareCredentials: readonly AiCredential[];
 } {
-  const cerebrasModel = pickTrimmed(env, 'CEREBRAS_MODEL') ?? DEFAULT_CEREBRAS_MODEL;
-  const groqModel = pickTrimmed(env, 'GROQ_MODEL') ?? DEFAULT_GROQ_MODEL;
+  const groqBaseUrl = normalizeBaseUrl(
+    pickTrimmed(env, 'GROQ_BASE_URL', 'GROQ_API_BASE_URL'),
+    DEFAULT_GROQ_BASE_URL,
+  );
+  const nvidiaBaseUrl = normalizeBaseUrl(
+    pickTrimmed(env, 'NVIDIA_NIM_BASE_URL', 'NVIDIA_BASE_URL'),
+    DEFAULT_NVIDIA_NIM_BASE_URL,
+  );
+  const groq = readOpenAiCredentials(env, 'groq', ['GROQ_API_KEY'], groqBaseUrl);
   const nvidiaModel = pickTrimmed(env, 'NVIDIA_NIM_MODEL', 'NVIDIA_MODEL') ?? DEFAULT_NVIDIA_NIM_MODEL;
-  const cerebras = readOpenAiCredentials(env, 'cerebras', ['CEREBRAS_API_KEY'], cerebrasModel);
-  const groq = readOpenAiCredentials(env, 'groq', ['GROQ_API_KEY'], groqModel);
   const nvidia = readOpenAiCredentials(
     env,
     'nvidia',
     ['NVIDIA_NIM_API_KEY', 'NVIDIA_API_KEY'],
+    nvidiaBaseUrl,
     nvidiaModel,
   );
-
-  if (cerebras.length + groq.length + nvidia.length > 0) {
-    return {
-      credentials: Object.freeze([...cerebras, ...groq, ...nvidia]),
-      cloudflareCredentials: Object.freeze([]),
-    };
+  if (groq.length + nvidia.length > 0) {
+    return { credentials: Object.freeze([...groq, ...nvidia]), cloudflareCredentials: Object.freeze([]) };
   }
 
   const { accountIds, apiTokens } = readCredentialLists(env);
@@ -185,7 +189,6 @@ export function credentialProvider(credential: AiCredential): AiProvider {
 
 const PROVIDER_LABELS: Readonly<Record<AiProvider, string>> = Object.freeze({
   cloudflare: 'Cloudflare',
-  cerebras: 'Cerebras',
   groq: 'Groq',
   nvidia: 'NVIDIA NIM',
 });
@@ -215,7 +218,6 @@ export function summarizeAiProviders(credentials: readonly AiCredential[]): stri
 
 export function hasOpenAiCredential(env: Readonly<NodeJS.ProcessEnv>): boolean {
   return (
-    parseCommaList(env.CEREBRAS_API_KEY).length > 0 ||
     parseCommaList(env.GROQ_API_KEY).length > 0 ||
     parseCommaList(env.NVIDIA_NIM_API_KEY).length > 0 ||
     parseCommaList(env.NVIDIA_API_KEY).length > 0
@@ -243,7 +245,6 @@ export function loadAiConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): Ai
   const { credentials, cloudflareCredentials } = readProviderCredentials(env);
   const usesOpenAiProviders = credentials.some((credential) => credentialProvider(credential) !== 'cloudflare');
   const defaultModels = usesOpenAiProviders ? DEFAULT_OPENAI_MODELS : DEFAULT_MODELS;
-  const canUseCloudflareClassifier = cloudflareCredentials.length > 0;
 
   const gateway = pickTrimmed(env, 'CF_AI_GATEWAY', 'CLOUDFLARE_AI_GATEWAY');
   const brapiToken = pickTrimmed(env, 'BRAPI_TOKEN');
@@ -257,6 +258,7 @@ export function loadAiConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): Ai
   });
 
   const enabled = credentials.length > 0 && parseBoolean(env.ACE_AI_ENABLED, true);
+  const canUseCloudflareClassifier = cloudflareCredentials.length > 0;
 
   return Object.freeze({
     enabled,
@@ -306,7 +308,7 @@ function fnv1a64(input: string): string {
 
 export function configSignature(config: AiConfig): string {
   const credsPart = config.credentials
-    .map((cred) => `${credentialProvider(cred)}:${cred.accountId}:${cred.apiToken.length}:${fnv1a64(cred.apiToken)}:${cred.model ?? ""}`)
+    .map((cred) => `${credentialProvider(cred)}:${cred.accountId}:${cred.apiToken.length}:${fnv1a64(cred.apiToken)}:${cred.baseUrl ?? ''}:${cred.model ?? ''}`)
     .join(',');
   const gatewayPart = encodeURIComponent(config.gateway ?? '');
   return `v1|n=${config.credentials.length}|c=${credsPart}|g=${gatewayPart}|cd=${config.accountCooldownMs}`;

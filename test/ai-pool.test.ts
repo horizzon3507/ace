@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   AiPool,
+  buildChatCompletionsUrl,
+  buildOpenAiChatCompletionsUrl,
   buildWorkersAiUrl,
   parseRetryAfter,
   safeRedact,
@@ -51,6 +53,129 @@ test('buildWorkersAiUrl monta URL direta e via AI Gateway com encoding', () => {
     buildWorkersAiUrl('acc-1', 'meu gateway/prod'),
     'https://gateway.ai.cloudflare.com/v1/acc-1/meu%20gateway%2Fprod/workers-ai/v1/chat/completions',
   );
+});
+
+test('buildOpenAiChatCompletionsUrl normaliza endpoint OpenAI-compatível', () => {
+  assert.equal(
+    buildOpenAiChatCompletionsUrl('https://api.groq.com/openai/v1/'),
+    'https://api.groq.com/openai/v1/chat/completions',
+  );
+  assert.equal(
+    buildOpenAiChatCompletionsUrl('https://integrate.api.nvidia.com/v1/chat/completions'),
+    'https://integrate.api.nvidia.com/v1/chat/completions',
+  );
+  assert.equal(
+    buildChatCompletionsUrl({ accountId: 'groq-1', apiToken: 'key', provider: 'groq' }),
+    'https://api.groq.com/openai/v1/chat/completions',
+  );
+  assert.equal(
+    buildChatCompletionsUrl({ accountId: 'nvidia-1', apiToken: 'key', provider: 'nvidia' }),
+    'https://integrate.api.nvidia.com/v1/chat/completions',
+  );
+});
+
+test('Groq falha cai para NVIDIA NIM e a próxima requisição volta a priorizar Groq', async () => {
+  const seen: Array<{
+    url: string;
+    authorization: string;
+    model: string;
+    toolChoice: unknown;
+    hasParallelToolCalls: boolean;
+  }> = [];
+  let call = 0;
+  const fetchImpl: typeof fetch = async (input, init) => {
+    call += 1;
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      model?: string;
+      tool_choice?: unknown;
+      parallel_tool_calls?: boolean;
+    };
+    seen.push({
+      url: String(input),
+      authorization: new Headers(init?.headers).get('authorization') ?? '',
+      model: body.model ?? '',
+      toolChoice: body.tool_choice,
+      hasParallelToolCalls: body.parallel_tool_calls !== undefined,
+    });
+    if (call === 1) {
+      return jsonResponse({ error: { message: 'groq indisponível' } }, 500);
+    }
+    return jsonResponse(okContent(`resposta-${call}`), 200);
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'groq-1', apiToken: 'groq-secret', provider: 'groq' },
+      { accountId: 'nvidia-1', apiToken: 'nvidia-secret', provider: 'nvidia', model: 'moonshotai/kimi-k3.1-pro' },
+    ],
+    { fetchImpl, now: () => 1_000 },
+  );
+
+  const first = await pool.request({
+    model: 'openai/gpt-oss-20b',
+    messages: [{ role: 'user', content: 'oi' }],
+    tools: [{
+      type: 'function',
+      function: { name: 'weather', description: 'clima', parameters: { type: 'object' } },
+    }],
+    tool_choice: { type: 'function', function: { name: 'weather' } },
+    parallel_tool_calls: true,
+  });
+  assert.equal(first.accountIndex, 1);
+  assert.equal(first.model, 'moonshotai/kimi-k3.1-pro');
+  assert.deepEqual(seen.map((item) => item.url), [
+    'https://api.groq.com/openai/v1/chat/completions',
+    'https://integrate.api.nvidia.com/v1/chat/completions',
+  ]);
+  assert.deepEqual(seen.map((item) => item.authorization), [
+    'Bearer groq-secret',
+    'Bearer nvidia-secret',
+  ]);
+  assert.deepEqual(seen.map((item) => item.model), [
+    'openai/gpt-oss-20b',
+    'moonshotai/kimi-k3.1-pro',
+  ]);
+  assert.deepEqual(seen[0]?.toolChoice, { type: 'function', function: { name: 'weather' } });
+  assert.equal(seen[0]?.hasParallelToolCalls, true);
+  assert.equal(seen[1]?.toolChoice, 'required');
+  assert.equal(seen[1]?.hasParallelToolCalls, false);
+
+  const second = await pool.request({
+    model: 'openai/gpt-oss-20b',
+    messages: [{ role: 'user', content: 'de novo' }],
+  });
+  assert.equal(second.accountIndex, 0);
+  assert.equal(second.model, 'openai/gpt-oss-20b');
+  assert.equal(seen[2]?.url, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.equal(seen[2]?.model, 'openai/gpt-oss-20b');
+});
+
+test('erro 404 no provedor primário OpenAI-compatível também cai para o fallback', async () => {
+  const urls: string[] = [];
+  let call = 0;
+  const fetchImpl: typeof fetch = async (input) => {
+    call += 1;
+    urls.push(String(input));
+    if (call === 1) {
+      return jsonResponse({ error: { message: 'model not found' } }, 404);
+    }
+    return jsonResponse(okContent('fallback ok'), 200);
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'groq-1', apiToken: 'groq-secret', provider: 'groq' },
+      { accountId: 'nvidia-1', apiToken: 'nvidia-secret', provider: 'nvidia' },
+    ],
+    { fetchImpl, now: () => 1_000 },
+  );
+
+  const result = await pool.request({
+    model: 'openai/gpt-oss-20b',
+    messages: [{ role: 'user', content: 'oi' }],
+  });
+  assert.equal(result.accountIndex, 1);
+  assert.equal(urls.length, 2);
 });
 
 test('parseRetryAfter interpreta segundos, datas HTTP e aplica limite de 600s', () => {

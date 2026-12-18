@@ -1,7 +1,6 @@
 import {
-  CEREBRAS_CHAT_COMPLETIONS_URL,
-  GROQ_CHAT_COMPLETIONS_URL,
-  NVIDIA_NIM_CHAT_COMPLETIONS_URL,
+  DEFAULT_GROQ_BASE_URL,
+  DEFAULT_NVIDIA_NIM_BASE_URL,
   credentialProvider,
 } from './config.js';
 import type {
@@ -86,35 +85,37 @@ export function buildWorkersAiRunUrl(accountId: string, model: string, gateway?:
   return `https://api.cloudflare.com/client/v4/accounts/${encodedAccount}/ai/run/${cleanModel}`;
 }
 
+export function buildOpenAiChatCompletionsUrl(baseUrl: string): string {
+  const clean = baseUrl.trim().replace(/\/+$/, '');
+  if (clean.endsWith('/chat/completions')) return clean;
+  return `${clean}/chat/completions`;
+}
+
 export function buildChatCompletionsUrl(credential: AiCredential, gateway?: string): string {
   const provider = credentialProvider(credential);
-  if (provider === 'cerebras') return CEREBRAS_CHAT_COMPLETIONS_URL;
-  if (provider === 'groq') return GROQ_CHAT_COMPLETIONS_URL;
-  if (provider === 'nvidia') return NVIDIA_NIM_CHAT_COMPLETIONS_URL;
+  if (provider !== 'cloudflare' || credential.baseUrl) {
+    const fallbackBaseUrl = provider === 'groq' ? DEFAULT_GROQ_BASE_URL : DEFAULT_NVIDIA_NIM_BASE_URL;
+    return buildOpenAiChatCompletionsUrl(credential.baseUrl ?? fallbackBaseUrl);
+  }
   return buildWorkersAiUrl(credential.accountId, gateway);
 }
 
-function payloadForAccount(
-  payload: ChatCompletionPayload,
-  account: PreparedAccount,
-  effectiveModel: string,
-): ChatCompletionPayload {
+function payloadForAccount(payload: ChatCompletionPayload, account: PreparedAccount, effectiveModel: string): ChatCompletionPayload {
   if (account.provider === 'cloudflare') {
     return effectiveModel === payload.model ? payload : { ...payload, model: effectiveModel };
   }
-
-  const portable: {
+  const adapted: {
     -readonly [K in keyof ChatCompletionPayload]: ChatCompletionPayload[K];
   } = { ...payload, model: effectiveModel };
-  delete portable.chat_template_kwargs;
-
+  delete adapted.chat_template_kwargs;
   if (account.provider === 'nvidia') {
-    delete portable.parallel_tool_calls;
-    if (typeof portable.tool_choice === 'object') {
-      portable.tool_choice = 'required';
+    // @external O NIM do Kimi aceita auto/none/required, mas não tool_choice nomeado nem parallel_tool_calls.
+    delete adapted.parallel_tool_calls;
+    if (typeof adapted.tool_choice === 'object') {
+      adapted.tool_choice = 'required';
     }
   }
-  return portable;
+  return adapted;
 }
 
 export function parseRetryAfter(
@@ -721,7 +722,7 @@ export class AiPool {
       model,
       messages: [{ role: 'user', content: 'Respond only ok. /no_think' }],
       max_tokens: 8,
-      chat_template_kwargs: { enable_thinking: false },
+      ...(this.hasOpenAiProviders ? {} : { chat_template_kwargs: { enable_thinking: false } }),
     };
     const serializedBody = JSON.stringify(payload);
     const diagnostics: PoolAttemptDiagnostic[] = [];
@@ -751,10 +752,9 @@ export class AiPool {
   }
 
   private providerRank(provider: AiProvider): number {
-    if (provider === 'cerebras') return 0;
-    if (provider === 'groq') return 1;
-    if (provider === 'nvidia') return 2;
-    return 3;
+    if (provider === 'groq') return 0;
+    if (provider === 'nvidia') return 1;
+    return 2;
   }
 
   private selectAccountOrder(nowMs: number): number[] {

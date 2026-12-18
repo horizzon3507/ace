@@ -15,6 +15,8 @@ import {
 } from '../src/ai/client.js';
 import {
   DEFAULT_MODELS,
+  DEFAULT_OPENAI_MODELS,
+  OPENAI_COMPAT_DEFAULT_MODEL,
   configSignature,
   credentialConfigError,
   loadAiConfig,
@@ -284,6 +286,61 @@ describe('config.ts', () => {
     assert.equal(fallbackCfg.credentials[1]?.accountId, 'cf-acc-b');
   });
 
+  it('prioriza Groq, usa NVIDIA NIM como fallback e adota gpt-oss-20b em todos os perfis', () => {
+    const cfg = loadAiConfig({
+      GROQ_API_KEY: ' groq-key-1 , groq-key-2 ',
+      NVIDIA_NIM_API_KEY: 'nvidia-key-1',
+      CF_ACCOUNT_ID: 'cf-legacy',
+      CF_API_TOKEN: 'cf-token',
+    });
+
+    assert.equal(cfg.enabled, true);
+    assert.deepEqual(cfg.credentials, [
+      {
+        accountId: 'groq-1',
+        apiToken: 'groq-key-1',
+        provider: 'groq',
+        baseUrl: 'https://api.groq.com/openai/v1',
+      },
+      {
+        accountId: 'groq-2',
+        apiToken: 'groq-key-2',
+        provider: 'groq',
+        baseUrl: 'https://api.groq.com/openai/v1',
+      },
+      {
+        accountId: 'nvidia-1',
+        apiToken: 'nvidia-key-1',
+        provider: 'nvidia',
+        baseUrl: 'https://integrate.api.nvidia.com/v1',
+        model: 'moonshotai/kimi-k3.1-pro',
+      },
+    ]);
+    assert.deepEqual(cfg.models, DEFAULT_OPENAI_MODELS);
+    assert.equal(cfg.models.fast, OPENAI_COMPAT_DEFAULT_MODEL);
+    assert.equal(cfg.classifierEnabled, false);
+    assert.equal(cfg.gateway, undefined);
+  });
+
+  it('aceita NVIDIA_API_KEY como fallback isolado e ignora mismatch Cloudflare quando Groq está configurado', () => {
+    const cfg = loadAiConfig({
+      NVIDIA_API_KEY: 'nvidia-key',
+      NVIDIA_NIM_MODEL: 'z-ai/glm-5.3-flash',
+    });
+    assert.equal(cfg.enabled, true);
+    assert.equal(cfg.credentials.length, 1);
+    assert.equal(cfg.credentials[0]?.provider, 'nvidia');
+    assert.equal(cfg.credentials[0]?.model, 'z-ai/glm-5.3-flash');
+
+    const env = {
+      GROQ_API_KEY: 'groq-key',
+      CF_ACCOUNT_ID: 'acc-0,acc-1',
+      CF_API_TOKEN: 'tok-only-one',
+    };
+    assert.equal(credentialConfigError(env), undefined);
+    assert.equal(loadAiConfig(env).credentials[0]?.provider, 'groq');
+  });
+
   it('detecta mismatch entre CF_ACCOUNT_ID e CF_API_TOKEN via credentialConfigError e desabilita IA', () => {
     const envMismatch: NodeJS.ProcessEnv = {
       CF_ACCOUNT_ID: 'acc-0,acc-1',
@@ -405,8 +462,8 @@ describe('estado do agente', () => {
       const before = getSharedPool(config);
       assert.notEqual(getSharedPool(loadAiConfig(makeEnv(override))), before);
     }
-    const original = getSharedPool(loadAiConfig({ GROQ_API_KEY: 'key-1', GROQ_MODEL: 'modelo-1' }));
-    assert.notEqual(getSharedPool(loadAiConfig({ GROQ_API_KEY: 'key-1', GROQ_MODEL: 'modelo-2' })), original);
+    const original = getSharedPool(loadAiConfig({ NVIDIA_NIM_API_KEY: 'key-1', NVIDIA_NIM_MODEL: 'modelo-1' }));
+    assert.notEqual(getSharedPool(loadAiConfig({ NVIDIA_NIM_API_KEY: 'key-1', NVIDIA_NIM_MODEL: 'modelo-2' })), original);
   });
 
   it('expira a janela exatamente no limite, sem contabilizar tentativas bloqueadas', () => {
@@ -494,6 +551,17 @@ describe('client.ts', () => {
     assert.equal(beamPayload.reasoning_effort, 'medium');
     assert.equal(beamPayload.max_tokens, undefined);
     assert.equal(beamPayload.chat_template_kwargs, undefined);
+
+    const groqPayload = buildChatPayload({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'oi' }],
+      reasoningEffort: 'low',
+      maxTokens: 512,
+    });
+    assert.equal(groqPayload.max_tokens, 512);
+    assert.equal(groqPayload.reasoning_effort, 'low');
+    assert.equal(groqPayload.max_completion_tokens, undefined);
+    assert.equal(groqPayload.chat_template_kwargs, undefined);
   });
 
   it('parseCompletionEnvelope remove <think>...</think>, suporta envelope Workers AI e normaliza tool_calls', () => {

@@ -1,5 +1,5 @@
 import { defineCommand, embed } from 'yuzuha';
-import { loadAiConfig, summarizeAiProviders } from '../src/ai/config.js';
+import { credentialProvider, loadAiConfig, summarizeAiProviders } from '../src/ai/config.js';
 import {
   clearChannelMemory,
   clearGuildMemory,
@@ -252,7 +252,7 @@ export default defineCommand({
           },
         ],
         footer: {
-          text: `${aiConfig.credentials.length} conta(s) no pool · Gerenciar Servidor necessário para alterar`,
+          text: `${summarizeAiProviders(aiConfig.credentials) || 'sem credenciais'} no pool · Gerenciar Servidor necessário para alterar`,
         },
       });
 
@@ -262,6 +262,7 @@ export default defineCommand({
 
     if (action === 'modelos' || action === 'models' || action === 'modelo') {
       const aiConfig = loadAiConfig();
+      const nvidiaModel = aiConfig.credentials.find((credential) => credentialProvider(credential) === 'nvidia')?.model;
       const card = embed({
         color: brand.primary,
         title: `${ctx.emoji.commandline} Modelos e roteamento do Agente`,
@@ -281,7 +282,7 @@ export default defineCommand({
           {
             name: 'Limites e infraestrutura',
             value: [
-              `${ctx.emoji.dot} **Pool de IA**: ${summarizeAiProviders(aiConfig.credentials)} · gateway ${aiConfig.gateway ? 'ativo' : 'direto'}`,
+              `${ctx.emoji.dot} **Pool de IA**: ${summarizeAiProviders(aiConfig.credentials) || 'sem credenciais'} · gateway ${aiConfig.gateway ? 'ativo' : 'direto'}${nvidiaModel ? ` · NIM \`${shortModelName(nvidiaModel)}\`` : ''}`,
               `${ctx.emoji.dot} **Ferramentas**: \`calculate\`, \`weather\`, \`market_quote\`, \`sports\`, \`web_search\`, \`fetch_page\`, \`create_embed\`, \`render_canvas\``,
               `${ctx.emoji.dot} **Orçamento**: até \`${aiConfig.maxToolSteps}\` passos de tool · TTFT \`${Math.round(aiConfig.firstByteTimeoutMs / 1_000)}s\` · timeout \`${Math.round(aiConfig.requestTimeoutMs / 1_000)}s\``,
               `${ctx.emoji.dot} **Memória**: \`${aiConfig.maxMemoryTurns}\` turnos em RAM · TTL de canal \`${Math.round(aiConfig.memoryTtlMs / 60_000)}min\` · resumo \`${Math.round((aiConfig.memorySummaryTtlMs ?? 0) / 86_400_000)}d\` · memos \`${Math.round((aiConfig.memoryMemoTtlMs ?? 0) / 86_400_000)}d\` · Tavily: ${aiConfig.tavilyApiKeys.length} chave(s)`,

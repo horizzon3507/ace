@@ -1,5 +1,5 @@
 import type { Payload } from 'yuzuha';
-import { loadAiConfig, summarizeAiProviders } from '../ai/config.js';
+import { aiProviderNames, loadAiConfig, summarizeAiProviders } from '../ai/config.js';
 import { readGuildMemos } from '../ai/memory.js';
 import { guildAiConfig } from '../guild-ai.js';
 import { guildAutorole } from '../guild-autorole.js';
@@ -49,6 +49,7 @@ export function buildAiRuntimeSummary() {
   return {
     enabled: cfg.enabled,
     accountsCount: cfg.credentials.length,
+    providerLabel: aiProviderNames(cfg.credentials),
     providers: summarizeAiProviders(cfg.credentials),
     classifierEnabled: cfg.classifierEnabled,
     models: {

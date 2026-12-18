@@ -8,29 +8,29 @@
 
 # Ace
 
-Bot do Fluxer chamado Ace, feito em cima do Yuzuha: utilidades, moderação e prefixo por servidor.
+Bot do Fluxer chamado Ace, feito com Bun + Yuzuha: agente de IA, utilidades, moderação e prefixo por servidor.
 
 ## Rodar
 
-Precisa de Node 22.21 ou mais novo.
+Precisa de Bun 1.4.2 ou mais novo.
 
 ```sh
-npm install
+bun install
 cp .env.example .env
 ```
 
-Preencha `FLUXER_BOT_TOKEN` no `.env`. O `PREFIX` já vem como `a.`.
+Preencha `FLUXER_BOT_TOKEN` no `.env`. O `PREFIX` já vem como `a.`. Para o agente de IA, configure `GROQ_API_KEY` e, como fallback, `NVIDIA_NIM_API_KEY`.
 
 ```sh
-npm run dev        # CLI com recarga ao salvar
-npm start          # mesma CLI, sem recarga
-npm test           # suíte de testes
-npm run typecheck  # tsc --noEmit
-npm run check      # config, sem ler o .env
-npm run doctor     # diagnostico offline de ambiente e caches
+bun run dev        # CLI com recarga ao salvar
+bun start          # mesma CLI, sem recarga
+bun run test       # suíte de testes
+bun run typecheck  # tsc --noEmit
+bun run check      # config, sem ler o .env
+bun run doctor     # diagnostico offline de ambiente e caches
 ```
 
-Com `npm run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
+Com `bun run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
 
 ## Comandos
 
@@ -76,12 +76,14 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 
 ## Agente de IA (experimental `1.0.0-canary`)
 
-Na branch `canary`, o Ace traz um agente conversacional com ferramentas rodando preferencialmente em **Cerebras, Groq e NVIDIA NIM** (com **Cloudflare Workers AI** como alternativa) — sem comando dedicado por enquanto: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
+Na branch `canary`, o Ace traz um agente conversacional com ferramentas — sem comando dedicado para conversar: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
 
-- **Provedores com failover:** configure `CEREBRAS_API_KEY`, `GROQ_API_KEY` e/ou `NVIDIA_NIM_API_KEY` (listas separadas por vírgula). O pool prefere Cerebras, depois Groq, depois NVIDIA, rotacionando chaves do mesmo provedor com cooldown e `Retry-After`. Sem essas chaves, o modo Cloudflare continua usando `CF_ACCOUNT_ID` + `CF_API_TOKEN` em pares na mesma posição.
+- **Groq primeiro:** configure `GROQ_API_KEY` no `.env` (uma ou mais chaves separadas por vírgula). O modelo padrão na Groq é `openai/gpt-oss-20b` em todos os perfis, com `reasoning_effort` baixo para respostas rápidas.
+- **Fallback NVIDIA NIM:** configure `NVIDIA_NIM_API_KEY` (ou `NVIDIA_API_KEY`). Como o NIM removeu `openai/gpt-oss-20b`, o fallback usa `moonshotai/kimi-k3.1-pro` por padrão (configurável com `NVIDIA_NIM_MODEL`) e volta a priorizar a Groq nas próximas mensagens.
+- **Legado Cloudflare:** sem chaves Groq/NVIDIA, `CF_ACCOUNT_ID` + `CF_API_TOKEN` continuam ativando o modo Workers AI anterior.
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
 - **Memória com retenção e privacidade:** turnos recentes ficam em RAM por `ACE_AI_MEMORY_TTL_MS`; resumos persistidos expiram em 7 dias e memos em 90 dias por padrão (`ACE_AI_MEMORY_SUMMARY_TTL_MS` / `ACE_AI_MEMORY_MEMO_TTL_MS`). `a.agente limpar eu` remove memos pessoais, turnos atribuídos ao autor e resumos participativos; `a.agente limpar canal|servidor` exige Gerenciar Servidor.
-- **Sem credenciais:** se nenhuma chave Cerebras/Groq/NVIDIA nem par `CF_ACCOUNT_ID`/`CF_API_TOKEN` estiver definido, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
+- **Sem credenciais:** se nenhuma chave de IA estiver definida, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
 
 ## Website
 
@@ -89,10 +91,10 @@ O website multi-página (landing, catálogo de comandos, página do agente de IA
 
 ```sh
 cd website
-npm install
-npm run dev        # servidor local do site
-npm run build      # typecheck + build de produção
-npm run typecheck  # tsc sem gerar build
+bun install
+bun run dev        # servidor local do site
+bun run build      # typecheck + build de produção
+bun run typecheck  # tsc sem gerar build
 ```
 
 ## Dados

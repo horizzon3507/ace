@@ -81,13 +81,21 @@ const LEAKED_TOOL_CHATTER_START_RE =
 const LEAKED_TOOL_CHATTER_BODY_RE =
   /<\/?tool_call\b|"(?:tool_calls|arguments|mode|chartType|ops)"\s*:/i;
 
+function isReasoningModel(model: string): boolean {
+  return (
+    model.startsWith('@cf/openai/gpt-oss-') ||
+    model.startsWith('openai/gpt-oss-') ||
+    model.startsWith('moonshotai/kimi-')
+  );
+}
+
 export function maxTokensForProfile(profile: string, cap: number, model = ''): number {
   if (profile === 'ultra_fast') return Math.min(cap, 160);
   if (profile === 'fast') return Math.min(cap, 420);
   if (profile === 'agent') return Math.min(cap, 520);
   if (profile === 'deep') {
-    // @external Modelos OpenAI GPT-OSS contam reasoning interno dentro de max_tokens.
-    return model.startsWith('@cf/openai/gpt-oss-') ? Math.max(cap, 1_500) : Math.min(cap, 650);
+    // @external Modelos com reasoning interno contam esse raciocínio dentro de max_tokens.
+    return isReasoningModel(model) ? Math.max(cap, 1_500) : Math.min(cap, 650);
   }
   return cap;
 }
@@ -181,7 +189,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     primaryModel,
   );
   const canvasEnabled = activeToolNames.includes('render_canvas');
-  const isOpenAiReasoning = primaryModel.startsWith('@cf/openai/gpt-oss-');
+  const isReasoning = isReasoningModel(primaryModel);
   const elapsedCutoffMs = Math.max(config.requestTimeoutMs * 1.4, MIN_ELAPSED_CUTOFF_MS);
 
   let finalText = '';
@@ -208,7 +216,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
     const currentMaxTokens =
       canUseTools && canvasEnabled
         ? Math.max(stepMaxTokens, 1_300)
-        : canUseTools && !canvasEnabled && step === 0 && !isOpenAiReasoning
+        : canUseTools && !canvasEnabled && step === 0 && !isReasoning
           ? Math.min(stepMaxTokens, 320)
           : stepMaxTokens;
     const currentTimeoutMs =

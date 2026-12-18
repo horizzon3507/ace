@@ -363,18 +363,18 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Esta página é opcional. Você não precisa dela para usar o bot no Fluxer.",
         paragraphs: [
-          "Para o agente de IA responder, o bot precisa de uma chave de pelo menos um provedor: Cerebras, Groq, NVIDIA NIM ou Cloudflare Workers AI.",
-          "Você pode configurar uma ou várias chaves separadas por vírgula. O Ace escolhe automaticamente a ordem Cerebras, depois Groq, depois NVIDIA e usa a Cloudflare como alternativa.",
+          "Para o agente de IA responder, o bot precisa de uma chave: Groq é o provedor principal e NVIDIA NIM o fallback. Sem chaves Groq/NVIDIA, CF_ACCOUNT_ID e CF_API_TOKEN continuam ativando o modo legado Cloudflare Workers AI.",
+          "Você pode configurar uma ou várias chaves separadas por vírgula. Se todas as chaves Groq falharem, o Ace cai para a NVIDIA NIM e volta a priorizar a Groq nas próximas mensagens.",
           "Sem nenhuma chave, o agente fica desligado sem afetar os outros comandos do bot.",
         ],
         code: {
           title: ".env, agente de IA",
           copyLabel: "Copiar configuração do agente IA",
           content: [
-            "CEREBRAS_API_KEY=cb-chave-1,cb-chave-2",
-            "GROQ_API_KEY=gq-chave-1",
+            "GROQ_API_KEY=gq-chave-1,gq-chave-2",
             "NVIDIA_NIM_API_KEY=nv-chave-1",
-            "# CF_ACCOUNT_ID=account-1,account-2  # fallback sem chaves acima",
+            "NVIDIA_NIM_MODEL=moonshotai/kimi-k3.1-pro",
+            "# CF_ACCOUNT_ID=account-1,account-2  # legado sem chaves acima",
             "# CF_API_TOKEN=token-1,token-2",
             "TAVILY_API_KEY=tvly-chave-1,tvly-chave-2",
             "ACE_AI_MAX_CONCURRENT_AUTHORS=3",
@@ -391,14 +391,14 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "overrides-modelo",
         heading: "Trocar modelos (opcional)",
         paragraphs: [
-          "Se quiser usar modelos específicos, troque pelos nomes indicados abaixo. Com Cerebras, Groq ou NVIDIA, use os overrides de cada provedor; no modo Cloudflare, use os perfis ACE_AI_MODEL_*.",
+          "Se quiser usar modelos específicos, troque pelos nomes indicados abaixo. Com Groq/NVIDIA, use os overrides de cada provedor; no modo Cloudflare, use os perfis ACE_AI_MODEL_*.",
         ],
         table: {
           caption: "Variáveis de seleção de modelos",
           headers: ["Variável", "Modelo padrão"],
           rows: [
-            ["CEREBRAS_MODEL", "inkling-2-small"],
-            ["GROQ_MODEL", "openai/gpt-oss-20b"],
+            ["GROQ_BASE_URL", "https://api.groq.com/openai/v1"],
+            ["NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"],
             ["NVIDIA_NIM_MODEL", "moonshotai/kimi-k3.1-pro"],
             ["ACE_AI_CLASSIFIER_MODEL", "@cf/cloudflare/clef-flash"],
             ["ACE_AI_MODEL_ULTRA_FAST", "@cf/zai-org/glm-4.7-flash"],
@@ -412,9 +412,9 @@ export const DOCS_PAGES: readonly DocPage[] = [
           title: ".env, modelos",
           copyLabel: "Copiar overrides de modelos",
           content: [
-            "CEREBRAS_MODEL=inkling-2-small",
-            "GROQ_MODEL=openai/gpt-oss-20b",
             "NVIDIA_NIM_MODEL=moonshotai/kimi-k3.1-pro",
+            "GROQ_BASE_URL=https://api.groq.com/openai/v1",
+            "NVIDIA_NIM_BASE_URL=https://integrate.api.nvidia.com/v1",
             "ACE_AI_REASONING_EFFORT=low",
           ].join("\n"),
         },
@@ -486,7 +486,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Esta página é para quem tem experiência com terminal ou quer hospedar o Ace por conta própria. Para só usar o bot no Fluxer, veja Início rápido.",
         paragraphs: [
-          "Para rodar o bot localmente você precisa de Node 22.21 ou mais novo, Git e o token do bot no .env. Para rodar o site, precisa também do Bun.",
+          "Para rodar o bot localmente você precisa de Bun 1.4.2 ou mais novo, Git e o token do bot no .env.",
         ],
         bullets: [
           "O bot usa o framework Yuzuha 0.8 com recarga ao vivo em desenvolvimento.",
@@ -503,17 +503,17 @@ export const DOCS_PAGES: readonly DocPage[] = [
           content: [
             "git clone https://github.com/horizzon3507/ace.git",
             "cd ace",
-            "npm install",
+            "bun install",
             "cp .env.example .env",
-            "npm run dev",
+            "bun run dev",
           ].join("\n"),
         },
         bullets: [
-          "npm run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
-          "npm start sobe a CLI sem recarga ao vivo, como em produção.",
-          "npm run check valida os 31 comandos sem abrir conexão nem ler o .env.",
-          "npm run doctor faz um diagnóstico offline de ambiente e caches.",
-          "npm run typecheck e npm test validam tipos e a suíte automatizada.",
+          "bun run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
+          "bun start sobe a CLI sem recarga ao vivo, como em produção.",
+          "bun run check valida os 32 comandos sem abrir conexão nem ler o .env.",
+          "bun run doctor faz um diagnóstico offline de ambiente e caches.",
+          "bun run typecheck, bun run lint e bun run test validam tipos, comentários e a suíte automatizada.",
         ],
       },
       {
@@ -544,15 +544,16 @@ export const DOCS_PAGES: readonly DocPage[] = [
           title: "terminal, validação",
           copyLabel: "Copiar comandos de validação",
           content: [
-            "npm run check",
-            "npm run typecheck",
-            "npm test",
+            "bun run check",
+            "bun run typecheck",
+            "bun run lint",
+            "bun run test",
             "git status --short",
           ].join("\n"),
         },
         bullets: [
-          "npm run check mostra 31 comandos válidos e não lê o .env.",
-          "npm run doctor ajuda a diagnosticar Node, dependências e caches.",
+          "bun run check mostra 32 comandos válidos e não lê o .env.",
+          "bun run doctor ajuda a diagnosticar o ambiente, dependências e caches.",
           "O .env e o diretório data/ nunca devem entrar no Git.",
         ],
       },
@@ -1206,25 +1207,25 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "ambiente",
         heading: "Ambiente",
         paragraphs: [
-          "Precisa de Node 22.21 ou mais novo. Rode npm install, copie .env.example para .env e preencha FLUXER_BOT_TOKEN.",
+          "Precisa de Bun 1.4.2 ou mais novo. Rode bun install, copie .env.example para .env e preencha FLUXER_BOT_TOKEN.",
         ],
         code: {
           title: "ambiente",
           copyLabel: "Copiar comandos de ambiente",
-          content: "npm install\ncp .env.example .env",
+          content: "bun install\ncp .env.example .env",
         },
       },
       {
         id: "antes-de-commitar",
         heading: "Antes de commitar",
         paragraphs: [
-          "Os três precisam passar: npm run typecheck, npm test e npm run check. Os testes rodam com tsx --test sobre test/ (incluindo test/performance.test.ts).",
+          "Os quatro precisam passar: bun run typecheck, bun run lint, bun run test e bun run check. Os testes rodam com bun test --isolate sobre test/ (incluindo test/performance.test.ts).",
           "Metadados estáticos de comandos (aliases, permissions, botPermissions, examples, checks) devem usar arrays congelados (Object.freeze) e cooldown numérico em ms sempre que possível.",
         ],
         code: {
           title: "verificação",
           copyLabel: "Copiar verificações",
-          content: "npm run typecheck\nnpm test\nnpm run check",
+          content: "bun run typecheck\nbun run lint\nbun run test\nbun run check",
         },
       },
       {
@@ -1243,7 +1244,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "branches",
         heading: "Branches",
         paragraphs: [
-          "Desenvolva no canary, tudo local: commits e validação (npm run typecheck + npm test) ficam na máquina. Nada é pushado até o dono do repo pedir; aí vão as duas:",
+          "Desenvolva no canary, tudo local: commits e validação (bun run typecheck + bun run test) ficam na máquina. Nada é pushado até o dono do repo pedir; aí vão as duas:",
           "git push origin canary canary:main",
           "As duas branches seguem o mesmo histórico — o clone de produção observa main e o de homologação observa canary, e o deploy-watch de cada instância se atualiza quando a sua branch muda no GitHub.",
         ],
@@ -1265,7 +1266,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "hot-reload",
         heading: "Hot-reload",
         paragraphs: [
-          "Com npm run dev, salvar recarrega commands/ e os arquivos de runtime de src/ (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). yuzuha.config.ts, a CLI e o resto de src/ pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.",
+          "Com bun run dev, salvar recarrega commands/ e os arquivos de runtime de src/ (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). yuzuha.config.ts, a CLI e o resto de src/ pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.",
         ],
       },
     ],
@@ -1660,7 +1661,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "rodar-painel",
         heading: "Rodar o painel localmente",
         paragraphs: [
-          "A API do painel só sobe pelo CLI do bot, em npm run dev ou npm start; importar yuzuha.config.ts sozinho não inicia servidor. Por padrão ela escuta em 127.0.0.1:3480.",
+          "A API do painel só sobe pelo CLI do bot, em bun run dev ou bun start; importar yuzuha.config.ts sozinho não inicia servidor. Por padrão ela escuta em 127.0.0.1:3480.",
           "Em desenvolvimento, rode o site com bun run dev em website/ e use ACE_DASHBOARD_WEB_ORIGIN=http://localhost:5173. Em produção, rode bun run build e deixe a API servir website/dist na mesma origem.",
         ],
         code: {
@@ -1671,7 +1672,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
             "bun install",
             "bun run build",
             "cd ..",
-            "npm run dev",
+            "bun run dev",
           ].join("\n"),
         },
         bullets: [
@@ -2097,7 +2098,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "roteamento",
         heading: "Provedores, modelos e roteamento",
         paragraphs: [
-          "Com Cerebras, Groq ou NVIDIA, o roteador local escolhe perfil e ferramentas sem chamar o classificador. O pool prefere Cerebras, depois Groq, depois NVIDIA e usa essas chaves no lugar da Cloudflare.",
+          "Com Groq ou NVIDIA, o roteador local escolhe perfil e ferramentas sem chamar o classificador. O pool usa a Groq primeiro e cai para a NVIDIA NIM quando todas as chaves Groq falham.",
           "No modo Cloudflare, @cf/cloudflare/clef-flash analisa a mensagem em paralelo com a leitura de memória e escolhe entre ultra_fast, fast/agent e deep. O perfil fallback cobre falhas do modelo principal.",
           "Quando a intenção é visual, o agente força tool_choice para render_canvas e bloqueia respostas falsas caso nenhum PNG tenha sido realmente gerado.",
         ],
@@ -2277,11 +2278,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
           title: ".env, agente completo",
           copyLabel: "Copiar .env do agente",
           content: [
-            "# Provedores preferenciais",
-            "CEREBRAS_API_KEY=cb-chave-1,cb-chave-2",
-            "CEREBRAS_MODEL=inkling-2-small",
-            "GROQ_API_KEY=gq-chave-1",
-            "GROQ_MODEL=openai/gpt-oss-20b",
+            "# Provedores",
+            "GROQ_API_KEY=gq-chave-1,gq-chave-2",
             "NVIDIA_NIM_API_KEY=nv-chave-1",
             "NVIDIA_NIM_MODEL=moonshotai/kimi-k3.1-pro",
             "",
@@ -2328,7 +2326,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "modelos-provedores",
         heading: "Modelos e provedores",
         paragraphs: [
-          "O pool escolhe o provedor pela ordem Cerebras, Groq, NVIDIA e Cloudflare. Cada provedor pode ter várias chaves separadas por vírgula; erro 429 ou travamento antes do primeiro byte troca de conta.",
+          "O pool usa a Groq como primário e a NVIDIA NIM como fallback; sem essas chaves, entra o modo legado Cloudflare. Cada provedor pode ter várias chaves separadas por vírgula; erro 429 ou travamento antes do primeiro byte troca de conta.",
         ],
         table: {
           caption: "Perfis de modelo e padrões",
@@ -2342,7 +2340,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           ],
         },
         bullets: [
-          "Com Cerebras, Groq ou NVIDIA, use CEREBRAS_MODEL, GROQ_MODEL e NVIDIA_NIM_MODEL.",
+          "Com Groq ou NVIDIA, use GROQ_BASE_URL, NVIDIA_NIM_BASE_URL e NVIDIA_NIM_MODEL.",
           "No modo Cloudflare, use os overrides ACE_AI_MODEL_*.",
           "ACE_AI_CLASSIFIER_ENABLED=0 desliga o classificador no modo Cloudflare.",
           "ACE_AI_REASONING_EFFORT ajusta o esforço de raciocínio no modo Cloudflare.",
@@ -2371,7 +2369,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "solucao-problemas",
         heading: "Solução de problemas",
         bullets: [
-          "IA desativada: confira se existe CEREBRAS_API_KEY, GROQ_API_KEY, NVIDIA_NIM_API_KEY ou par CF_ACCOUNT_ID/CF_API_TOKEN no .env.",
+          "IA desativada: confira se existe GROQ_API_KEY, NVIDIA_NIM_API_KEY ou par CF_ACCOUNT_ID/CF_API_TOKEN no .env.",
           "Não responde no canal: veja se o agente está on no servidor e se o canal está na lista de canais permitidos.",
           "Responde devagar ou falha: confira cooldown, limites por minuto e o pool de chaves.",
           "Não responde em DM: confira ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY.",

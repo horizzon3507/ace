@@ -1,6 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Yuzuha } from 'yuzuha';
 import { emit, explain } from './cli-util.js';
@@ -11,6 +11,80 @@ import { classifyChange, RUNTIME_FILES, type ReloadKind } from './watch-plan.js'
 
 let reloadSeq = 0;
 
+async function rewriteSnapshotLiveImports(snapshotSrc: string, liveUrl: string): Promise<void> {
+  const entries = await readdir(snapshotSrc, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = join(snapshotSrc, entry.name);
+    if (entry.isDirectory()) {
+      await rewriteSnapshotLiveImports(path, liveUrl);
+      continue;
+    }
+    if (!entry.isFile() || !/\.(?:[cm]?js|ts|mts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
+    const text = await readFile(path, 'utf8');
+    const rewritten = text.replace(/(['"])\.\/live\.js\1/g, `'${liveUrl}'`);
+    if (rewritten !== text) await writeFile(path, rewritten, 'utf8');
+  }
+}
+
+export async function prepareRuntimeSnapshot(root: string, stamp: string): Promise<string> {
+  const cacheRoot = resolve(root, '.tmp', 'runtime');
+  const snapshotRoot = resolve(cacheRoot, stamp);
+  await mkdir(cacheRoot, { recursive: true });
+  await rm(snapshotRoot, { recursive: true, force: true });
+  await cp(resolve(root, 'src'), resolve(snapshotRoot, 'src'), { recursive: true });
+  await rewriteSnapshotLiveImports(
+    resolve(snapshotRoot, 'src'),
+    pathToFileURL(resolve(root, 'src/live.ts')).href,
+  );
+  return snapshotRoot;
+}
+
+async function pruneSnapshots(cacheRoot: string, keep: string): Promise<void> {
+  const stale = await readdir(cacheRoot).catch(() => [] as string[]);
+  await Promise.all(
+    stale
+      .filter((entry) => entry !== keep)
+      .map((entry) => rm(resolve(cacheRoot, entry), { recursive: true, force: true })),
+  );
+}
+
+async function pruneRuntimeSnapshots(root: string, keep: string): Promise<void> {
+  await pruneSnapshots(resolve(root, '.tmp', 'runtime'), keep);
+}
+
+async function pruneCommandSnapshots(root: string, keep: string): Promise<void> {
+  await pruneSnapshots(resolve(root, '.tmp', 'commands'), keep);
+}
+
+async function rewriteSnapshotSrcImports(root: string, snapshotCommandsPath: string): Promise<void> {
+  const entries = await readdir(snapshotCommandsPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = join(snapshotCommandsPath, entry.name);
+    if (entry.isDirectory()) {
+      await rewriteSnapshotSrcImports(root, path);
+      continue;
+    }
+    if (!entry.isFile() || !/\.(?:[cm]?js|ts|mts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
+    const text = await readFile(path, 'utf8');
+    const srcRel = relative(dirname(path), resolve(root, 'src')).replaceAll('\\', '/');
+    const rewritten = text.replace(/(['"])((?:\.\.\/)+src\/)/g, (_match, quote: string) => `${quote}${srcRel}/`);
+    if (rewritten !== text) await writeFile(path, rewritten, 'utf8');
+  }
+}
+
+export async function prepareCommandsSnapshot(root: string, commandsPath: string, stamp: string): Promise<string> {
+  const cacheRoot = resolve(root, '.tmp', 'commands');
+  const snapshotRoot = resolve(cacheRoot, stamp);
+  const commandsRel = relative(root, commandsPath);
+  const snapshotCommandsPath = resolve(snapshotRoot, commandsRel);
+  await rm(snapshotRoot, { recursive: true, force: true });
+  await mkdir(dirname(snapshotCommandsPath), { recursive: true });
+  await cp(commandsPath, snapshotCommandsPath, { recursive: true });
+  // @external Mantém src/live.js original: os wrappers recarregáveis e as stores ficam no mesmo módulo.
+  await rewriteSnapshotSrcImports(root, snapshotCommandsPath);
+  return snapshotCommandsPath;
+}
+
 function missingExport(file: string, name: string): Error {
   return new Error(`${file} não exportou '${name}'.`);
 }
@@ -18,8 +92,11 @@ function missingExport(file: string, name: string): Error {
 export async function refreshRuntime(root: string): Promise<void> {
   reloadSeq += 1;
   const stamp = `${Date.now().toString(36)}${reloadSeq.toString(36)}`;
-  const load = (file: string) => import(`${pathToFileURL(resolve(root, file)).href}?ace=${stamp}`);
-  const modules = Object.fromEntries(await Promise.all(RUNTIME_FILES.map(async (file) => [file, await load(file)] as const)));
+  const snapshotRoot = await prepareRuntimeSnapshot(root, stamp);
+  const load = (file: string) => import(pathToFileURL(resolve(snapshotRoot, file)).href);
+  const modules = Object.fromEntries(
+    await Promise.all(RUNTIME_FILES.map(async (file) => [file, await load(file)] as const)),
+  );
   const resolveMod = modules['src/resolve.ts'] as typeof import('./resolve.js');
   const { bindModeration } = modules['src/punish.ts'] as typeof import('./punish.js');
   const { emoji: nextEmoji } = modules['src/emoji.ts'] as typeof import('./emoji.js');
@@ -45,6 +122,7 @@ export async function refreshRuntime(root: string): Promise<void> {
   }
   installRuntime(runtimeFromModules(Object.values(modules), runModeration, brand));
   Object.assign(emoji, nextEmoji);
+  await pruneRuntimeSnapshots(root, stamp);
 }
 
 export function relativeChange(root: string, filename: string): string | undefined {
@@ -144,7 +222,12 @@ export async function applyChanges(root: string, bot: Yuzuha, commandsPath: stri
   }
   if (kinds.has('commands')) {
     try {
-      await bot.reload(commandsPath);
+      reloadSeq += 1;
+      const stamp = `${Date.now().toString(36)}${reloadSeq.toString(36)}`;
+      const snapshotCommandsPath = await prepareCommandsSnapshot(root, commandsPath, stamp);
+      // @external Bun ignora query strings no cache ESM; o snapshot em caminho único força reavaliação.
+      await bot.load(snapshotCommandsPath, true);
+      await pruneCommandSnapshots(root, stamp);
       const names = bot.listCommands().filter((command) => !command.hidden).map((command) => command.name).sort();
       emit('comandos', names.length ? names.join(', ') : 'nenhum');
     } catch (error) {

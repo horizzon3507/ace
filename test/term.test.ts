@@ -41,11 +41,11 @@ test('o painel lista conta, comandos e o que recarrega', () => {
   assert.match(text, /a\.ping\s+Latência do Ace\./);
   assert.match(text, /comandos, menção, prefixo, marca, cargo, kick\/ban e PREFIX/);
   assert.match(text, /yuzuha.config.ts, a cli e o token/);
-  assert.match(text, /ace 0\.1\.0 {3}yuzuha 0\.1\.7 {3}node v22\.13\.0/);
+  assert.match(text, /ace 0\.1\.0 {3}yuzuha 0\.1\.7 {3}runtime v22\.13\.0/);
   assert.equal(text.indexOf('a.hello'), text.lastIndexOf('a.hello'));
   assert.ok(text.indexOf('a.hello') < text.indexOf('a.ping'));
   assert.equal(text.includes('\x1b['), false);
-  assert.match(formatBanner({ ...panel, mode: 'start' }, false), /desligado \(npm run dev\)/);
+  assert.match(formatBanner({ ...panel, mode: 'start' }, false), /desligado \(bun run dev\)/);
   assert.match(formatConnecting('dev', false), /\[ACE\] {2}DEV {2}conectando ao Fluxer/);
 });
 
@@ -112,6 +112,7 @@ test('painel compacto agrupa comandos por categoria e mostra Agente IA e Painel 
     ai: {
       enabled: true,
       accounts: 2,
+      providerLabel: 'Groq + NVIDIA NIM',
       models: {
         ultraFast: 'gemma-4-26b-a4b-it',
         fast: 'glm-4.7-flash',
@@ -130,7 +131,7 @@ test('painel compacto agrupa comandos por categoria e mostra Agente IA e Painel 
   const plain = formatBanner(richPanel, false);
   assert.equal(plain.includes('\x1b['), false);
   assert.match(plain, /Agente IA/);
-  assert.match(plain, /● ativo · 2 contas Cloudflare/);
+  assert.match(plain, /● ativo · 2 credenciais Groq \+ NVIDIA NIM/);
   assert.match(plain, /gemma-4-26b-a4b-it · glm-4\.7-flash · gpt-oss-120b/);
   assert.match(plain, /classificador\s+● clef-flash/);
   assert.match(plain, /● Tavily \(2 chaves\)/);
@@ -198,6 +199,7 @@ test('formatStatusReport resume ambiente, comandos, IA e painel sem vazar segred
     ai: {
       enabled: true,
       accounts: 1,
+      providerLabel: 'Cloudflare',
       models: {
         ultraFast: 'gemma-4-26b-a4b-it',
         fast: 'glm-4.7-flash',
@@ -224,7 +226,7 @@ test('formatStatusReport resume ambiente, comandos, IA e painel sem vazar segred
   assert.match(text, /● FLUXER_BOT_TOKEN configurado/);
   assert.match(text, /● 27 visíveis · 1 oculto/);
   assert.match(text, /Moderação \(9\) · Informações \(11\) · Utilidades \(7\)/);
-  assert.match(text, /● ativo · 1 conta Cloudflare/);
+  assert.match(text, /● ativo · 1 credencial Cloudflare/);
   assert.match(text, /○ desligada \(sem TAVILY_API_KEY\)/);
   assert.match(text, /● AI Gateway · BRAPI_TOKEN/);
   assert.match(text, /● ativo · http:\/\/127\.0\.0\.1:3480/);

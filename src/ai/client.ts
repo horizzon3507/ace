@@ -324,7 +324,11 @@ function isReflectionBeamModel(model: string): boolean {
 }
 
 function isOpenAiReasoningModel(model: string): boolean {
-  return model.startsWith('@cf/openai/gpt-oss-');
+  return (
+    model.startsWith('@cf/openai/gpt-oss-') ||
+    model.startsWith('openai/gpt-oss-') ||
+    model.startsWith('moonshotai/kimi-')
+  );
 }
 
 function isQwenEffortModel(model: string): boolean {

@@ -50,7 +50,7 @@ A skill já traz o artefato pronto em `assets/estudio/ace-estudio.html`: um HTML
 Para regenerar no repositório:
 
 ```bash
-npm run build:estudio
+bun run build:estudio
 ```
 
 Gera `dist-estudio/ace-estudio.html`.

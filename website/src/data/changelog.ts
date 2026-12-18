@@ -12,10 +12,10 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     date: "19/11/2026",
     channel: "canary",
     summary:
-      "Agente de IA multi-provedor com Cerebras, Groq e NVIDIA NIM, fallback Cloudflare Workers AI, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Ace UI.",
+      "Agente de IA multi-provedor com Groq primário e NVIDIA NIM como fallback, Cloudflare Workers AI como legado, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Ace UI.",
     highlights: [
       "Atualização do framework yuzuha de 0.7.0 para 0.8.0.",
-      "Roteamento com preferência Cerebras, Groq e NVIDIA NIM; no modo Cloudflare, Clef Flash escolhe entre Gemma 4 26B A4B, GLM 4.7 Flash, Qwen e GPT-OSS.",
+      "Roteamento com Groq primário e NVIDIA NIM como fallback; no modo Cloudflare, Clef Flash escolhe entre Gemma 4 26B A4B, GLM 4.7 Flash, Qwen e GPT-OSS.",
       "Ferramenta render_canvas com @napi-rs/canvas para gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
       "Pool multi-chave por provedor com failover por primeiro byte e cooldown respeitando Retry-After.",
       "Concorrência de até 3 autores em paralelo e medidor de velocidade de input e output nos logs.",
@@ -29,7 +29,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     summary:
       "Migração para Yuzuha 0.7.0, caches LRU com coalescência concorrente e ampliação de testes.",
     highlights: [
-      "Ativação de memberCache, cacheSweepers, concurrency, owners e script npm run doctor.",
+      "Ativação de memberCache, cacheSweepers, concurrency, owners e script bun run doctor.",
       "Caches LRU para prefixos e autoroles, buildZip em alocação única e short-circuit de mensagens sem prefixo.",
       "Suítes dedicadas para moderação, mídias, paginador, resolvedores e regressão de performance.",
     ],

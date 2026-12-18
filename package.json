@@ -3,24 +3,24 @@
   "version": "1.0.0-canary.0",
   "private": true,
   "type": "module",
-  "description": "Bot do Fluxer com Yuzuha: prefixo a., comandos de utilidade e moderação.",
+  "description": "Bot do Fluxer com Bun + Yuzuha: agente de IA, utilidades e moderação.",
   "license": "AGPL-3.0-only",
   "engines": {
-    "node": ">=22.21.0"
+    "bun": ">=1.4.2"
   },
   "scripts": {
-    "start": "tsx src/cli.ts start",
-    "dev": "tsx src/cli.ts dev",
-    "status": "tsx src/cli.ts status",
-    "commands": "tsx src/cli.ts commands",
-    "check": "yuzuha check",
-    "doctor": "yuzuha doctor",
+    "start": "bun src/cli.ts start",
+    "dev": "bun src/cli.ts dev",
+    "status": "bun src/cli.ts status",
+    "commands": "bun src/cli.ts commands",
+    "check": "bun scripts/yuzuha-cli.mjs check",
+    "doctor": "bun scripts/yuzuha-cli.mjs doctor",
     "typecheck": "tsc --noEmit",
-    "lint": "node scripts/lint-comments.mjs",
-    "test": "tsx --test test/*.test.ts",
-    "brand:check": "node brand/scripts/check.mjs",
-    "build:estudio": "npm --prefix website run build:estudio",
-    "build:manual": "node brand/scripts/build-manual.mjs"
+    "lint": "bun scripts/lint-comments.mjs",
+    "test": "bun --env-file=/dev/null test --isolate",
+    "brand:check": "bun brand/scripts/check.mjs",
+    "build:estudio": "bun --cwd website run build:estudio",
+    "build:manual": "bun brand/scripts/build-manual.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.1",
@@ -29,7 +29,6 @@
   "devDependencies": {
     "@types/node": "^22.19.0",
     "pdfkit": "^0.21.0",
-    "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }
 }

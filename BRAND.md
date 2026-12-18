@@ -32,7 +32,7 @@ Este arquivo é o resumo executivo. A organização completa fica em [`brand/`](
 | Erro / offline | Error | `#E53E3E` |
 | Instável | Unstable | `#8C919A` |
 
-No código, nunca escreva o hex à mão: no bot importe `brand` de `src/brand.ts`; no site use `var(--ace-*)` / `aceBrandHex`. Rode `npm run brand:check`.
+No código, nunca escreva o hex à mão: no bot importe `brand` de `src/brand.ts`; no site use `var(--ace-*)` / `aceBrandHex`. Rode `bun run brand:check`.
 
 ## Páginas do site
 

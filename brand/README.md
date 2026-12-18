@@ -15,7 +15,7 @@ Fonte única e organização da marca. Duas skills cobrem as duas superfícies:
 | `skills/ace-bot/` | Skill do bot/personagem: referências (projeto, manual, cores, tipografia, expressões, movimento, vídeo, Fluxer), scripts, kit essencial, fontes, specs, tokens e Estúdio standalone. |
 | `skills/ace-website/` | Skill do site/UI: referências (projeto, manual, UI, páginas, escrita, Estúdio), fontes, tokens e Estúdio standalone. |
 | `docs/` | Fonte do manual de marca e do guia de skills. |
-| `scripts/check.mjs` | Verifica tokens ↔ CSS ↔ TS ↔ bot ↔ kit (`npm run brand:check`). |
+| `scripts/check.mjs` | Verifica tokens ↔ CSS ↔ TS ↔ bot ↔ kit (`bun run brand:check`). |
 
 ## Hierarquia de cores
 
@@ -32,7 +32,7 @@ Fonte única e organização da marca. Duas skills cobrem as duas superfícies:
 ## Verificação
 
 ```bash
-npm run brand:check
+bun run brand:check
 ```
 
 O `BRAND.md` na raiz é o resumo executivo; o manual em PDF fica em `kit/01-guia/`.

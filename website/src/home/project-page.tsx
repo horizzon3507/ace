@@ -30,7 +30,7 @@ const STACK = [
     note: "Este website: rotas por hash, páginas e documentação.",
   },
   {
-    name: "Cerebras, Groq e NVIDIA NIM",
+    name: "Groq e NVIDIA NIM",
     note: "Agente multi-provedor com pool de chaves, failover e Cloudflare como alternativa.",
   },
   {
@@ -46,7 +46,7 @@ const CONTRIB_STEPS = [
   },
   {
     title: "Rode as verificações",
-    body: "npm run typecheck, npm test e npm run check precisam passar antes de commitar.",
+    body: "bun run typecheck, bun run lint, bun run test e bun run check precisam passar antes de commitar.",
   },
   {
     title: "Commite no canary, local",
@@ -231,10 +231,11 @@ export function ProjectPage() {
 
               <pre className="code-panel">
                 <code>{`npm install
-npm run typecheck
-npm test
-npm run check
-npm run dev`}</code>
+bun run typecheck
+bun run lint
+bun run test
+bun run check
+bun run dev`}</code>
               </pre>
 
               <div className="branch-line">

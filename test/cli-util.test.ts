@@ -23,12 +23,12 @@ test('gatewayDetail traduz os erros do gateway', () => {
   assert.equal(gatewayDetail('4004'), null);
 });
 
-test('usage lidera com os scripts npm', () => {
+test('usage lidera com os scripts Bun', () => {
   const text = usage();
-  assert.match(text, /npm run dev/);
-  assert.match(text, /npm start/);
-  assert.match(text, /npm run check/);
-  assert.match(text, /npm test/);
+  assert.match(text, /bun run dev/);
+  assert.match(text, /bun start/);
+  assert.match(text, /bun run check/);
+  assert.match(text, /bun run test/);
 });
 
 test('clock formata HH:MM:SS sem depender de ICU', () => {
@@ -60,12 +60,12 @@ test('explain formata ConfigError, StoreError e TransportError da yuzuha 0.7.0 e
 
 test('usage inclui subcomandos status, commands e typecheck', () => {
   const text = usage();
-  assert.match(text, /npm run status/);
-  assert.match(text, /npm run commands/);
-  assert.match(text, /npm run typecheck/);
+  assert.match(text, /bun run status/);
+  assert.match(text, /bun run commands/);
+  assert.match(text, /bun run typecheck/);
 });
 
-test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora strings de 1 char', (t) => {
+test('redact mascara segredos extras (OAuth, provedores de IA, Tavily, Brapi) e ignora strings de 1 char', (t) => {
   const keys = [
     'FLUXER_BOT_TOKEN',
     'FLUXER_CLIENT_SECRET',
@@ -73,7 +73,9 @@ test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora
     'CLOUDFLARE_API_TOKEN',
     'TAVILY_API_KEY',
     'BRAPI_TOKEN',
-    'CEREBRAS_API_KEY', 'GROQ_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_NIM_API_KEY',
+    'GROQ_API_KEY',
+    'NVIDIA_NIM_API_KEY',
+    'NVIDIA_API_KEY',
   ] as const;
   const saved = new Map<string, string | undefined>(keys.map((key) => [key, process.env[key]]));
   t.after(() => {
@@ -89,14 +91,9 @@ test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora
   process.env.CLOUDFLARE_API_TOKEN = 'cf-alt-token';
   process.env.TAVILY_API_KEY = 'tvly-a1,tvly-b2';
   process.env.BRAPI_TOKEN = 'brapi-live-key';
-  process.env.CEREBRAS_API_KEY = 'cb-first, cb-second';
-  process.env.GROQ_API_KEY = 'groq-first';
-  process.env.NVIDIA_API_KEY = 'nv-first';
-  process.env.NVIDIA_NIM_API_KEY = 'bot-secret-999-extra';
-  assert.equal(
-    redact('cb-first cb-second groq-first nv-first bot-secret-999-extra'),
-    '[redacted] [redacted] [redacted] [redacted] [redacted]',
-  );
+  process.env.GROQ_API_KEY = 'gsk-a1,gsk-b2';
+  process.env.NVIDIA_NIM_API_KEY = 'nvapi-a1,nvapi-b2';
+  process.env.NVIDIA_API_KEY = 'nvidia-alt-key';
 
   const input = [
     'bot=bot-secret-999',
@@ -107,11 +104,16 @@ test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora
     'tv1=tvly-a1',
     'tv2=tvly-b2',
     'brapi=brapi-live-key',
+    'groq1=gsk-a1',
+    'groq2=gsk-b2',
+    'nim1=nvapi-a1',
+    'nim2=nvapi-b2',
+    'nim3=nvidia-alt-key',
     'keep=x',
   ].join(' ');
 
   assert.equal(
     redact(input),
-    'bot=[token] oauth=[redacted] cf1=[redacted] cf2=[redacted] cf3=[redacted] tv1=[redacted] tv2=[redacted] brapi=[redacted] keep=x',
+    'bot=[token] oauth=[redacted] cf1=[redacted] cf2=[redacted] cf3=[redacted] tv1=[redacted] tv2=[redacted] brapi=[redacted] groq1=[redacted] groq2=[redacted] nim1=[redacted] nim2=[redacted] nim3=[redacted] keep=x',
   );
 });
