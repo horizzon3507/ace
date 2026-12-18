@@ -58,6 +58,7 @@ Em todas elas o acento de UI continua Electric e o personagem continua Ace Blue.
 | `website/src/brand/fonts.css` | Carregamento das fontes. |
 | `website/src/home/ace-studio-panel.tsx` | Gerador do Estúdio: customização, timeline e exportação. |
 | `assets/fonts/` | Geist, Geist Mono e Geist Serif (WOFF2) + licenças OFL. |
+| `wrangler.jsonc` / `worker/index.ts` | Deploy do site na Cloudflare Workers: assets de `website/dist` e proxy `/api/*` para `ACE_API_ORIGIN`. |
 | `assets/tokens.json` | Cópia autocontida dos tokens oficiais. |
 | `assets/estudio/ace-estudio.html` | Estúdio completo standalone (HTML único, abre direto do disco). |
 | Skill irmã `ace-bot` | Bot/personagem (tipografia detalhada em `references/typography.md`). |
