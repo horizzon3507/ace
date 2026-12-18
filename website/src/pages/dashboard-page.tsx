@@ -81,6 +81,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
     loadSavedGuilds(),
   );
   const isLive = auth.authenticated;
+  const previewMode = import.meta.env.DEV && !isLive;
   const { server, section: activeSection } = dashboardRoute(hash);
   const queueRef = useRef<HTMLDivElement>(null);
   const selectableGuilds = isLive
@@ -932,7 +933,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
     return <DashboardSkeleton />;
   }
 
-  if (!isLive && (server === "entrar" || (server && ID_RE.test(server)) || (authError && !server))) {
+  if (!isLive && (!previewMode || server === "entrar" || (server && ID_RE.test(server)) || (authError && !server))) {
     return (
       <DashboardFrame>
         <AceCard variant="outline" className="ace-card-pad-lg ace-card-gap-lg">
@@ -959,7 +960,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
           ) : (
             <AceButton variant="outline" onClick={() => window.location.reload()}>Tentar novamente</AceButton>
           )}
-          <a className="ace-btn" data-slot="button" data-variant="ghost" data-size="md" href="#/dashboard"><span className="ace-btn-text">Voltar à prévia local</span></a>
+          {previewMode && <a className="ace-btn" data-slot="button" data-variant="ghost" data-size="md" href="#/dashboard"><span className="ace-btn-text">Voltar à prévia local</span></a>}
         </AceCard>
       </DashboardFrame>
     );

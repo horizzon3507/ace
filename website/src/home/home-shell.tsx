@@ -460,8 +460,8 @@ export function HomeShell({
                   </>
                 ) : (
                   <>
-                    <span className="dash-preview">Prévia local</span>
-                    <a className="dash-action" href="#/dashboard/entrar">Entrar<span> com Fluxer</span></a>
+                    {import.meta.env.DEV && <span className="dash-preview">Prévia local</span>}
+                    <a className="dash-action" href={import.meta.env.DEV ? "#/dashboard/entrar" : "/api/auth/login"}>Entrar<span> com Fluxer</span></a>
                   </>
                 )}
               </div>

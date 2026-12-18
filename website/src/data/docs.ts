@@ -452,7 +452,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "dashboard",
         heading: "Login do painel (opcional)",
         paragraphs: [
-          "Para usar o login real do painel, configure um aplicativo OAuth2 no Fluxer. FLUXER_CLIENT_SECRET é obrigatório apenas para o login; a prévia local funciona sem ele.",
+          "Para usar o login do painel, configure um aplicativo OAuth2 no Fluxer. FLUXER_CLIENT_SECRET é obrigatório apenas para o login; a prévia local só existe em desenvolvimento.",
         ],
         table: {
           caption: "Resumo das variáveis do painel",
@@ -521,7 +521,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "rodar-website",
         heading: "Rodar o website localmente",
         paragraphs: [
-          "O mesmo build serve a landing, o catálogo de comandos e o painel do servidor. O painel precisa da API do bot para o login OAuth2; sem ela, abre em prévia local.",
+          "O mesmo build serve a landing, o catálogo de comandos e o painel do servidor. O painel precisa da API do bot para o login OAuth2; em produção, sem login ele mostra a tela de entrada. A prévia local só existe em desenvolvimento.",
         ],
         code: {
           title: "terminal, website",
@@ -1478,7 +1478,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Painel do servidor",
     group: "Dashboard",
     summary:
-      "Como abrir o painel, alternar entre servidores e seções, usar a prévia local, entender as rotas e salvar configurações com segurança.",
+      "Como abrir o painel, alternar entre servidores e seções, usar a prévia local em desenvolvimento, entender as rotas e salvar configurações com segurança.",
     related: ["dashboard-acesso", "dashboard-autorole", "dashboard-novato", "dashboard-logs", "dashboard-agente"],
     sections: [
       {
@@ -1500,7 +1500,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
       },
       {
         id: "previa-local",
-        heading: "Prévia local sem login",
+        heading: "Prévia local (somente em desenvolvimento)",
         paragraphs: [
           "Quando a API do painel não está disponível ou você não entrou com o Fluxer, o painel abre em modo de prévia com dois servidores de exemplo: Comunidade Fluxer e Servidor de Testes.",
           "A prévia usa dados fictícios de canais, cargos, memórias, runtime de IA e fila de novatos. As alterações ficam só no localStorage do navegador, na chave ace-dashboard-guilds-v1, e nunca chegam ao bot.",
@@ -1508,7 +1508,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         bullets: [
           "Use a prévia para conhecer os módulos e testar a interface antes de configurar o login OAuth2.",
           "O botão Entrar com Fluxer na tela #/dashboard/entrar inicia o login real.",
-          "Ao sair da conta, o painel volta para a prévia local.",
+          "Ao sair da conta, o painel volta para a tela de login (ou para a prévia local em desenvolvimento).",
         ],
       },
       {
@@ -1617,7 +1617,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         paragraphs: [
           "O login usa OAuth2 do Fluxer com os escopos identify e guilds. Ao entrar, o painel pede permissão Gerenciar servidor e lista apenas os servidores em que você pode configurar o Ace.",
           "A sessão fica em um cookie HttpOnly, SameSite=Lax por 24 horas. O login e o callback têm limite de 40 tentativas por minuto por IP; gravações e testes de logs têm limites próprios.",
-          "Ao sair, o cookie de sessão é apagado e o painel volta à prévia local.",
+          "Ao sair, o cookie de sessão é apagado e o painel volta à tela de login (ou à prévia local em desenvolvimento).",
         ],
         bullets: [
           "Rotas do fluxo: /api/auth/login, /api/auth/callback e /api/auth/logout.",
@@ -1629,7 +1629,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "env",
         heading: "Variáveis de ambiente",
         paragraphs: [
-          "Defina as variáveis no .env do bot. Sem FLUXER_CLIENT_SECRET o login fica indisponível, mas a prévia local continua funcionando.",
+          "Defina as variáveis no .env do bot. Sem FLUXER_CLIENT_SECRET o login fica indisponível; a prévia local continua funcionando em desenvolvimento.",
         ],
         table: {
           caption: "Configuração do painel e do login",
