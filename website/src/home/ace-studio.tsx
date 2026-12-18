@@ -2,11 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { aceBrandHex } from "@/brand/ace-brand";
 import { aceRoundDoneRibbon, aceRoundWorkingRibbon, ribbonDash, shadeHex } from "./ace-round-studio";
 
-/* Ace Studio em SVG vetorial: esfera e olhos como paths/polígonos projetados
-   em 3D, olhar com spring, piscada e respiração. Nada de canvas rasterizado —
-   a borda da esfera é um <circle> e os olhos são <path> suaves em qualquer zoom.
-   Geometria herdada do Estúdio original em canvas (mesmos parâmetros).
-   Fonte das expressões: assets/brand/04-expressoes/ (arte oficial). */
 
 export type AceExpressionId =
   | "normal" | "feliz" | "sonolento" | "surpreso" | "pontos"
@@ -86,7 +81,6 @@ export const ACE_EXPRESSIONS: Record<AceExpressionId, (s: number) => Poly[]> = {
   indiferente: () => cap(RU, HH * 0.75, Math.PI / 2),
   erro: () => [...stk([[-0.1, -0.1], [0.1, 0.1]]), ...stk([[0.1, -0.1], [-0.1, 0.1]])],
   instavel: (s) => (s < 0 ? stk([[-0.17, -0.02], [0.17, -0.02]], 0.05) : stk([[-0.12, 0.06], [0.12, 0.06]], 0.05)),
-  // working mantém os mesmos olhos do normal; a diferença é a faixa ao redor.
   working: () => cap(RU, HH),
 };
 
@@ -105,8 +99,6 @@ export const ACE_EXPRESSION_USAGE: Record<AceExpressionId, string> = {
   working: "Trabalhando; aguardando resposta",
 };
 
-/* Rótulos em português do Estúdio. Os ids internos ficam (geometria intacta);
-   só o nome exibido muda: irritado → Preocupado, triste → Irritado. */
 const EXPRESSION_LABEL_OVERRIDES: Partial<Record<AceExpressionId, string>> = {
   irritado: "Preocupado",
   triste: "Irritado",
@@ -126,20 +118,16 @@ const POSE: Record<AcePoseId, readonly [number, number, number]> = {
   fro: [0.3, 0.24, -0.18],
 };
 
-/* ViewBox lógico 0–100: a esfera ocupa R=44 no centro; os olhos são projetados
-   da mesma forma 3D do Estúdio original, mas emitidos como <path> vetorial. */
 const VB = 100;
 const VIEW_PAD = 18;
 const CENTER = VB / 2;
 const SPHERE_R = 44;
 
-/* Faixa do working (mesma geometria/ritmo do round studio). */
 const WORKING_RIBBON_R = 48;
 const WORKING_RIBBON_WIDTH = 4.2;
 const WORKING_RIBBON_COUNT = 4;
 const WORKING_RIBBON_SEED = 1337;
 
-/* Marcas do molde open-bot-avatar: unit = menor lado do corpo, 34..78. */
 const MARK_UNIT = Math.min(78, Math.max(34, SPHERE_R * 2));
 const f2 = (n: number) => {
   const v = Math.round(n * 100) / 100;
@@ -151,7 +139,6 @@ const capsule = (w: number, h: number) => {
   return `M${f2(-r)} ${f2(-y)}A${f2(r)} ${f2(r)} 0 0 1 ${f2(r)} ${f2(-y)}L${f2(r)} ${f2(y)}A${f2(r)} ${f2(r)} 0 0 1 ${f2(-r)} ${f2(y)}Z`;
 };
 
-/** Volta 360° que começa e termina na pose signature, com respiro nas pontas. */
 const spin360 = (age: number, cycle: number): number => {
   const p = (((age % cycle) + cycle) % cycle) / cycle;
   const k = Math.min(1, Math.max(0, (p - 0.12) / 0.76));
@@ -376,32 +363,22 @@ export type AceStudioProps = {
   readonly color: string;
   readonly gazeMode: AceGazeMode;
   readonly gaze: readonly [number, number];
-  /** Pisca uma vez quando o valor muda (timestamp); 0 = sem piscada forçada. */
   readonly blinkAt?: number;
-  /** Segura os olhos fechados enquanto true (sobrepõe a piscada automática). */
   readonly blinkHeld?: boolean;
   readonly pose: AcePoseId;
   readonly blink: boolean;
   readonly breathe: boolean;
-  /** Gesto do corpo: "excited" salta; "sleepy" inclina e estreita os olhos. */
   readonly gesture?: "excited" | "sleepy" | null;
-  /** Velocidade do olhar: normal ou fast (2× mais rápido). */
-  readonly lookSpeed?: "normal" | "fast";
-  /** Estado do bot: thinking/blocked cedem o corpo à marca; working/done vestem fitas. */
+  readonly lookSpeed?: "slow" | "normal" | "fast";
   readonly state?: AceStudioState;
-  /** Corpo parado: sem olhar automático, balanço ou respiração; pisca só se blink/blinkAt pedir. */
   readonly still?: boolean;
-  /** Margem do viewBox em unidades (padrão do estúdio; 0 para ícones/avatares). */
   readonly pad?: number;
-  /** Imagem decorativa (sem role/aria-label, aria-hidden). */
   readonly decorative?: boolean;
   readonly size?: number;
   readonly className?: string;
-  /** Arrastar no palco move o olhar (só no modo manual). */
   readonly onGazeChange?: (gaze: readonly [number, number]) => void;
 };
 
-/** Ace vivo em SVG: spring de olhar, piscada a cada 3–6s, respiração sutil. */
 export function AceStudioSvg({
   expression,
   color,
@@ -493,7 +470,6 @@ export function AceStudioSvg({
     };
     window.addEventListener("pointermove", onPointerMove);
 
-    // Arrastar no palco (modo manual): o olhar segue o dedo/cursor, com spring.
     let dragging = false;
     let dragId: number | null = null;
     const dragGaze = (e: PointerEvent) => {
@@ -511,7 +487,7 @@ export function AceStudioSvg({
       if (modeRef.current !== "man") return;
       dragging = true;
       dragId = e.pointerId;
-      try { svg.setPointerCapture(e.pointerId); } catch { /* captura indisponível: move com o dedo mesmo */ }
+      try { svg.setPointerCapture(e.pointerId); } catch {}
       dragGaze(e);
     };
     const onDragMove = (e: PointerEvent) => { if (dragging && e.pointerId === dragId) dragGaze(e); };
@@ -519,7 +495,7 @@ export function AceStudioSvg({
       if (e.pointerId !== dragId) return;
       dragging = false;
       dragId = null;
-      try { svg.releasePointerCapture(e.pointerId); } catch { /* já liberado */ }
+      try { svg.releasePointerCapture(e.pointerId); } catch {}
     };
     svg.addEventListener("pointerdown", onPointerDown);
     svg.addEventListener("pointermove", onDragMove);
@@ -561,10 +537,8 @@ export function AceStudioSvg({
       const g = gazeRef.current;
       const p = propsRef.current;
       const speed = p.lookSpeed;
-      const rate = speed === "normal" ? 1 : 2;
+      const rate = speed === "slow" ? 0.5 : speed === "normal" ? 1 : 2;
       if (modeRef.current === "auto") {
-        // Olhar visível: vai até 0.85 pra direita, meia volta pra esquerda (-0.425)
-        // e um pouco mais de amplitude pra cima/baixo (±0.5).
         const ta = t * rate;
         st.tgt = [0.2125 + 0.6375 * Math.sin(ta * 1.2), Math.sin(ta * 0.86) * 0.5];
       } else if (modeRef.current === "man") st.tgt = [g[0], g[1]];
@@ -575,7 +549,6 @@ export function AceStudioSvg({
         st.g[i]! += st.v[i]! * dt;
       }
       if (t > st.nb) { st.bt = t; st.nb = t + 3 + Math.random() * 3; }
-      // Piscada: automática (3–6s), forçada (blinkAt novo) ou segurada (blinkHeld).
       const forced = p.blinkAt > 0 ? Math.max(0, 1 - (performance.now() - p.blinkAt) / 220) : 0;
       const stillNow = reduce || p.still;
       const auto = !reduce && p.blink && t - st.bt < 0.2 ? 0.5 - 0.5 * Math.cos((TAU * (t - st.bt)) / 0.2) : 0;
@@ -619,7 +592,6 @@ export function AceStudioSvg({
     };
     wakeRef.current = start;
 
-    // Pausa quando o palco sai da tela (economiza bateria/CPU em páginas longas).
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
         visible = entries[0]?.isIntersecting ?? true;
@@ -666,7 +638,6 @@ export function AceStudioSvg({
     wakeRef.current();
   }, [blinkAt, blinkHeld, state, gesture, expression, pose, gazeMode, gaze, blink, breathe, lookSpeed, still]);
 
-  // Teclado no palco (modo manual): setas movem o olhar em passos de 0.1.
   const onKeyDown = (e: React.KeyboardEvent<SVGSVGElement>) => {
     if (gazeMode !== "man" || !onGazeChange) return;
     const step = e.shiftKey ? 0.25 : 0.1;
@@ -802,7 +773,6 @@ export type AceIdleSvgProps = {
   readonly still?: boolean;
 };
 
-/** Ace parado no idle, com a expressão padrão (normal), na base geométrica do estúdio. */
 export function AceIdleSvg({
   expression = "normal",
   color = aceBrandHex.blue,

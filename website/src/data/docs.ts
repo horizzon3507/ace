@@ -78,6 +78,10 @@ export const DOC_GROUPS = [
     label: "Agente",
     description: "O que é o agente de IA e como configurar tudo nele.",
   },
+  {
+    label: "Projeto",
+    description: "Licença, manual de marca, Estúdio, uitests, segurança e como contribuir.",
+  },
 ] as const;
 
 export type DocGroup = (typeof DOC_GROUPS)[number]["label"];
@@ -96,22 +100,6 @@ export type DocPage = {
   readonly summary: string;
   readonly sections: readonly DocSection[];
   readonly related?: readonly string[];
-};
-
-export type ChangelogRelease = {
-  readonly version: string;
-  readonly date: string;
-  readonly channel: "canary" | "stable" | "alpha";
-  readonly summary: string;
-  readonly highlights: readonly string[];
-};
-
-export type AiDemoScenario = {
-  readonly id: string;
-  readonly title: string;
-  readonly prompt: string;
-  readonly reply: string;
-  readonly followUps: readonly string[];
 };
 
 export const DOCS_PAGES: readonly DocPage[] = [
@@ -1060,7 +1048,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
   {
     slug: "marca",
     title: "Manual de marca",
-    group: "Primeiros passos",
+    group: "Projeto",
     summary:
       "Resumo oficial de BRAND.md: geometria da esfera, paleta Ace Blue e Canary Orange, tipografia, voz e onde ficam os assets.",
     related: ["inicio", "agente-ia"],
@@ -1069,12 +1057,14 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "simbolo",
         heading: "Regras do símbolo",
         paragraphs: [
-          "O Ace é uma esfera chapada com dois olhos e sem boca. Toda a expressividade vem dos olhos, que permanecem sempre em Eye White (#F1F1F1).",
+          "O Ace é uma esfera chapada com dois olhos e sem boca. Toda a expressividade vem dos olhos, que permanecem sempre em Ace Eye (#F1F1F1).",
           "A variante Ace Canary troca apenas a família azul por Canary Orange (#F5841F), mantendo as cores de estado idênticas.",
         ],
         bullets: [
           "Esfera inteira, sem boca, sem contorno, sem sombra e sem degradê na marca.",
           "A cor da esfera indica o estado: azul é o Ace padrão; verde, vermelho e cinza são online, erro e instável.",
+          "Electric (#165DF5) é a cor da interface (site, docs, dashboard e componentes); Ace Blue (#648DE5) é a do personagem, bot, embeds, emojis, arte, motion e vídeo.",
+          "Canary, Online, Error e Unstable são cores específicas: só no próprio cenário, nunca protagonistas de anúncios nem do rosto do bot.",
           "No código do bot, importe tokens de src/brand.ts em vez de escrever hex manualmente.",
         ],
       },
@@ -1082,7 +1072,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "cores",
         heading: "Paleta oficial",
         paragraphs: [
-          "Este website utiliza o sistema de design próprio Ace UI, com o Ace Blue (#648DE5) como cor principal e contraste mínimo WCAG AA em tema claro e tema escuro.",
+          "Este website utiliza o sistema de design próprio Ace UI: Electric (#165DF5) é a cor de ação da interface (site, docs, dashboard e componentes), Ace Blue (#648DE5) é a cor do personagem/bot e da arte, e o branco de complemento é a base de superfície. Contraste mínimo WCAG AA em tema claro e tema escuro.",
         ],
         table: {
           caption: "Cores oficiais do manual de marca do Ace",
@@ -1090,7 +1080,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           rows: [
             ["Ace padrão", "Ace Blue", "#648DE5"],
             ["Ace Canary", "Canary Orange", "#F5841F"],
-            ["Olhos", "Eye White", "#F1F1F1"],
+            ["Olhos", "Ace Eye", "#F1F1F1"],
             ["Fundo escuro e texto", "Ink", "#171717"],
             ["Online", "Online", "#34B878"],
             ["Erro e offline", "Error", "#E53E3E"],
@@ -1112,17 +1102,371 @@ export const DOCS_PAGES: readonly DocPage[] = [
         ],
       },
       {
+        id: "estudio",
+        heading: "Estúdio",
+        paragraphs: [
+          "O Estúdio do Ace é o gerador completo da marca: personalize expressão, estado, cor da esfera, fundo, pose, gesto, olhar, velocidade, tamanho e formato; monte uma timeline com keyframes de expressão e olhar; e exporte SVG, PNG, WebP, GIF, APNG, vídeo, folha de expressões ou JSON da configuração.",
+          "O artefato standalone também pode ser aberto direto do disco (ace-estudio.html), sem depender do site.",
+        ],
+      },
+      {
         id: "assets",
         heading: "Assets e manual completo",
         paragraphs: [
-          "O resumo fica em BRAND.md. O manual completo está em assets/brand/01-guia/ace-manual-de-marca.pdf, com a variante laranja em assets/brand/canary/01-guia/ace-canary-manual-de-marca.pdf.",
+          "O resumo fica em BRAND.md. O manual completo está em brand/kit/01-guia/ace-manual-de-marca.pdf, com a variante laranja em brand/kit/canary/01-guia/ace-canary-manual-de-marca.pdf.",
         ],
         bullets: [
-          "assets/brand/02-logo/: logo em SVG e PNG.",
-          "assets/brand/03-cores/: paleta e tokens em CSS, JSON, TXT e PNG.",
-          "assets/brand/04-expressoes/: as 15 expressões.",
-          "assets/brand/08-emojis/: emojis 512×512 para o Fluxer.",
-          "assets/brand/canary/: o mesmo kit na variante Ace Canary.",
+          "brand/kit/02-logo/: logo em SVG e PNG.",
+          "brand/kit/03-cores/: paleta e tokens em CSS, JSON, TXT e PNG.",
+          "brand/kit/04-expressoes/: as 11 expressões.",
+          "brand/kit/08-emojis/: emojis 512×512 para o Fluxer.",
+          "brand/kit/canary/: o mesmo kit na variante Ace Canary.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "seguranca",
+    title: "Segurança",
+    group: "Projeto",
+    summary:
+      "Como reportar vulnerabilidades em particular, versões suportadas e o que já está aplicado no bot.",
+    related: ["marca", "moderacao", "agente-ia"],
+    sections: [
+      {
+        id: "reportar",
+        heading: "Reportar uma vulnerabilidade",
+        paragraphs: [
+          "O Ace modera servidores e conversa por menção ou DM. Falhas que afetam permissões (lock e unlock, kick e ban) ou expõem canais e dados são tratadas como vulnerabilidade, com correção prioritária.",
+          "Não abra issue pública. Use um dos canais abaixo; o relato fica restrito entre você e o autor até a correção ser publicada.",
+        ],
+        bullets: [
+          "GitHub → aba Security → Report a vulnerability (recomendado; privado por padrão): https://github.com/horizzon3507/ace/security/advisories/new",
+          "GitHub → aba Security, para avisos publicados e o formulário de reporte: https://github.com/horizzon3507/ace/security",
+          "DM para o autor no Fluxer (horizzon3507), se preferir.",
+        ],
+      },
+      {
+        id: "o-que-incluir",
+        heading: "O que incluir no reporte",
+        bullets: [
+          "Comando ou fluxo afetado: cite o caminho exato, como a.lock, a.ban, uma menção ao Ace ou uma mensagem direta.",
+          "O que aconteceu: descreva o comportamento observado e o que deveria acontecer no lugar.",
+          "Passos para reproduzir: inclua o servidor, os cargos e as permissões envolvidas, de forma que outra pessoa consiga repetir.",
+          "Logs relevantes: anexe apenas o trecho necessário. Nunca envie tokens, chaves ou dados pessoais.",
+        ],
+      },
+      {
+        id: "versoes",
+        heading: "Versões e tempo de resposta",
+        paragraphs: [
+          "O projeto está em desenvolvimento ativo. Só a versão mais recente na branch main recebe correções de segurança.",
+        ],
+        table: {
+          caption: "Versões que recebem correções de segurança",
+          headers: ["Versão", "Suporte"],
+          rows: [["main", "Sim · versão mais recente"]],
+        },
+        bullets: [
+          "Prioridade sobre features: correções de vulnerabilidade passam na frente de qualquer trabalho novo.",
+          "Resposta o quanto antes, com o que já se sabe e o próximo passo.",
+          "Correção antes da menção pública: a correção sai na main antes de qualquer nota no changelog ou aviso aberto.",
+          "Versões anteriores não recebem correções retroativas.",
+        ],
+      },
+      {
+        id: "dia-a-dia",
+        heading: "O que já está aplicado no bot",
+        bullets: [
+          "Menor privilégio: antes de qualquer ação de moderação, o Ace valida a hierarquia de cargos do autor e do próprio bot; kick, ban, lock e unlock não passam por cima de quem está acima.",
+          "Anti-SSRF no fetch_page: a ferramenta que lê páginas bloqueia IPs privados e redes locais, para que o agente não seja usado como ponte para a rede interna.",
+          "Logs com redaction: chaves de IA, tokens Tavily e FLUXER_BOT_TOKEN passam por redaction automática e nunca aparecem nos logs.",
+          "Limites operacionais do agente: até 3 autores conversando em paralelo, cooldown de 5 s por usuário, 8 requisições por minuto por usuário e 24 por minuto por servidor.",
+          "Moderação é superfície sensível: falhas que afetam permissões ou expõem canais e dados são tratadas como vulnerabilidade, não como bug comum de interface.",
+        ],
+      },
+      {
+        id: "arquivo",
+        heading: "Política no repositório",
+        paragraphs: [
+          "A política completa também fica em SECURITY.md no repositório: https://github.com/horizzon3507/ace/blob/main/SECURITY.md",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "contribuir",
+    title: "Contribuir",
+    group: "Projeto",
+    summary:
+      "Ambiente, verificações, commits, branches e o passo a passo para criar um comando novo.",
+    related: ["inicio", "seguranca"],
+    sections: [
+      {
+        id: "ambiente",
+        heading: "Ambiente",
+        paragraphs: [
+          "Precisa de Node 22.21 ou mais novo. Rode npm install, copie .env.example para .env e preencha FLUXER_BOT_TOKEN.",
+        ],
+        code: {
+          title: "ambiente",
+          copyLabel: "Copiar comandos de ambiente",
+          content: "npm install\ncp .env.example .env",
+        },
+      },
+      {
+        id: "antes-de-commitar",
+        heading: "Antes de commitar",
+        paragraphs: [
+          "Os três precisam passar: npm run typecheck, npm test e npm run check. Os testes rodam com tsx --test sobre test/ (incluindo test/performance.test.ts).",
+          "Metadados estáticos de comandos (aliases, permissions, botPermissions, examples, checks) devem usar arrays congelados (Object.freeze) e cooldown numérico em ms sempre que possível.",
+        ],
+        code: {
+          title: "verificação",
+          copyLabel: "Copiar verificações",
+          content: "npm run typecheck\nnpm test\nnpm run check",
+        },
+      },
+      {
+        id: "commits",
+        heading: "Commits",
+        bullets: [
+          "Um commit por mudança lógica, no estilo breakable-commits.",
+          "Prefixos: feat:, fix:, refactor:, test:, docs:, chore:, build:.",
+          "Cada commit precisa ser pequeno, revisável e deixar o projeto funcionando.",
+          "Mensagens em pt-BR no infinitivo, como o histórico — feat: comando uptime, fix: rejeita prefixo com espaco.",
+          "Nada de wip, commit vazio ou dois assuntos no mesmo commit.",
+          ".env, data/ e qualquer segredo nunca entram.",
+        ],
+      },
+      {
+        id: "branches",
+        heading: "Branches",
+        paragraphs: [
+          "Desenvolva no canary, tudo local: commits e validação (npm run typecheck + npm test) ficam na máquina. Nada é pushado até o dono do repo pedir; aí vão as duas:",
+          "git push origin canary canary:main",
+          "As duas branches seguem o mesmo histórico — o clone de produção observa main e o de homologação observa canary, e o deploy-watch de cada instância se atualiza quando a sua branch muda no GitHub.",
+        ],
+      },
+      {
+        id: "novo-comando",
+        heading: "Novo comando",
+        bullets: [
+          "commands/nome.ts com defineCommand — name, description, aliases, cooldown, e guildOnly/permissions/botPermissions quando couber.",
+          "Textos em pt-BR, emojis via emoji de src/emoji.ts — resolva dentro do run() para o hot-reload pegar; emoji novo entra como chave nova nesse arquivo.",
+          "Asset, embed ou moderação? Reuse os runners de src/ (replyUserAsset, replyGuildAsset, replyAsset, runModeration) em vez de duplicar fetch/reply.",
+          "Registre o nome no categories de commands/ajuda.ts, senão o comando cai em Outros.",
+          "Teste em test/ no padrão dos existentes (createTestBot de yuzuha/testing).",
+          "Bullet na versão em desenvolvimento do CHANGELOG.md — adições entram; edições e fixes de adições, não.",
+          "Linha na tabela de comandos do README.md.",
+        ],
+      },
+      {
+        id: "hot-reload",
+        heading: "Hot-reload",
+        paragraphs: [
+          "Com npm run dev, salvar recarrega commands/ e os arquivos de runtime de src/ (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). yuzuha.config.ts, a CLI e o resto de src/ pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "licenca",
+    title: "Licença",
+    group: "Projeto",
+    summary:
+      "O Ace é distribuído sob a GNU Affero General Public License v3.0 (AGPL-3.0-only): o que você pode fazer, o que precisa manter e o que muda ao oferecer o bot como serviço em rede.",
+    related: ["marca", "contribuir"],
+    sections: [
+      {
+        id: "resumo",
+        heading: "Resumo em português",
+        paragraphs: [
+          "O código do bot, o website e a documentação estão no mesmo repositório e são distribuídos sob a GNU Affero General Public License v3.0 (AGPL-3.0-only). O texto oficial, em inglês, está no arquivo LICENSE e prevalece em caso de dúvida: https://github.com/horizzon3507/ace/blob/main/LICENSE",
+          "Esta página é uma explicação em português dos pontos principais, não uma tradução jurídica oficial.",
+        ],
+      },
+      {
+        id: "liberdades",
+        heading: "O que você pode fazer",
+        bullets: [
+          "Usar o Ace para qualquer finalidade, inclusive comercial.",
+          "Estudar o código e adaptá-lo às suas necessidades.",
+          "Modificar o projeto e distribuir cópias das versões originais ou modificadas.",
+          "Cobrar pela distribuição ou pelo suporte, desde que mantenha os direitos e as obrigações da licença.",
+        ],
+      },
+      {
+        id: "obrigacoes",
+        heading: "O que a licença exige",
+        bullets: [
+          "Manter o aviso de copyright e a licença junto das cópias distribuídas.",
+          "Disponibilizar o código-fonte correspondente, sob a mesma AGPL-3.0, a quem receber uma cópia do software.",
+          "Indicar claramente as alterações feitas no código.",
+          "Não remover avisos de licença nem impor restrições adicionais ao que a AGPL garante.",
+          "Se você oferecer o software como serviço em rede, disponibilizar o código-fonte correspondente aos usuários desse serviço (artigo 13 da AGPL).",
+        ],
+      },
+      {
+        id: "rede",
+        heading: "Serviço em rede",
+        paragraphs: [
+          "A AGPL foi criada para proteger a liberdade também quando o software roda em servidores. Quem altera e distribui o projeto, ou o oferece como serviço em rede, mantém o código aberto sob a mesma licença.",
+          "No Ace, isso vale para o bot rodando em um servidor do Fluxer e para qualquer versão modificada do website ou da API.",
+        ],
+      },
+      {
+        id: "garantias",
+        heading: "Sem garantia",
+        bullets: [
+          "O software é distribuído no estado em que se encontra, sem garantia expressa ou implícita.",
+          "Os autores e contribuidores não se responsabilizam por danos decorrentes do uso do software.",
+          "A licença concede direitos de uso, estudo, modificação e distribuição; não há garantia de adequação a um uso específico.",
+        ],
+      },
+      {
+        id: "texto-oficial",
+        heading: "Texto oficial",
+        paragraphs: [
+          "Leia a licença completa em LICENSE no repositório: https://github.com/horizzon3507/ace/blob/main/LICENSE",
+          "Copyright (C) 2026 horyworks / horizzon3507. O projeto está em desenvolvimento ativo; a versão mais recente na branch main recebe correções.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "termos",
+    title: "Termos e condições",
+    group: "Projeto",
+    summary:
+      "Regras de uso do bot Ace no Fluxer, do painel e do website, incluindo moderação, agente de IA experimental, disponibilidade e licença.",
+    related: ["privacidade", "licenca", "seguranca"],
+    sections: [
+      {
+        id: "uso",
+        heading: "Uso do Ace",
+        paragraphs: [
+          "O Ace é um bot para o Fluxer disponibilizado por horizzon3507. Ao convidar o bot para um servidor, usar o painel ou acessar o website, você concorda com estes termos e com os termos e políticas do próprio Fluxer, que continuam valendo para a sua conta e o seu servidor.",
+          "O bot é fornecido como está, sem garantia de disponibilidade contínua, ausência de erros ou adequação a um objetivo específico. O uso é por sua conta e risco.",
+        ],
+      },
+      {
+        id: "moderacao",
+        heading: "Moderação e permissões",
+        bullets: [
+          "O Ace executa ações de moderação (como kick, ban, timeout, lock, unlock, clear e purge) somente dentro das permissões que você e o Fluxer concederam ao bot.",
+          "Quem configura e usa comandos de moderação é responsável pelas ações tomadas no servidor, incluindo a hierarquia de cargos e as permissões dos autores.",
+          "O Ace não substitui as regras do Fluxer nem a moderação humana; falhas de configuração são de responsabilidade de quem administra o servidor.",
+        ],
+      },
+      {
+        id: "agente",
+        heading: "Agente de IA (experimental)",
+        paragraphs: [
+          "O agente de IA responde a menções, replies e mensagens diretas quando configurado com provedores compatíveis. É um recurso experimental: respostas podem estar incorretas, incompletas ou desatualizadas e não devem ser tratadas como aconselhamento profissional.",
+          "O agente possui limites de concorrência, cooldown e requisições por usuário e por servidor. O uso abusivo, tentativas de burlar limites ou de usar as ferramentas para acessar redes internas são proibidos.",
+        ],
+      },
+      {
+        id: "uso-aceitavel",
+        heading: "Uso aceitável",
+        bullets: [
+          "Não use o Ace para spam, assédio, conteúdo ilegal, coleta de dados de terceiros sem autorização ou qualquer atividade que viole as regras do Fluxer ou a legislação aplicável.",
+          "Não tente explorar falhas de permissão, injeção de prompts ou ferramentas do agente para obter acesso indevido. Reporte vulnerabilidades em particular pela página de Segurança.",
+          "O uso do bot e do painel pode ser limitado ou suspenso em caso de abuso, risco à segurança ou descumprimento destes termos.",
+        ],
+      },
+      {
+        id: "disponibilidade",
+        heading: "Disponibilidade e mudanças",
+        paragraphs: [
+          "O projeto está em desenvolvimento ativo (versão canary) e pode mudar, ganhar ou perder recursos, comandos e integrações sem aviso prévio. Correções de segurança e atualizações saem primeiro na branch main.",
+          "Estes termos podem ser atualizados para refletir mudanças no bot, no painel ou na legislação. A versão vigente fica sempre nesta página.",
+        ],
+      },
+      {
+        id: "licenca",
+        heading: "Licença e propriedade",
+        paragraphs: [
+          "O código do bot, do website e da documentação é distribuído sob a GNU Affero General Public License v3.0 (AGPL-3.0-only). Os termos de uso não substituem nem restringem os direitos concedidos pela licença; veja a página de Licença para o resumo em português.",
+          "A marca Ace, o personagem e os assets visuais seguem o Manual de marca e podem ser usados conforme as regras de identidade descritas nele.",
+        ],
+      },
+      {
+        id: "contato",
+        heading: "Contato",
+        paragraphs: [
+          "Dúvidas sobre estes termos podem ser enviadas ao autor pelo GitHub: https://github.com/horizzon3507/ace",
+          "Vulnerabilidades de segurança devem ser reportadas em particular, conforme a página de Segurança.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "privacidade",
+    title: "Privacidade",
+    group: "Projeto",
+    summary:
+      "Quais dados o Ace processa no bot, no agente de IA e no painel, por quanto tempo ficam guardados e como solicitar remoção.",
+    related: ["termos", "seguranca", "agente-ia"],
+    sections: [
+      {
+        id: "dados-bot",
+        heading: "Dados processados pelo bot",
+        bullets: [
+          "Conteúdo de mensagens necessário para executar comandos, menções, replies e mensagens diretas ao agente de IA.",
+          "Configurações do servidor: prefixo, autorole, cargos por reação, cargo de novato, canais de logs, configurações do agente e cargos/canais criados ou editados por comandos.",
+          "Identificadores do Fluxer (servidor, canal, usuário, cargo e mensagem) usados para executar ações, registrar auditoria e responder.",
+        ],
+      },
+      {
+        id: "armazenamento",
+        heading: "Onde fica guardado",
+        paragraphs: [
+          "As configurações do bot ficam no armazenamento local do Yuzuha, no diretório de dados da instância (pasta data/), sob o nome ace. O token do bot e as chaves de IA ficam em variáveis de ambiente (.env) e não são versionados.",
+          "O Ace não vende dados, não cria perfis publicitários e não compartilha dados com terceiros além do necessário para operar o bot e as integrações configuradas.",
+        ],
+      },
+      {
+        id: "agente-memoria",
+        heading: "Agente de IA e memória",
+        bullets: [
+          "Turnos recentes de conversa ficam em memória RAM e expiram por ACE_AI_MEMORY_TTL_MS.",
+          "Resumos persistidos expiram em 7 dias por padrão (ACE_AI_MEMORY_SUMMARY_TTL_MS) e memos em 90 dias (ACE_AI_MEMORY_MEMO_TTL_MS).",
+          "a.agente limpar eu remove memos pessoais, turnos atribuídos ao autor e resumos participativos; a.agente limpar canal ou a.agente limpar servidor exigem permissão de Gerenciar Servidor.",
+          "Quando o agente usa ferramentas externas (clima, bolsa, esportes, pesquisa web, leitura de páginas), os dados necessários à consulta podem ser enviados ao provedor correspondente. O agente fica desativado se nenhuma chave de provedor estiver configurada.",
+        ],
+      },
+      {
+        id: "logs",
+        heading: "Logs e auditoria",
+        paragraphs: [
+          "Servidores podem configurar canais de logs para mensagens, membros, moderação, servidor e voz. Esses registros ficam no próprio Fluxer, no canal escolhido pelo servidor.",
+          "Tokens, chaves de IA e FLUXER_BOT_TOKEN passam por redaction automática e não aparecem nos logs do bot.",
+        ],
+      },
+      {
+        id: "painel",
+        heading: "Painel e website",
+        bullets: [
+          "O painel usa login OAuth2 do Fluxer para identificar sua conta e os servidores em que você pode administrar o bot; a sessão fica no seu navegador.",
+          "O website é estático e guarda apenas preferências locais do navegador, como o tema claro/escuro e o tema do Estúdio.",
+          "A API do painel é iniciada pelo CLI da instância e usa as configurações do servidor para exibir e salvar os módulos.",
+        ],
+      },
+      {
+        id: "retencao",
+        heading: "Retenção e exclusão",
+        paragraphs: [
+          "Configurações do servidor permanecem enquanto o bot estiver no servidor ou até serem alteradas/removidas por um administrador. Memórias do agente seguem os prazos acima ou podem ser apagadas pelos comandos de limpeza.",
+          "Para pedir a remoção de dados de uma instância ou esclarecer dúvidas, fale com o autor pelo GitHub: https://github.com/horizzon3507/ace",
+        ],
+      },
+      {
+        id: "seguranca",
+        heading: "Segurança",
+        paragraphs: [
+          "O Ace aplica menor privilégio, valida hierarquia de cargos, bloqueia IPs privados na leitura de páginas (anti-SSRF) e limita o uso do agente. Falhas que afetam permissões ou expõem dados devem ser reportadas em particular pela página de Segurança.",
         ],
       },
     ],
@@ -1141,12 +1485,12 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Você não precisa programar para usar o painel. Se você não vai hospedar o bot, ignore a página Login e hospedagem.",
         paragraphs: [
-          "O painel fica em #/dashboard (o alias #/painel também funciona). O cabeçalho mostra o servidor atual, o seletor de servidores, o botão de tema e o link para esta documentação.",
-          "O menu lateral divide o painel em Visão geral, Prefixo e os módulos Agente, Autorole, Novato e Logs. Cada módulo exibe um ponto verde quando está ativo no servidor.",
+          "O painel fica em #/dashboard (o alias #/painel também funciona). A barra superior mostra a marca, o botão de menu no celular e as ações (Documentação, tema e conta).",
+          "O menu lateral reúne o seletor de servidores, Visão geral, Prefixo e os módulos Agente, Autorole, Novato, Logs e Cargos por Reação.",
           "Na tela Meus servidores (#/dashboard/servidores), a busca filtra pelo nome. Você só vê servidores em que tem a permissão Gerenciar servidor; servidores onde o Ace ainda não está aparecem em Adicionar Ace com o convite já apontando para o servidor.",
         ],
         bullets: [
-          "Rotas diretas: #/dashboard/<id>/overview, general, ai, autorole, newbie e logs.",
+          "Rotas diretas: #/dashboard/<id>/overview, general, ai, autorole, newbie, logs e reactionrole.",
           "A fila de novatos também abre direto em #/dashboard/<id>/newbie/fila.",
           "O título da aba segue o padrão Seção · Servidor · Ace.",
           "O botão de tema alterna entre claro e escuro e é salvo no navegador.",
@@ -1173,7 +1517,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           title: "Comunidade Fluxer",
           subtitle: "Visão geral do servidor",
           stats: [
-            { label: "Módulos ativos", value: "4 / 4" },
+            { label: "Módulos ativos", value: "5 / 5" },
             { label: "Canais de texto", value: "7" },
             { label: "Cargos disponíveis", value: "5" },
             { label: "Novatos na fila", value: "2" },
@@ -1183,6 +1527,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
             { label: "Autorole", detail: "Cargos para pessoas e bots", state: "on" },
             { label: "Novato", detail: "@Novato por 24h", state: "on" },
             { label: "Logs", detail: "#logs · 4 categorias", state: "on" },
+            { label: "Cargos por Reação", detail: "1 painel · 2 ligações", state: "on" },
           ],
         },
         paragraphs: [
@@ -1210,8 +1555,24 @@ export const DOCS_PAGES: readonly DocPage[] = [
             ["#/dashboard/<id>/newbie", "Cargo temporário de novato."],
             ["#/dashboard/<id>/newbie/fila", "Fila de remoção do cargo de novato."],
             ["#/dashboard/<id>/logs", "Logs de auditoria."],
+            ["#/dashboard/<id>/reactionrole", "Cargos por Reação por mensagem."],
           ],
         },
+      },
+      {
+        id: "reaction-role",
+        heading: "Cargos por Reação",
+        paragraphs: [
+          "O módulo Cargos por Reação liga emojis de mensagens a cargos. Quem reagir recebe o cargo; ao tirar a reação, perde o cargo. O mesmo sistema está disponível pelo comando a.reactionrole.",
+          "Cada painel é uma mensagem identificada pelo ID, com o canal escolhido no seletor e uma lista de ligações de emoji para cargo. O canal pode ser de texto, anúncio ou de voz, inclusive o chat de canais de voz. O cargo sai do seletor de cargos; o campo ID manual do cargo atende casos fora da lista. O painel mostra o nome quando o cargo está disponível.",
+          "Ao salvar, o Ace reage na mensagem com cada emoji configurado e retira a reação quando uma ligação é removida. O mesmo acontece pelo comando a.reactionrole.",
+        ],
+        bullets: [
+          "Até 25 mensagens com cargos por reação por servidor e até 20 ligações por mensagem.",
+          "Use um emoji único por ligação na mesma mensagem.",
+          "O bot precisa de Gerenciar Cargos e Adicionar Reações para aplicar as reações.",
+          "Reagir entrega o cargo e tirar a reação remove; se a mesma pessoa ainda tiver outra reação ligada ao mesmo cargo, o cargo fica.",
+        ],
       },
       {
         id: "salvar",
@@ -1578,7 +1939,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           ],
         },
         paragraphs: [
-          "O módulo Logs registra eventos do servidor em canais de texto. O canal padrão atende todas as categorias ativas que não tenham um canal dedicado.",
+          "O módulo Logs registra eventos do servidor em canais de texto, anúncios ou de voz (usando o chat do canal de voz). O canal padrão atende todas as categorias ativas que não tenham um canal dedicado.",
           "As categorias monitoradas são Mensagens (edições e exclusões), Membros (entradas, saídas, apelidos e cargos), Moderação (banimentos, expulsões e punições), Servidor (canais e cargos criados ou editados) e Voz (entradas, saídas e trocas de call).",
         ],
         bullets: [
@@ -1596,7 +1957,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         bullets: [
           "O contador no cabeçalho mostra quantas categorias têm canal dedicado.",
           "Na prévia local, os canais vêm de um servidor de exemplo; no modo real, a lista vem do Fluxer.",
-          "Canais precisam ser de texto ou anúncio e pertencer ao servidor.",
+          "Canais precisam ser de texto, anúncio ou de voz e pertencer ao servidor.",
         ],
       },
       {
@@ -1664,7 +2025,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "Limites e erros comuns",
         bullets: [
           "Sem canal padrão ou dedicado ativo, a validação recusa ligar os logs.",
-          "Canal informado precisa ser de texto ou anúncio do mesmo servidor.",
+          "Canal informado precisa ser de texto, anúncio ou de voz do mesmo servidor.",
           "O Ace precisa de permissão para enviar mensagens e embeds no canal de logs.",
           "Logs desligados preservam a configuração; use a.logs reset ou Desligar para limpar.",
         ],
@@ -2110,123 +2471,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Limpar memórias pede confirmação porque a ação é permanente.",
         ],
       },
-    ],
-  },
-];
-
-export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
-  {
-    version: "v1.0.0-canary.0",
-    date: "19/11/2026",
-    channel: "canary",
-    summary:
-      "Agente de IA multi-provedor com Cerebras, Groq e NVIDIA NIM, fallback Cloudflare Workers AI, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Ace UI.",
-    highlights: [
-      "Atualização do framework yuzuha de 0.7.0 para 0.8.0.",
-      "Roteamento com preferência Cerebras, Groq e NVIDIA NIM; no modo Cloudflare, Clef Flash escolhe entre Gemma 4 26B A4B, GLM 4.7 Flash, Qwen e GPT-OSS.",
-      "Ferramenta render_canvas com @napi-rs/canvas para gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
-      "Pool multi-chave por provedor com failover por primeiro byte e cooldown respeitando Retry-After.",
-      "Concorrência de até 3 autores em paralelo e medidor de velocidade de input e output nos logs.",
-      "Website multi-página com landing, catálogo de comandos, página do agente e documentação em website/.",
-    ],
-  },
-  {
-    version: "v0.1.3-alpha",
-    date: "19/11/2026",
-    channel: "alpha",
-    summary:
-      "Migração para Yuzuha 0.7.0, caches LRU com coalescência concorrente e ampliação de testes.",
-    highlights: [
-      "Ativação de memberCache, cacheSweepers, concurrency, owners e script npm run doctor.",
-      "Caches LRU para prefixos e autoroles, buildZip em alocação única e short-circuit de mensagens sem prefixo.",
-      "Suítes dedicadas para moderação, mídias, paginador, resolvedores e regressão de performance.",
-    ],
-  },
-  {
-    version: "v0.1.2-alpha",
-    date: "18/11/2026",
-    channel: "alpha",
-    summary:
-      "Autorole separado por tipo de conta e navegação direta por número de página no a.ajuda.",
-    highlights: [
-      "a.autorole all|user|app com suporte a até 15 cargos por categoria e validação de hierarquia.",
-      "a.ajuda [página] abre diretamente na página solicitada.",
-      "Exemplos em mensagens de erro passam a respeitar o prefixo configurado no servidor.",
-    ],
-  },
-  {
-    version: "v0.1.1-stable",
-    date: "13/11/2026",
-    channel: "stable",
-    summary:
-      "Primeira versão estável do Ace no Fluxer com 10 comandos novos, listas paginadas por reação e deploy watch.",
-    highlights: [
-      "Novos comandos a.userinfo, a.guildinfo, a.clear, a.purge, a.timeout, a.unban e a.softban.",
-      "Utilitários de mídia e comunidade: a.emojilist, a.emojidump, a.stickerdump e a.iddrop.",
-      "Paginação por reação no a.ajuda e auto-atualização controlada no deploy watch.",
-    ],
-  },
-  {
-    version: "v0.1.0-alpha",
-    date: "03/11/2026",
-    channel: "alpha",
-    summary:
-      "Primeiro corte funcional do Ace com CLI interativa, prefixo por servidor e moderação básica.",
-    highlights: [
-      "CLI ace com hot-reload ao vivo em desenvolvimento e suporte a NO_COLOR e FORCE_COLOR.",
-      "Prefixo configurável com a.setprefix e utilidades a.ping, a.uptime, a.avatar e banners.",
-      "Moderação inicial com a.kick, a.ban, a.lock e a.unlock sob licença AGPL-3.0.",
-    ],
-  },
-];
-
-export const AI_DEMO_SCENARIOS: readonly AiDemoScenario[] = [
-  {
-    id: "canvas",
-    title: "Gráficos em imagem",
-    prompt: "@Ace faz um gráfico comparando os jogos mais votados da semana",
-    reply:
-      "pronto, mandei a imagem aqui no canal! se quiser trocar as cores ou adicionar outro jogo, é só avisar.",
-    followUps: [
-      "Como está o clima em Curitiba agora?",
-      "Quanto está o dólar hoje?",
-      "Resume as principais regras do vôlei",
-    ],
-  },
-  {
-    id: "weather",
-    title: "Previsão do tempo",
-    prompt: "@Ace como está o clima em Curitiba agora?",
-    reply:
-      "em Curitiba agora faz 19 graus com céu parcialmente nublado, vento fraco e máxima prevista de 23 graus para a tarde. chance baixa de chuva até a noite.",
-    followUps: [
-      "Faz um gráfico com os jogos mais votados",
-      "Quanto está o dólar hoje?",
-      "Resume as principais regras do vôlei",
-    ],
-  },
-  {
-    id: "market",
-    title: "Cotações do dia",
-    prompt: "@Ace quanto está o dólar hoje?",
-    reply:
-      "achei a cotação do dólar comercial atualizada na hora, junto com a variação do dia e o link de referência logo abaixo.",
-    followUps: [
-      "Faz um gráfico com os jogos mais votados",
-      "Como está o clima em Curitiba agora?",
-      "Resume as principais regras do vôlei",
-    ],
-  },
-  {
-    id: "deep",
-    title: "Pesquisas e resumos",
-    prompt: "@Ace resume as principais regras do vôlei de quadra",
-    reply:
-      "montei um resumo direto com a pontuação dos sets, o rodízio em quadra e o limite de toques, deixando os links das fontes se quiser se aprofundar.",
-    followUps: [
-      "Faz um gráfico com os jogos mais votados",
-      "Como está o clima em Curitiba agora?",
-      "Quanto está o dólar hoje?",
     ],
   },
 ];

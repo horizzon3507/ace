@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
-import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/docs";
+import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/changelog";
 import { routeHref } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";
 import { ChatDemo } from "./chat-demo";
@@ -184,8 +184,8 @@ function Hero() {
         </h1>
 
         <p className="hero-lede">
-          Moderação, cargos e um agente de IA que entende o contexto. Tudo
-          dentro do chat, sem painel separado.
+          Moderação, cargos, utilidades e um agente de IA para mencionar no
+          chat. Sem painel separado para configurar.
         </p>
 
         <div className="hero-actions">

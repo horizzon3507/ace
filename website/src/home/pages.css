@@ -1,21 +1,30 @@
-/* Ace Home page styles — internal and product pages. Loaded only by their routes. */
 
-/* Compact page hero ------------------------------------------------------- */
 
 .ace-home .subpage-hero {
   position: relative;
   display: flex;
   align-items: flex-start;
   padding: clamp(104px, 12vh, 128px) 0 120px;
-  background-color: #0f4be0;
-  background-image: var(--hero-grad);
+  background-color: #ffffff;
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #f7faff 14%,
+    #eaf2ff 32%,
+    #d7e6ff 52%,
+    #c3d9ff 68%,
+    #dbe8ff 84%,
+    #ffffff 100%
+  );
   background-repeat: no-repeat;
-  background-size: 100% 340%;
+  background-size: 100% 100%;
   overflow: hidden;
 }
 
 html[data-theme="dark"] .ace-home .subpage-hero {
   background-color: #0a2564;
+  background-image: var(--hero-grad);
+  background-size: 100% 340%;
 }
 
 .ace-home .subpage-hero::after {
@@ -56,6 +65,21 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   background:
     radial-gradient(
       ellipse 68% 58% at 34% 30%,
+      rgba(255, 255, 255, 0.55),
+      rgba(255, 255, 255, 0) 72%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.45) 0%,
+      rgba(255, 255, 255, 0.25) 54%,
+      rgba(255, 255, 255, 0) 84%
+    );
+}
+
+html[data-theme="dark"] .ace-home .subpage-hero .hero-scrim {
+  background:
+    radial-gradient(
+      ellipse 68% 58% at 34% 30%,
       rgba(2, 8, 28, 0.5),
       rgba(2, 8, 28, 0) 72%
     ),
@@ -70,16 +94,20 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
 
 .ace-home .subpage-kicker {
   margin-bottom: 14px;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--accent-ink);
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
 }
 
+html[data-theme="dark"] .ace-home .subpage-kicker {
+  color: rgba(255, 255, 255, 0.9);
+}
+
 .ace-home .subpage-hero h1 {
   max-width: 22ch;
-  color: #ffffff;
+  color: var(--ink);
   font-size: clamp(2.5rem, 5.4vw, 4rem);
   font-weight: 500;
   line-height: 0.98;
@@ -87,13 +115,21 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   text-wrap: balance;
 }
 
+html[data-theme="dark"] .ace-home .subpage-hero h1 {
+  color: #ffffff;
+}
+
 .ace-home .subpage-lede {
   max-width: 62ch;
   margin-top: 18px;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--ink-2);
   font-size: 17px;
   line-height: 1.6;
   text-wrap: pretty;
+}
+
+html[data-theme="dark"] .ace-home .subpage-lede {
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .ace-home .subpage-meta {
@@ -104,8 +140,8 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   max-width: 100%;
   margin-top: 24px;
   padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.28);
-  color: #ffffff;
+  border-top: 1px solid rgba(15, 15, 13, 0.16);
+  color: var(--ink-2);
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 500;
@@ -115,16 +151,29 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
 .ace-home .subpage-meta code {
   padding: 1px 5px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background: rgba(15, 15, 13, 0.06);
+  color: var(--ink);
   font-family: inherit;
 }
 
+html[data-theme="dark"] .ace-home .subpage-meta {
+  border-top-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .ace-home .subpage-meta code {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
 .ace-home .subpage-hero :focus-visible {
+  outline-color: var(--accent-line);
+}
+
+html[data-theme="dark"] .ace-home .subpage-hero :focus-visible {
   outline-color: #ffffff;
 }
 
-/* Generic page section ---------------------------------------------------- */
 
 .ace-home .page-section {
   position: relative;
@@ -177,7 +226,6 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   margin-top: 22px;
 }
 
-/* Comandos ---------------------------------------------------------------- */
 
 .ace-home .cmds-controls {
   display: flex;
@@ -594,7 +642,6 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   margin-top: 8px;
 }
 
-/* Projeto ----------------------------------------------------------------- */
 
 .ace-home .fact-grid {
   display: grid;
@@ -907,7 +954,6 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   color: var(--ink-3);
 }
 
-/* Segurança --------------------------------------------------------------- */
 
 .ace-home .report-panel {
   display: flex;
@@ -1148,7 +1194,6 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
 }
 
 
-/* Internal pages — responsive --------------------------------------------- */
 
 @media (max-width: 900px) {
   .ace-home .page-heading {
@@ -1273,10 +1318,6 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   }
 }
 
-/* -------------------------------------------------------------------------
-
-   Migrated product pages — session header, agent, docs, changelog, dashboard
-   ------------------------------------------------------------------------- */
 
 .ace-home .subpage-hero-compact {
   padding: 96px 0 76px;
@@ -1296,12 +1337,10 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   margin-top: 18px;
 }
 
-/* Authenticated dashboard session in the home header */
 
 
 
 
-/* Agente ------------------------------------------------------------------ */
 
 .ace-home .agent-demo-grid {
   display: grid;
@@ -1478,7 +1517,6 @@ html[data-theme="dark"] .ace-home .subpage-hero::after {
   margin-top: 12px;
 }
 
-/* Docs -------------------------------------------------------------------- */
 
 .ace-home .docs-mobile-index,
 .ace-home .docs-mobile-toc {
@@ -1942,6 +1980,28 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
   font-weight: 500;
 }
 
+.ace-home .docs-index-link.other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ace-home .docs-index-link.other svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
+  transition:
+    color 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+
+.ace-home .docs-index-link.other:hover svg {
+  color: var(--ink);
+  transform: translate(1px, -1px);
+}
+
 .ace-home .docs-index-link.mono {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -2031,7 +2091,6 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
   outline-offset: 2px;
 }
 
-/* Docs: catálogo de comandos ---------------------------------------------- */
 
 .ace-home .docs-catalog {
   display: flex;
@@ -2521,7 +2580,6 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
   color: var(--on-accent);
 }
 
-/* Docs: componentes visuais e movimento ---------------------------------- */
 
 @keyframes docs-rise {
   from {
@@ -3325,7 +3383,6 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
   font-family: var(--font-mono);
 }
 
-/* Changelog --------------------------------------------------------------- */
 
 .ace-home .changelog-controls {
   display: flex;
@@ -3432,7 +3489,6 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
 }
 
 
-/* Responsive migrated pages ------------------------------------------------ */
 
 @media (max-width: 1120px) {
   .ace-home .docs-layout {
@@ -3559,4 +3615,11 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
   .ace-home .docs-mobile-current {
     display: none;
   }
+}
+
+.ace-home .docs-article-wide { max-width: 1080px; }
+.ace-home .docs-estudio { margin-top: 8px; }
+.ace-home .docs-estudio .uit-studio { grid-template-columns: minmax(0, 1fr) 360px; }
+@media (max-width: 900px) {
+  .ace-home .docs-estudio .uit-studio { grid-template-columns: 1fr; }
 }

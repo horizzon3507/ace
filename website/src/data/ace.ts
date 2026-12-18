@@ -182,6 +182,20 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     aliases: ["guilda", "adminservidor", "srv"],
   },
   {
+    id: "reactionrole",
+    name: "a.reactionrole",
+    category: "Administração",
+    usage: "a.reactionrole <add|remover|listar|limpar> ...",
+    example: "a.reactionrole add #cargos 123456789012345678 🔥 @Verificado",
+    description: "Liga reações de mensagens (ID ou link) a cargos; reagir entrega e tirar a reação remove.",
+    scope: "Servidor",
+    permission: "Gerenciar cargos",
+    aliases: [
+      "reactionroles", "rr", "cargoreacao", "cargoporreacao",
+      "cargosporreacao", "reacao", "reactions",
+    ],
+  },
+  {
     id: "setprefix",
     name: "a.setprefix",
     category: "Configuração",
@@ -209,7 +223,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "novato",
     name: "a.novato",
-    category: "Configuração",
+    category: "Administração",
     usage: "a.novato <@cargo> <duração> [user|all|app]",
     example: "a.novato @Novato 24h",
     description: "Entrega um cargo temporário para novos membros e remove depois do tempo definido.",
@@ -223,7 +237,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "logs",
     name: "a.logs",
-    category: "Configuração",
+    category: "Administração",
     usage: "a.logs <#canal|categoria|off>",
     example: "a.logs #logs",
     description: "Configura logs de mensagens, membros, moderação, servidor e voz.",
@@ -251,7 +265,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "ajuda",
     name: "a.ajuda",
-    category: "Informações",
+    category: "Administração",
     usage: "a.ajuda [página]",
     example: "a.ajuda 2",
     description: "Lista os comandos do Ace com navegação por página.",

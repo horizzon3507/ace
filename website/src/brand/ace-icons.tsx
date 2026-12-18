@@ -1,4 +1,4 @@
-/* Ícones derivados do IBM Carbon Icons (Apache-2.0, © IBM Corp.). */
+/* @license Ícones derivados do IBM Carbon Icons (Apache-2.0, © IBM Corp.). */
 import type { SVGProps } from "react";
 
 type AceIconProps = Omit<SVGProps<SVGSVGElement>, "ref"> & {

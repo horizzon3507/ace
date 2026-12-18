@@ -7,7 +7,6 @@ export type DitherBandProps = {
   readonly dark?: boolean;
   readonly variant?: DitherBandVariant;
   readonly accent?: boolean;
-  /** "body" lights the editorial rails; "default" keeps the CTA foot look. */
   readonly tone?: "default" | "body";
   readonly className?: string;
 };
@@ -28,7 +27,7 @@ const PALETTES = {
   neutralDark: { r: 148, g: 163, b: 184, alphas: [0, 26, 56, 98] },
   accentLight: { r: 43, g: 120, b: 255, alphas: [0, 28, 64, 112] },
   accentDark: { r: 96, g: 165, b: 250, alphas: [0, 24, 52, 94] },
-  neutralBodyLight: { r: 107, g: 106, b: 99, alphas: [0, 30, 64, 110] },
+  neutralBodyLight: { r: 22, g: 93, b: 245, alphas: [0, 24, 56, 96] },
   accentBodyLight: { r: 100, g: 141, b: 229, alphas: [0, 28, 60, 104] },
   neutralBodyDark: { r: 154, g: 152, b: 144, alphas: [0, 26, 58, 96] },
   accentBodyDark: { r: 123, g: 160, b: 236, alphas: [0, 26, 56, 94] },
@@ -119,19 +118,14 @@ export function DitherBand({
         const verticalDensity = sampleVerticalDensity(variant, v);
 
         for (let column = 0; column < columns; column += 1) {
-          const density = Math.min(
-            1,
-            Math.max(0, verticalDensity * horizontalWeights[column]!),
-          );
           const level = bayerQuantize(
-            density,
+            verticalDensity * horizontalWeights[column]!,
             column,
             row,
             QUANTIZATION_LEVELS,
             BAYER_SIZE,
           );
-          const clampedLevel = level < 0 ? 0 : level > 3 ? 3 : level;
-          const alpha = alphas[clampedLevel]!;
+          const alpha = alphas[level];
 
           if (alpha > 0) {
             data[offset] = r;
@@ -149,7 +143,6 @@ export function DitherBand({
 
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
-    draw();
 
     return () => {
       observer.disconnect();

@@ -1,4 +1,4 @@
-import { type JSX, useLayoutEffect, useRef } from "react";
+import { type JSX, useEffect, useRef } from "react";
 import {
   bayerThreshold,
   blueNoiseThreshold,
@@ -33,21 +33,18 @@ const MOBILE_PITCH = 5;
 const MIN_DOT_RADIUS = 0.45;
 const MAX_RADIUS_RATIO = 0.46;
 const VEIL_CELL = 2;
-const FRAME_INTERVAL_MS = 55;
-const MAX_DT_SECONDS = 0.15;
 const LATTICE_OFFSET = 16384;
 const INITIAL_TIER_FLOATS = 3072;
 const CLOUD_COLS = 96;
 const CLOUD_ROWS = 72;
 const CLOUD_REFRESH_SECONDS = 0.4;
 
-/* Four-tier tonal dot palettes: cool mist shadow -> cloud midtone -> crisp core -> sunlit/moonlit crown. */
 const TIER_COLORS: { readonly light: TierColors; readonly dark: TierColors } = {
   light: [
-    [169, 209, 255, 189],
-    [216, 236, 255, 255],
-    [242, 248, 255, 255],
-    [255, 255, 255, 255],
+    [22, 93, 245, 80],
+    [74, 132, 250, 120],
+    [140, 180, 252, 160],
+    [216, 231, 255, 200],
   ],
   dark: [
     [88, 132, 196, 56],
@@ -57,7 +54,6 @@ const TIER_COLORS: { readonly light: TierColors; readonly dark: TierColors } = {
   ],
 };
 
-/* Crisp 2px Bayer 8x8 dissolution veil colors: paper/dark-ground transition on hero, soft mist on CTA edges. */
 const VEIL_RGBA: {
   readonly field: { readonly light: RgbaTuple; readonly dark: RgbaTuple };
   readonly horizon: { readonly light: RgbaTuple; readonly dark: RgbaTuple };
@@ -172,7 +168,7 @@ export function HalftoneSky({
 }: HalftoneSkyProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const context = canvas.getContext("2d");
@@ -194,28 +190,18 @@ export function HalftoneSky({
 
     let width = 0;
     let height = 0;
-    let dpr = 1;
     let veilBands: VeilBand[] = [];
     let imageData: ImageData | null = null;
     let pixels32: Uint32Array | null = null;
     let time = 0;
-    let lastRenderTs = 0;
-    let rafId = 0;
-    let isVisible = true;
-    let isReducedMotion = reducedMotionQuery.matches;
+    let timer: number | undefined;
+    let isVisible = false;
 
-    /* Campo de cúmulos em grade: o relevo é de baixa frequência, então
-       amostrar a cada 0,4s e interpolar por ponto mantém o desenho e evita
-       recalcular o ruído em cada um dos milhares de pontos do dither. */
     const cloudDensity = new Float32Array(CLOUD_COLS * CLOUD_ROWS);
     const cloudHighlight = new Float32Array(CLOUD_COLS * CLOUD_ROWS);
     const cloudMist = new Float32Array(CLOUD_COLS * CLOUD_ROWS);
-    let cloudGridTime = Number.NEGATIVE_INFINITY;
-    let cloudGridAspect = 0;
 
     const refreshCloudGrid = (currentTime: number, aspect: number) => {
-      cloudGridTime = currentTime;
-      cloudGridAspect = aspect;
       for (let gy = 0; gy < CLOUD_ROWS; gy += 1) {
         const v = gy / (CLOUD_ROWS - 1);
         const rowOffset = gy * CLOUD_COLS;
@@ -257,44 +243,9 @@ export function HalftoneSky({
       tierCounts[tier] = offset + 3;
     };
 
-    const syncSize = (): boolean => {
-      const rect = canvas.getBoundingClientRect();
-      const nextWidth = Math.max(1, Math.round(rect.width));
-      const nextHeight = Math.max(1, Math.round(rect.height));
-      /* Renderiza em 1x e deixa o CSS ampliar com image-rendering: pixelated.
-         Mantém o dither nítido e evita rasterizar dezenas de milhares de
-         círculos no dobro da resolução. */
-      const nextDpr = 1;
-
-      if (
-        nextWidth === width &&
-        nextHeight === height &&
-        nextDpr === dpr
-      ) {
-        return false;
-      }
-
-      width = nextWidth;
-      height = nextHeight;
-      dpr = nextDpr;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      imageData = context.createImageData(width, height);
-      pixels32 = new Uint32Array(imageData.data.buffer);
-      veilBands = buildVeilBands(width, height, preset, dark);
-      return true;
-    };
-
-    const renderFrame = (currentTime: number, force = false) => {
-      if (width <= 0 || height <= 0 || !imageData || !pixels32) return;
-
-      const aspect = width / height;
-      const gridStale =
-        aspect !== cloudGridAspect ||
-        Math.abs(currentTime - cloudGridTime) >= CLOUD_REFRESH_SECONDS;
-      if (gridStale) refreshCloudGrid(currentTime, aspect);
-      else if (!force) return;
-
+    const renderFrame = () => {
+      if (!imageData || !pixels32) return;
+      refreshCloudGrid(time, width / height);
       pixels32.fill(0);
 
       const pitch = width >= DESKTOP_BREAKPOINT ? DESKTOP_PITCH : MOBILE_PITCH;
@@ -308,8 +259,6 @@ export function HalftoneSky({
       tierCounts[2] = 0;
       tierCounts[3] = 0;
 
-      /* True 45-degree rotated halftone screen lattice:
-         adjacent diagonal neighbors sit at exact distance `pitch`. */
       for (
         let row = 0, y = rowStep * 0.5;
         y < height + maxRadius;
@@ -321,6 +270,10 @@ export function HalftoneSky({
         const rowShift = (row & 1) === 1 ? 0.5 : 0;
         const iBase = (row + 1) >> 1;
         const jBase = row >> 1;
+        const gridY = v * (CLOUD_ROWS - 1);
+        const gy0 = Math.floor(gridY);
+        const gy1 = Math.min(CLOUD_ROWS - 1, gy0 + 1);
+        const ty = gridY - gy0;
 
         for (
           let col = 0, x = rowShift * colStep;
@@ -329,13 +282,9 @@ export function HalftoneSky({
         ) {
           const u = Math.min(1, Math.max(0, x / width));
           const gridX = u * (CLOUD_COLS - 1);
-          const gridY = v * (CLOUD_ROWS - 1);
           const gx0 = Math.floor(gridX);
-          const gy0 = Math.floor(gridY);
           const gx1 = Math.min(CLOUD_COLS - 1, gx0 + 1);
-          const gy1 = Math.min(CLOUD_ROWS - 1, gy0 + 1);
           const tx = gridX - gx0;
-          const ty = gridY - gy0;
           const ci00 = gy0 * CLOUD_COLS + gx0;
           const ci10 = gy0 * CLOUD_COLS + gx1;
           const ci01 = gy1 * CLOUD_COLS + gx0;
@@ -349,6 +298,13 @@ export function HalftoneSky({
             cloudDensity[ci10] * cw10 +
             cloudDensity[ci01] * cw01 +
             cloudDensity[ci11] * cw11;
+          const density = sampleDensity * bottomAttenuation;
+          if (density <= 0.02) continue;
+
+          const li = iBase + col + LATTICE_OFFSET;
+          const lj = jBase - col + LATTICE_OFFSET;
+          if (density <= blueNoiseThreshold(li, lj) * 0.22) continue;
+
           const sampleHighlight =
             cloudHighlight[ci00] * cw00 +
             cloudHighlight[ci10] * cw10 +
@@ -360,14 +316,6 @@ export function HalftoneSky({
             cloudMist[ci01] * cw01 +
             cloudMist[ci11] * cw11;
 
-          const density = sampleDensity * bottomAttenuation;
-          if (density <= 0.02) continue;
-
-          const li = iBase + col + LATTICE_OFFSET;
-          const lj = jBase - col + LATTICE_OFFSET;
-          const fringeGate = blueNoiseThreshold(li, lj);
-          if (density <= fringeGate * 0.22) continue;
-
           const shapedDensity = Math.min(
             1,
             density + sampleMist * 0.06 * smoothstep(0.05, 0.35, density),
@@ -375,7 +323,6 @@ export function HalftoneSky({
           const radius =
             MIN_DOT_RADIUS + radiusSpan * Math.pow(shapedDensity, 0.78);
 
-          /* Perceptual tonal grading in linear light space with subtle ordered boundary dither. */
           const linearBody = srgbToLinear(shapedDensity);
           const linearLight = srgbToLinear(sampleHighlight);
           const linearMist = srgbToLinear(sampleMist);
@@ -403,8 +350,6 @@ export function HalftoneSky({
         }
       }
 
-      /* Rasterização direta no ImageData: círculos nítidos em 1x, sem o custo
-         de dezenas de milhares de arcos antialiasados no canvas. */
       for (let tier = 0; tier < 4; tier += 1) {
         const count = tierCounts[tier];
         if (count === 0) continue;
@@ -441,7 +386,6 @@ export function HalftoneSky({
 
       context.putImageData(imageData, 0, 0);
 
-      /* Cached crisp 2px Bayer 8x8 horizon / edge dissolution veil. */
       if (veilBands.length > 0) {
         context.imageSmoothingEnabled = false;
         for (const band of veilBands) {
@@ -457,95 +401,52 @@ export function HalftoneSky({
       }
     };
 
-    const stopLoop = () => {
-      if (rafId !== 0) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-      lastRenderTs = 0;
-    };
+    const resizeObserver = new ResizeObserver(() => {
+      if (!isVisible || document.hidden) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width));
+      const h = Math.max(1, Math.round(rect.height));
+      if (w === width && h === height) return;
 
-    const tick = (now: number) => {
-      rafId = 0;
-      if (isReducedMotion || !isVisible || document.hidden) return;
+      canvas.width = width = w;
+      canvas.height = height = h;
+      imageData = context.createImageData(width, height);
+      pixels32 = new Uint32Array(imageData.data.buffer);
+      veilBands = buildVeilBands(width, height, preset, dark);
+      renderFrame();
+    });
 
-      if (lastRenderTs === 0) {
-        lastRenderTs = now;
-        renderFrame(time);
-      } else {
-        const elapsedMs = now - lastRenderTs;
-        if (elapsedMs >= FRAME_INTERVAL_MS) {
-          const dt = Math.min(MAX_DT_SECONDS, elapsedMs / 1000);
-          time += dt;
-          lastRenderTs = now;
-          renderFrame(time);
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    const syncLoopState = () => {
-      if (isReducedMotion || !isVisible || document.hidden) {
-        stopLoop();
+    const syncLoop = () => {
+      window.clearInterval(timer);
+      if (!isVisible || document.hidden) {
+        resizeObserver.disconnect();
         return;
       }
-      if (rafId === 0) {
-        lastRenderTs = 0;
-        rafId = window.requestAnimationFrame(tick);
+      resizeObserver.observe(canvas);
+      if (!reducedMotionQuery.matches) {
+        timer = window.setInterval(() => {
+          time += CLOUD_REFRESH_SECONDS;
+          renderFrame();
+        }, CLOUD_REFRESH_SECONDS * 1000);
       }
     };
 
-    const handleResize = () => {
-      if (syncSize()) renderFrame(time, true);
-    };
-
-    const handleVisibilityChange = () => {
-      syncLoopState();
-    };
-
-    const handleReducedMotionChange = (event: MediaQueryListEvent) => {
-      isReducedMotion = event.matches;
-      if (isReducedMotion) {
-        stopLoop();
-        renderFrame(time, true);
-      } else {
-        syncLoopState();
-      }
-    };
-
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(canvas);
-
-    let intersectionObserver: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== "undefined") {
-      intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[entries.length - 1];
-          isVisible = entry ? entry.isIntersecting : true;
-          syncLoopState();
-        },
-        { rootMargin: "80px 0px", threshold: 0 },
-      );
-      intersectionObserver.observe(canvas);
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
-
-    syncSize();
-    renderFrame(time, true);
-    syncLoopState();
-
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[entries.length - 1].isIntersecting;
+        syncLoop();
+      },
+      { rootMargin: "80px 0px" },
+    );
+    intersectionObserver.observe(canvas);
+    document.addEventListener("visibilitychange", syncLoop);
+    reducedMotionQuery.addEventListener("change", syncLoop);
     return () => {
-      stopLoop();
+      window.clearInterval(timer);
       resizeObserver.disconnect();
-      intersectionObserver?.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      reducedMotionQuery.removeEventListener(
-        "change",
-        handleReducedMotionChange,
-      );
+      intersectionObserver.disconnect();
+      document.removeEventListener("visibilitychange", syncLoop);
+      reducedMotionQuery.removeEventListener("change", syncLoop);
     };
   }, [dark, mode, seed]);
 

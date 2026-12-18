@@ -1,250 +1,4 @@
-/* Ace Home — luminous electric-blue sky, sine architectural rails, and clean
-   editorial typography. Brand primitives (--ace-*) live in src/brand/ace-brand.css;
-   this file binds them to home roles. Fully scoped to .ace-home. */
-
-/* -------------------------------------------------------------------------
-   Tokens
-   ------------------------------------------------------------------------- */
-
-.ace-home {
-  --ground: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f7f8fa;
-  --surface-raised: #ffffff;
-  --surface-sunken: #f7f8fa;
-  --chip: #ffffff;
-  --ink: #090a0d;
-  --ink-2: #4b505c;
-  --ink-3: #6b7280;
-  --line: rgba(9, 10, 13, 0.09);
-  --line-strong: rgba(9, 10, 13, 0.18);
-  --accent: var(--ace-electric);
-  --accent-hover: #0e4cd8;
-  --accent-ink: #134dd1;
-  --accent-soft: rgba(22, 93, 245, 0.08);
-  --on-accent: #ffffff;
-  --success: #16804a;
-  --danger: #dc2626;
-  --nav-glass: rgba(255, 255, 255, 0.88);
-  --nav-glass-border: rgba(9, 10, 13, 0.09);
-  --radius-sm: 10px;
-  --radius-md: 18px;
-  --radius-pill: 999px;
-  --font-sans: var(--ace-font-sans);
-  --font-mono: var(--ace-font-mono);
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --hero-grad: linear-gradient(
-    180deg,
-    #02050f 0%,
-    #041238 8%,
-    #07236e 22%,
-    #0b3ec7 36%,
-    #1258ee 50%,
-    #165df5 58%,
-    #2b78ff 70%,
-    #6aa9ff 81%,
-    #bad9ff 90%,
-    #eef5ff 96%,
-    #ffffff 100%
-  );
-  --cta-grad: linear-gradient(
-    180deg,
-    #071c57 0%,
-    #0c38ad 36%,
-    #165df5 72%,
-    #256ef8 100%
-  );
-
-  min-height: 100vh;
-  min-height: 100svh;
-  overflow-x: clip;
-  background: var(--ground);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-html[data-theme="dark"] .ace-home {
-  --ground: var(--ace-dark-ground);
-  --surface: #0c0e12;
-  --surface-2: #12151b;
-  --ink: #f4f6fa;
-  --ink-2: #a1a8b6;
-  --ink-3: #788090;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.18);
-  --accent: #60a5fa;
-  --accent-hover: #83bbfc;
-  --accent-ink: #7cb6fb;
-  --accent-soft: rgba(96, 165, 250, 0.12);
-  --on-accent: #090a0d;
-  --success: #4ade80;
-  --danger: #f87171;
-  --nav-glass: rgba(9, 10, 13, 0.84);
-  --nav-glass-border: rgba(255, 255, 255, 0.09);
-  --hero-grad: linear-gradient(
-    180deg,
-    #020612 0%,
-    #051130 14%,
-    #0a2564 38%,
-    #0f348a 60%,
-    #123c9c 72%,
-    #0c2254 84%,
-    #090f20 93%,
-    var(--ace-dark-ground) 100%
-  );
-  --cta-grad: linear-gradient(
-    180deg,
-    #061436 0%,
-    #0a2564 42%,
-    #0f348a 76%,
-    #123c9c 100%
-  );
-}
-
-/* Body palette. The editorial rails borrow the warm-neutral family of the old
-   site: white and warm paper in the light theme, a warm near-black ladder in
-   the dark one. Blue stays an accent (Ace Blue), never the ground. Scoped to
-   .rails so the Hero, site header, final CTA and footer keep their exact look. */
-.ace-home .rails,
-.ace-home.docs-shell {
-  --surface: #ffffff;
-  --surface-2: #f6f5f2;
-  --surface-raised: #ffffff;
-  --surface-sunken: #f6f5f2;
-  --chip: #f6f5f2;
-  --track: #e6e4df;
-  --track-soft: #cfcdc6;
-  --ink: #0f0f0d;
-  --ink-2: #4a4943;
-  --ink-3: #6b6a63;
-  --line: #e6e4df;
-  --line-strong: #cfcdc6;
-  --accent: var(--ace-accent);
-  --accent-hover: var(--ace-accent-hover);
-  --accent-ink: var(--ace-accent-line);
-  --accent-soft: var(--ace-accent-wash);
-  --on-accent: #0f0f0d;
-  --success: #1e8e4a;
-  --danger: #d93636;
-}
-
-html[data-theme="dark"] .ace-home .rails,
-html[data-theme="dark"] .ace-home.docs-shell {
-  --surface: var(--ace-dark-ground);
-  --surface-2: #262622;
-  --surface-raised: #1a1a17;
-  --surface-sunken: #12120f;
-  --chip: #1f1f1c;
-  --track: #2e2e29;
-  --track-soft: #4a4a42;
-  --ink: #f4f3ee;
-  --ink-2: #c9c7be;
-  --ink-3: #9a9890;
-  --line: #2e2e29;
-  --line-strong: #3f3f39;
-  --accent: var(--ace-accent);
-  --accent-hover: var(--ace-accent-hover);
-  --accent-ink: var(--ace-accent-line);
-  --accent-soft: var(--ace-accent-wash);
-  --on-accent: #0f0f0d;
-  --success: #4ade80;
-  --danger: #e5484d;
-}
-
-html:has(.ace-home) {
-  background: #ffffff;
-}
-
-html[data-theme="dark"]:has(.ace-home) {
-  --ace-dark-ground: #0e0e0c;
-  background: var(--ace-dark-ground);
-}
-
-body.ace-home-body {
-  margin: 0;
-  background: #ffffff;
-  color: #090a0d;
-  font-family: "Geist Variable", Geist, system-ui, -apple-system, sans-serif;
-}
-
-html[data-theme="dark"] body.ace-home-body {
-  background: var(--ace-dark-ground);
-  color: #f4f6fa;
-}
-
-html:has(.ace-home) {
-  scroll-padding-block-start: 80px;
-}
-
-html:has(.ace-home.docs-shell) {
-  scroll-padding-block-start: 84px;
-}
-
-.ace-home main:focus {
-  outline: none;
-}
-
-.ace-home ::selection {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-/* -------------------------------------------------------------------------
-   Base
-   ------------------------------------------------------------------------- */
-
-.ace-home *,
-.ace-home *::before,
-.ace-home *::after {
-  box-sizing: border-box;
-}
-
-.ace-home h1,
-.ace-home h2,
-.ace-home h3,
-.ace-home p {
-  margin: 0;
-}
-
-.ace-home a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.ace-home button {
-  font: inherit;
-  color: inherit;
-}
-
-.ace-home img {
-  max-width: 100%;
-}
-
-.ace-home :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.ace-home .wrap {
-  width: min(1180px, calc(100% - 32px));
-  margin-inline: auto;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
+@import "./base.css";
 
 .ace-home .skip-link {
   position: fixed;
@@ -265,9 +19,6 @@ html:has(.ace-home.docs-shell) {
   transform: translateY(0);
 }
 
-/* -------------------------------------------------------------------------
-   Header
-   ------------------------------------------------------------------------- */
 
 .ace-home .nav-sentinel {
   position: absolute;
@@ -283,7 +34,7 @@ html:has(.ace-home.docs-shell) {
   top: 0;
   z-index: 60;
   margin-bottom: -64px;
-  color: #ffffff;
+  color: var(--ink);
   transition:
     background-color 0.2s var(--ease),
     border-color 0.2s var(--ease),
@@ -297,9 +48,17 @@ html:has(.ace-home.docs-shell) {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(2, 6, 18, 0.88), rgba(2, 6, 18, 0.7) 70%, rgba(2, 6, 18, 0));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.72) 70%, rgba(255, 255, 255, 0));
   opacity: 1;
   transition: opacity 0.2s var(--ease);
+}
+
+html[data-theme="dark"] .ace-home .site-header {
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .ace-home .site-header::before {
+  background: linear-gradient(180deg, rgba(2, 6, 18, 0.88), rgba(2, 6, 18, 0.7) 70%, rgba(2, 6, 18, 0));
 }
 
 .ace-home .site-header[data-scrolled="true"]::before,
@@ -309,6 +68,10 @@ html:has(.ace-home.docs-shell) {
 }
 
 .ace-home .site-header[data-scrolled="false"]:not([data-open="true"]) :focus-visible {
+  outline-color: var(--accent-line);
+}
+
+html[data-theme="dark"] .ace-home .site-header[data-scrolled="false"]:not([data-open="true"]) :focus-visible {
   outline-color: #ffffff;
 }
 
@@ -377,48 +140,124 @@ html[data-theme="dark"] .ace-home .site-header[data-open="true"] {
 }
 
 .ace-home .desk-nav {
+  position: relative;
+  --desk-nav-hover-bg: rgba(22, 93, 245, 0.1);
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(15, 15, 13, 0.12);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.55);
   font-size: 14px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.84);
+  color: var(--ink-2);
   transition:
     background-color 0.2s var(--ease),
     border-color 0.2s var(--ease);
 }
 
+.ace-home .desk-nav-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.28s var(--ease),
+    width 0.28s var(--ease),
+    opacity 0.16s var(--ease);
+}
+
+.ace-home .desk-nav-pill[data-ready="true"] {
+  opacity: 1;
+}
+
 .ace-home .desk-nav a {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   height: 32px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
+  transition: color 0.16s var(--ease);
+}
+
+.ace-home .desk-nav a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--desk-nav-hover-bg);
+  opacity: 0;
+  transform: translateX(-6px) scaleX(0.92);
+  transform-origin: center;
+  pointer-events: none;
   transition:
-    color 0.16s var(--ease),
-    background-color 0.16s var(--ease);
+    transform 0.24s var(--ease),
+    opacity 0.18s var(--ease);
+}
+
+.ace-home .desk-nav a:not([aria-current="page"]):hover::before,
+.ace-home .desk-nav a:not([aria-current="page"]):focus-visible::before {
+  opacity: 1;
+  transform: translateX(0) scaleX(1);
 }
 
 .ace-home .desk-nav a:not([aria-current="page"]):hover {
+  color: var(--ink);
+}
+
+html:not([data-theme="dark"]) .ace-home .site-header[data-scrolled="false"]:not([data-open="true"]) .desk-nav {
+  border-color: rgba(22, 93, 245, 0.28);
+  background: rgba(227, 237, 255, 0.72);
+  color: var(--ink-2);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+html:not([data-theme="dark"]) .ace-home .site-header[data-scrolled="false"]:not([data-open="true"]) .desk-nav a:not([aria-current="page"]):hover {
+  color: var(--ink);
+}
+
+html[data-theme="dark"] .ace-home .site-header[data-scrolled="false"]:not([data-open="true"]) .desk-nav-pill {
+  background: #ffffff;
+}
+
+html[data-theme="dark"] .ace-home .desk-nav {
+  --desk-nav-hover-bg: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.84);
+}
+
+html[data-theme="dark"] .ace-home .desk-nav a:not([aria-current="page"]):hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
 }
 
 .ace-home .site-header[data-scrolled="true"] .desk-nav,
 .ace-home .site-header[data-open="true"] .desk-nav {
+  --desk-nav-hover-bg: rgba(15, 15, 13, 0.06);
   border-color: var(--line-strong);
   background: var(--surface-2);
   color: var(--ink-2);
 }
 
+html[data-theme="dark"] .ace-home .site-header[data-scrolled="true"] .desk-nav,
+html[data-theme="dark"] .ace-home .site-header[data-open="true"] .desk-nav {
+  --desk-nav-hover-bg: rgba(255, 255, 255, 0.08);
+}
+
 .ace-home .site-header[data-scrolled="true"] .desk-nav a:not([aria-current="page"]):hover,
 .ace-home .site-header[data-open="true"] .desk-nav a:not([aria-current="page"]):hover {
   color: var(--ink);
-  background: var(--line);
 }
 
 .ace-home .nav-row .desk-nav {
@@ -453,6 +292,11 @@ html[data-theme="dark"] .ace-home .site-header[data-open="true"] {
 
 .ace-home .theme-toggle:hover,
 .ace-home .menu-button:hover {
+  background: rgba(15, 15, 13, 0.06);
+}
+
+html[data-theme="dark"] .ace-home .theme-toggle:hover,
+html[data-theme="dark"] .ace-home .menu-button:hover {
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -629,7 +473,6 @@ html[data-theme="dark"] .ace-home .mobile-invite {
 }
 
 
-/* Docs reading chrome ------------------------------------------------------ */
 
 .ace-home.docs-shell .site-header {
   margin-bottom: 0;
@@ -659,14 +502,18 @@ html[data-theme="dark"] .ace-home .mobile-invite {
 }
 
 .ace-home.docs-shell .desk-nav {
+  --desk-nav-hover-bg: rgba(15, 15, 13, 0.06);
   border-color: var(--line-strong);
   background: var(--surface-2);
   color: var(--ink-2);
 }
 
+html[data-theme="dark"] .ace-home.docs-shell .desk-nav {
+  --desk-nav-hover-bg: rgba(255, 255, 255, 0.08);
+}
+
 .ace-home.docs-shell .desk-nav a:not([aria-current="page"]):hover {
   color: var(--ink);
-  background: var(--line);
 }
 
 .ace-home .nav-lead .docs-back {
@@ -733,9 +580,20 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   box-shadow: 0 18px 32px rgba(0, 0, 0, 0.32);
 }
 
-/* -------------------------------------------------------------------------
-   Hero
-   ------------------------------------------------------------------------- */
+
+html:not([data-theme="dark"]) .ace-home .hero {
+  --hero-grad: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #f7faff 10%,
+    #eaf2ff 24%,
+    #d7e6ff 42%,
+    #c3d9ff 60%,
+    #d5e4ff 76%,
+    #ecf4ff 90%,
+    #ffffff 100%
+  );
+}
 
 .ace-home .hero {
   --hero-px: 0;
@@ -772,6 +630,14 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   pointer-events: none;
   background: radial-gradient(
     ellipse 58% 46% at 50% 44%,
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0) 68%
+  );
+}
+
+html[data-theme="dark"] .ace-home .hero-scrim {
+  background: radial-gradient(
+    ellipse 58% 46% at 50% 44%,
     rgba(2, 8, 28, 0.12),
     rgba(2, 8, 28, 0) 68%
   );
@@ -793,8 +659,12 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   font-weight: 500;
   line-height: 0.98;
   letter-spacing: -0.045em;
-  color: #ffffff;
+  color: var(--ink);
   text-wrap: balance;
+}
+
+html[data-theme="dark"] .ace-home .hero h1 {
+  color: #ffffff;
 }
 
 .ace-home .hero-line {
@@ -976,10 +846,19 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   width: 100%;
   height: auto;
   display: block;
+  filter: drop-shadow(0 6px 14px rgba(15, 15, 13, 0.16));
+}
+
+html[data-theme="dark"] .ace-home .hero-ace img,
+html[data-theme="dark"] .ace-home .hero-ace svg {
   filter: drop-shadow(0 6px 14px rgba(2, 8, 28, 0.22));
 }
 
 .ace-home .hero :focus-visible {
+  outline-color: var(--accent-line);
+}
+
+html[data-theme="dark"] .ace-home .hero :focus-visible {
   outline-color: #ffffff;
 }
 
@@ -989,8 +868,12 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   font-size: 18px;
   font-weight: 400;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--ink-2);
   text-wrap: pretty;
+}
+
+html[data-theme="dark"] .ace-home .hero-lede {
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .ace-home .hero-actions {
@@ -1025,21 +908,32 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
 }
 
 .ace-home .pill-solid {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.ace-home .pill-solid:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+html[data-theme="dark"] .ace-home .pill-solid {
   border-color: #ffffff;
   background: #ffffff;
   color: #090a0d;
 }
 
-.ace-home .pill-solid:hover {
+html[data-theme="dark"] .ace-home .pill-solid:hover {
   background: #f2f5fa;
   border-color: #f2f5fa;
 }
 
 .ace-home .pill-ghost {
   gap: 6px;
-  border-color: rgba(255, 255, 255, 0.34);
-  background: rgba(2, 8, 28, 0.28);
-  color: #ffffff;
+  border-color: rgba(15, 15, 13, 0.18);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--ink);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
@@ -1047,20 +941,39 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
 .ace-home .pill-ghost svg {
   width: 14px;
   height: 14px;
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--ink-2);
   transition:
     color 0.16s var(--ease),
     transform 0.16s var(--ease);
 }
 
 .ace-home .pill-ghost:hover {
+  border-color: rgba(15, 15, 13, 0.35);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.ace-home .pill-ghost:hover svg {
+  color: var(--ink);
+  transform: translate(2px, -2px);
+}
+
+html[data-theme="dark"] .ace-home .pill-ghost {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(2, 8, 28, 0.28);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .ace-home .pill-ghost svg {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme="dark"] .ace-home .pill-ghost:hover {
   border-color: rgba(255, 255, 255, 0.6);
   background: rgba(2, 8, 28, 0.42);
 }
 
-.ace-home .pill-ghost:hover svg {
+html[data-theme="dark"] .ace-home .pill-ghost:hover svg {
   color: #ffffff;
-  transform: translate(2px, -2px);
 }
 
 .ace-home .hero-actions .pill:hover,
@@ -1073,9 +986,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   transform: scale(0.98);
 }
 
-/* -------------------------------------------------------------------------
-   Content frame and dither bands
-   ------------------------------------------------------------------------- */
 
 .ace-home .rails {
   position: relative;
@@ -1218,9 +1128,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   white-space: nowrap;
 }
 
-/* -------------------------------------------------------------------------
-   Chapter 1 — Chat demo
-   ------------------------------------------------------------------------- */
 
 .ace-home .chat-demo {
   margin-top: 40px;
@@ -1637,9 +1544,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   background: var(--accent);
 }
 
-/* -------------------------------------------------------------------------
-   Chapter 2 — 3x2 hairline feature grid
-   ------------------------------------------------------------------------- */
 
 .ace-home .feature-grid {
   display: grid;
@@ -1748,7 +1652,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   font-size: 10.5px;
 }
 
-/* Mention + reply */
 
 .ace-home .specimen-conversation {
   display: flex;
@@ -1792,7 +1695,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   color: var(--ink);
 }
 
-/* Command + moderation reply */
 
 .ace-home .specimen-command-demo,
 .ace-home .specimen-chart-demo,
@@ -1835,7 +1737,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   background: var(--success);
 }
 
-/* Chart */
 
 .ace-home .spec-chart {
   display: flex;
@@ -1888,7 +1789,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   text-align: right;
 }
 
-/* Roles */
 
 .ace-home .role-flow {
   display: grid;
@@ -1952,7 +1852,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   max-width: 100%;
 }
 
-/* Emoji file */
 
 .ace-home .file-card {
   display: flex;
@@ -2002,7 +1901,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   font-size: 11px;
 }
 
-/* Open source release */
 
 .ace-home .release-card {
   padding: 8px 10px;
@@ -2053,7 +1951,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   white-space: nowrap;
 }
 
-/* Feature motion: transform/opacity only; resting content stays visible. */
 
 @keyframes ace-feature-enter {
   from {
@@ -2148,9 +2045,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   }
 }
 
-/* -------------------------------------------------------------------------
-   Chapter 3 — Releases and FAQ
-   ------------------------------------------------------------------------- */
 
 .ace-home .questions-cols {
   display: grid;
@@ -2330,18 +2224,23 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   line-height: 1.65;
 }
 
-/* -------------------------------------------------------------------------
-   Final CTA
-   ------------------------------------------------------------------------- */
 
 .ace-home .cta-band {
   position: relative;
   overflow: hidden;
   background: var(--cta-grad);
-  color: #ffffff;
+  color: var(--ink);
 }
 
 .ace-home .cta-band :focus-visible {
+  outline-color: var(--accent-line);
+}
+
+html[data-theme="dark"] .ace-home .cta-band {
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .ace-home .cta-band :focus-visible {
   outline-color: #ffffff;
 }
 
@@ -2381,9 +2280,13 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
 .ace-home .cta-inner p {
   max-width: 480px;
   margin: 16px auto 0;
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--ink-2);
   font-size: 16px;
   line-height: 1.6;
+}
+
+html[data-theme="dark"] .ace-home .cta-inner p {
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .ace-home .cta-actions {
@@ -2403,9 +2306,6 @@ html[data-theme="dark"] .ace-home.docs-shell .mobile-menu {
   margin-top: 48px;
 }
 
-/* -------------------------------------------------------------------------
-   Footer
-   ------------------------------------------------------------------------- */
 
 .ace-home .site-footer {
   --footer-bg: #f6f5f2;
@@ -2742,9 +2642,6 @@ html[data-theme="dark"] .ace-home .site-footer {
   transform: scale(0.96);
 }
 
-/* -------------------------------------------------------------------------
-   Dark body finish — tactile depth, crisp specimens, luminous accents
-   ------------------------------------------------------------------------- */
 
 html[data-theme="dark"] .ace-home .chat-window {
   box-shadow:
@@ -2813,9 +2710,6 @@ html[data-theme="dark"] .ace-home .faq-trigger:focus-visible {
   outline-offset: -2px;
 }
 
-/* -------------------------------------------------------------------------
-   Responsive
-   ------------------------------------------------------------------------- */
 
 @media (max-width: 1000px) {
   .ace-home .feature-grid {
@@ -3093,18 +2987,6 @@ html[data-theme="dark"] .ace-home .faq-trigger:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ace-home *,
-  .ace-home *::before,
-  .ace-home *::after {
-    transition-duration: 0.001ms !important;
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-  }
-}
-
-/* Theme change — circular reveal from the toggle button (View Transitions). */
-
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 0.5s;
@@ -3135,17 +3017,25 @@ html[data-theme="dark"] .ace-home .faq-trigger:focus-visible {
   }
 }
 
-/* Active navigation state -------------------------------------------------- */
+
+.ace-home .desk-nav a[aria-current="page"] {
+  background: transparent;
+  color: #ffffff;
+}
 
 .ace-home:not(.docs-shell) .site-header[data-scrolled="false"]:not([data-open="true"]) .desk-nav a[aria-current="page"] {
-  background: rgba(255, 255, 255, 0.95);
+  background: transparent;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .ace-home:not(.docs-shell) .site-header[data-scrolled="false"]:not([data-open="true"]) .desk-nav a[aria-current="page"] {
   color: #090a0d;
 }
 
 .ace-home .site-header[data-scrolled="true"] .desk-nav a[aria-current="page"],
 .ace-home .site-header[data-open="true"] .desk-nav a[aria-current="page"],
 .ace-home.docs-shell .desk-nav a[aria-current="page"] {
-  background: var(--accent);
+  background: transparent;
   color: #ffffff;
 }
 
@@ -3160,7 +3050,6 @@ html[data-theme="dark"] .ace-home.docs-shell .desk-nav a[aria-current="page"] {
 }
 
 
-/* Shared product page rules used by the home shell */
 
 .ace-home .nav-avatar {
   display: inline-grid;

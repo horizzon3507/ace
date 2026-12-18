@@ -1,4 +1,3 @@
-/** Copia texto com a Clipboard API e cai para o fallback legado quando ela falta ou falha. */
 export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -6,7 +5,6 @@ export async function copyText(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    /* tenta o fallback abaixo */
   }
   try {
     const area = document.createElement("textarea");

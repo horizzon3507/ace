@@ -183,7 +183,7 @@ export function ProjectPage() {
               </a>
               <a
                 className="text-link"
-                href={ACE_META.licenseUrl}
+                href={routeHref("docs", "licenca")}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -211,7 +211,7 @@ export function ProjectPage() {
             </div>
             <div className="chapter-aside">
               <p>
-                O guia completo está no CONTRIBUTING.md. Em resumo: desenvolva no
+                O guia completo está em Contribuir nas docs. Em resumo: desenvolva no
                 canary, rode as verificações e mantenha cada commit pequeno e
                 revisável.
               </p>
@@ -264,11 +264,11 @@ npm run dev`}</code>
           <div className="link-row">
             <a
               className="text-link"
-              href={`${ACE_META.repoUrl}/blob/main/CONTRIBUTING.md`}
+              href={routeHref("docs", "contribuir")}
               target="_blank"
               rel="noopener noreferrer"
             >
-              Abrir CONTRIBUTING.md <ArrowUpRightIcon />
+              Abrir guia de contribuição <ArrowUpRightIcon />
             </a>
             <a className="text-link" href={routeHref("docs", "inicio")}>
               Guia de início <ArrowUpRightIcon />
@@ -320,7 +320,7 @@ npm run dev`}</code>
               </span>
               <ArrowUpRightIcon />
             </a>
-            <a className="shortcut" href={routeHref("security")}>
+            <a className="shortcut" href={routeHref("docs", "seguranca")}>
               <span className="shortcut-title">Segurança</span>
               <span className="shortcut-note">
                 Como reportar uma vulnerabilidade.

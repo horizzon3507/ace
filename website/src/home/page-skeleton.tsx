@@ -77,21 +77,6 @@ export function DashboardSkeleton() {
       <p className="sr-only" role="status">
         Carregando servidores…
       </p>
-      <aside className="dash-side sk-dash-side" aria-hidden="true">
-        <Bar h={44} className="sk-dash-picker" />
-        <div className="sk-dash-nav">
-          {Array.from({ length: 5 }, (_, index) => (
-            <div className="sk-dash-nav-row" key={index}>
-              <Bar w={18} h={18} className="sk-dash-nav-icon" />
-              <Bar w={`${44 + ((index * 9) % 24)}%`} h={12} />
-            </div>
-          ))}
-        </div>
-        <div className="sk-dash-side-links">
-          <Bar w="72%" h={12} />
-          <Bar w="56%" h={12} />
-        </div>
-      </aside>
       <section className="dashboard-content sk-dash-content" aria-hidden="true">
         <div className="dash-title sk-dash-title">
           <div className="sk-stack">

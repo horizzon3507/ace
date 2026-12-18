@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import "./pages.css";
 import { ACE_META } from "@/data/ace";
-import { CHANGELOG_RELEASES } from "@/data/docs";
+import { CHANGELOG_RELEASES } from "@/data/changelog";
 import { SubpageHero } from "./subpage";
 
 const CHANNEL_FILTERS = [

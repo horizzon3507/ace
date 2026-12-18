@@ -24,10 +24,6 @@ const BAYER_8X8_FLAT = new Uint8Array([
   63, 31, 55, 23, 61, 29, 53, 21,
 ]);
 
-/**
- * Deterministic 16x16 torus-wrapped Ulichney (1993) Void-and-Cluster blue noise
- * rank tile (bijection 0..255, high/low PSD ratio > 43x).
- */
 const BLUE_NOISE_16X16 = new Uint8Array([
   176, 9, 245, 159, 29, 70, 165, 105, 192, 243, 100, 66, 170, 247, 55, 83,
   33, 111, 77, 213, 121, 196, 237, 24, 153, 5, 214, 34, 148, 11, 120, 219,
@@ -145,7 +141,6 @@ function valueNoise2(x: number, y: number, seed: number): number {
   const fx = x - ix;
   const fy = y - iy;
 
-  // C2-continuous Perlin quintic fade
   const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
   const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
 
@@ -159,11 +154,6 @@ function valueNoise2(x: number, y: number, seed: number): number {
   return ab + (cd - ab) * v;
 }
 
-/**
- * Multi-octave 2D fractal Brownian motion with quintic-interpolated value noise
- * and per-octave 3-4-5 orthogonal rotation to suppress axis-aligned artifacts.
- * Normalized to [0, 1].
- */
 export function fbm2(
   x: number,
   y: number,
@@ -183,7 +173,6 @@ export function fbm2(
     sum += amp * valueNoise2(px, py, (baseSeed + i * 1013) | 0);
     norm += amp;
     amp *= 0.5;
-    // Rotate by (0.8, -0.6; 0.6, 0.8) and scale by lacunarity 2.02
     const nx = (px * 0.8 - py * 0.6) * 2.02 + 13.7;
     const ny = (px * 0.6 + py * 0.8) * 2.02 + 29.3;
     px = nx;
@@ -193,12 +182,7 @@ export function fbm2(
   return clamp01(sum / norm);
 }
 
-/**
- * Evaluates the macro cumulus composition mask (0..1) at (u, v) using warped
- * coordinates (wu, wv) so cloud silhouettes and clear-sky valleys part naturally.
- */
 function evaluateFieldEnvelope(wu: number, wv: number): number {
-  // Left shoulder sweeping cumulus bank (u ~ 0.0-0.32, v ~ 0.14-0.72)
   const leftSlopeY = 0.44 - (0.32 - wu) * 0.18;
   const leftX = 1 - smoothstep(0.06, 0.38, wu);
   const leftTop = smoothstep(0.08, 0.28, wv + (wu - 0.12) * 0.16);
@@ -208,7 +192,6 @@ function evaluateFieldEnvelope(wu: number, wv: number): number {
   );
   const leftBank = leftX * leftTop * leftFloor * (0.42 + 0.72 * leftCoreY);
 
-  // Right shoulder sweeping cumulus bank (u ~ 0.68-1.0, v ~ 0.10-0.68)
   const rightSlopeY = 0.40 - (wu - 0.68) * 0.22;
   const rightX = smoothstep(0.62, 0.94, wu);
   const rightTop = smoothstep(0.05, 0.24, wv + (0.86 - wu) * 0.18);
@@ -218,7 +201,6 @@ function evaluateFieldEnvelope(wu: number, wv: number): number {
   );
   const rightBank = rightX * rightTop * rightFloor * (0.45 + 0.75 * rightCoreY);
 
-  // Lower horizontal cloud shelves rising near lower-left and lower-right (v ~ 0.64-0.92)
   const shelfBand = smoothstep(0.58, 0.73, wv) * (1 - smoothstep(0.84, 0.99, wv));
   const shelfLeft = 1 - smoothstep(0.18, 0.48, wu);
   const shelfRight = smoothstep(0.52, 0.84, wu);
@@ -226,7 +208,6 @@ function evaluateFieldEnvelope(wu: number, wv: number): number {
   const lowerShelf =
     shelfBand * Math.min(1, Math.max(shelfLeft, shelfRight) * 0.86 + shelfCenterWhisper);
 
-  // High wispy cirrus near top corners
   const topBand = smoothstep(0.0, 0.06, wv) * (1 - smoothstep(0.14, 0.27, wv));
   const topFlanks = Math.max(
     1 - smoothstep(0.10, 0.36, wu),
@@ -236,7 +217,6 @@ function evaluateFieldEnvelope(wu: number, wv: number): number {
 
   const combined = Math.max(leftBank, rightBank, lowerShelf, cirrus);
 
-  // Natural clear-sky valley in the center (u ~ 0.28-0.72, v ~ 0.20-0.66)
   const vx = (wu - 0.5) / 0.24;
   const vy = (wv - 0.43) / 0.235;
   const valleyDist = Math.sqrt(vx * vx + vy * vy);
@@ -245,11 +225,6 @@ function evaluateFieldEnvelope(wu: number, wv: number): number {
   return clamp01(combined * (0.04 + 0.96 * valleyGate));
 }
 
-/**
- * Evaluates the macro horizon composition mask (0..1) for the Final CTA sky:
- * sweeping horizontal cumulus deck across lower half & rising flanks, with clear
- * upper-center sky for headline and buttons.
- */
 function evaluateHorizonEnvelope(wu: number, wv: number): number {
   const leftRise = 1 - smoothstep(0.02, 0.30, wu);
   const rightRise = smoothstep(0.70, 0.98, wu);
@@ -272,7 +247,6 @@ function evaluateHorizonEnvelope(wu: number, wv: number): number {
 
   const combined = Math.max(deckBody, flankTower, highWisp);
 
-  // Clear upper-center sky (u ~ 0.22-0.78, v ~ 0.18-0.60) for CTA readability
   const vx = (wu - 0.5) / 0.30;
   const vy = (wv - 0.37) / 0.25;
   const valleyDist = Math.sqrt(vx * vx + vy * vy);
@@ -281,10 +255,6 @@ function evaluateHorizonEnvelope(wu: number, wv: number): number {
   return clamp01(combined * (0.03 + 0.97 * valleyGate));
 }
 
-/**
- * Samples a volumetric, two-stage domain-warped cumulus cloud field at normalized
- * viewport coordinates (u, v) in [0, 1].
- */
 export function sampleCumulusField(
   u: number,
   v: number,
@@ -296,19 +266,15 @@ export function sampleCumulusField(
   const safeAspect = aspect > 0.1 ? aspect : 1;
   const baseSeed = seed | 0;
 
-  // Silky atmospheric advection: gentle horizontal drift + slow internal billow
   const driftX = time * 0.012;
   const billowT = time * 0.004;
 
-  // Aspect-corrected sky coordinates
   const sx = u * safeAspect * 1.15 - driftX;
   const sy = v * 1.35;
 
-  // Stage 1 domain warp: large sweeping convective displacement
   const qx = fbm2(sx * 1.25 + 1.7 + billowT * 0.65, sy * 1.35 + 3.1 - billowT * 0.35, baseSeed + 17, 2);
   const qy = fbm2(sx * 1.25 + 5.9 - billowT * 0.30, sy * 1.35 + 8.3 + billowT * 0.55, baseSeed + 41, 2);
 
-  // Warped screen coordinates for organic cloud-bank silhouettes & parted valley edges
   const wu = u + (qx - 0.5) * 0.11;
   const wv = v + (qy - 0.5) * 0.085;
 
@@ -317,22 +283,18 @@ export function sampleCumulusField(
       ? evaluateHorizonEnvelope(wu, wv)
       : evaluateFieldEnvelope(wu, wv);
 
-  // Fast path: deep clear-sky valley where neither cloud nor mist can exist
   if (envelope < 0.03) {
     return { density: 0, highlight: 0.35, mist: 0 };
   }
 
-  // Stage 2 domain warp: billowy cauliflower puff turbulence
   const wx = sx + (qx - 0.5) * 0.72;
   const wy = sy + (qy - 0.5) * 0.54;
   const rx = fbm2(wx * 2.15 + 2.3, wy * 2.25 + 4.7 + billowT * 0.85, baseSeed + 79, 2);
   const ry = fbm2(wx * 2.15 + 7.1, wy * 2.25 + 1.3 - billowT * 0.50, baseSeed + 113, 2);
 
-  // Doubly-warped cloud volume coordinates
   const fx = wx + (rx - 0.5) * 0.40;
   const fy = wy + (ry - 0.5) * 0.32;
 
-  // Primary cloud body + bulbous cauliflower crown modulation
   const bodyNoise = fbm2(fx * 2.55, fy * 2.85, baseSeed + 157, 3);
   const puffRaw = fbm2(fx * 4.8 + 9.4, fy * 5.2 + 2.8, baseSeed + 211, 2);
   const cauliflower = 1 - Math.abs(puffRaw * 2 - 1);
@@ -341,7 +303,6 @@ export function sampleCumulusField(
   const rawField = envelope * (0.48 + 0.92 * sculpted) - 0.22;
   const density = smoothstep(0.02, 0.64, rawField);
 
-  // Atmospheric mist halo: wider soft envelope around cumulus flanks + wispy cirrus
   const mistField = envelope * (0.42 + 0.86 * bodyNoise) - 0.08;
   const mistBase = smoothstep(0.0, 0.55, mistField);
   const mist = clamp01(mistBase * (0.55 + 0.45 * (1 - density * 0.65)));
@@ -350,7 +311,6 @@ export function sampleCumulusField(
     return { density: 0, highlight: 0.45, mist };
   }
 
-  // Directional sunlight probe: offset upward-left (u - 0.015, v - 0.03)
   const sunDu = -0.015;
   const sunDv = -0.03;
   const sunEnv =
@@ -367,11 +327,9 @@ export function sampleCumulusField(
   const sunRaw = sunEnv * (0.48 + 0.92 * (sunBody * 0.78 + cauliflower * 0.22)) - 0.22;
   const sunDensity = smoothstep(0.02, 0.64, sunRaw);
 
-  // Positive slope => exposed top-left crown; negative slope => shadowed base
   const slope = density - sunDensity;
   const directionalLight = smoothstep(-0.24, 0.20, slope);
 
-  // Altitude & convective base shading
   const baseShade =
     preset === "horizon"
       ? 1 - smoothstep(0.56, 0.95, wv)

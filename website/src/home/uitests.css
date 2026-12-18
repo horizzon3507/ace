@@ -1,9 +1,3 @@
-/* /uitests — Ace Brandkit: uma marca, duas superfícies.
-   00 Tese · 01 Núcleo · 02 O Ace · 03 Bot · 04 Site · 05 Sistema · Apêndice.
-   Escopo .uitests rebinda os papéis às primitivas --ace-* para o hue
-   (ace | canary | electric) valer só aqui, como spec — não como tema.
-   Componentes são Ace UI próprios (src/brand/ace-ui.*). */
-
 .ace-home .uitests {
   --accent: var(--ace-accent);
   --accent-hover: var(--ace-accent-hover);
@@ -19,39 +13,7 @@
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font-sans);
-  /* A navbar do shell entra em modo leitura (sticky) nesta página — sem hero
-     escuro para ela flutuar sobre, então nada de padding-top compensando. */
 }
-
-/* Hue do kit: troca a primitiva, os papéis acima seguem. */
-.ace-home .uitests[data-hue="canary"] {
-  --ace-accent: var(--ace-canary);
-  --ace-accent-hover: #ee7414;
-  --ace-accent-active: #dd660c;
-  --ace-accent-wash: #fdeeda;
-  --ace-accent-line: #b35408;
-}
-
-.ace-home .uitests[data-hue="electric"] {
-  --ace-accent: var(--ace-electric);
-  --ace-accent-hover: #0e4cd8;
-  --ace-accent-active: #0c41b8;
-  --ace-accent-wash: #e3edff;
-  --ace-accent-line: #134dd1;
-}
-
-html[data-theme="dark"] .ace-home .uitests[data-hue="canary"] {
-  --ace-accent-wash: #2b1a08;
-  --ace-accent-line: #f5841f;
-}
-
-html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
-  --ace-accent-wash: #0c1e42;
-  --ace-accent-line: #2b78ff;
-}
-
-/* O hue tinge a UI (papéis --ace-accent*), nunca o personagem: a esfera do
-   Ace é SVG com fill inline e não lê estas variáveis — fica Ace Blue. */
 
 .uitests .uit-wrap {
   max-width: 1120px;
@@ -91,7 +53,7 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-weight: 650;
-  margin: 0 0 6px;
+  margin: 0 0 18px;
   color: var(--ink);
 }
 
@@ -106,7 +68,7 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
 .uitests .uit-lede {
   max-width: 62ch;
   color: var(--ink-2);
-  margin: 0 0 18px;
+  margin: -12px 0 18px;
   font-size: 14px;
 }
 
@@ -124,7 +86,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   color: var(--ink-2);
 }
 
-/* ---------- 00 Tese / hero do kit ---------- */
 .uitests .uit-hero {
   padding-block: clamp(28px, 4vw, 48px) clamp(20px, 3vw, 32px);
 }
@@ -134,7 +95,7 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   line-height: 1.05;
   letter-spacing: -0.03em;
   font-weight: 700;
-  margin: 0 0 12px;
+  margin: 0 0 24px;
   color: var(--ink);
 }
 
@@ -192,7 +153,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   font: inherit;
   font-size: 14px;
   font-weight: 500;
-  cursor: pointer;
   text-align: left;
   width: 100%;
 }
@@ -216,16 +176,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   font-weight: 400;
 }
 
-.uitests .uit-hue[aria-pressed="true"] {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-
-.uitests .uit-hue:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 .uitests .uit-index {
   display: flex;
@@ -254,7 +204,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   outline-offset: 2px;
 }
 
-/* ---------- 01 Núcleo: tabelas de tokens ---------- */
 .uitests .uit-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--line);
@@ -323,71 +272,22 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   color: var(--ink-2);
 }
 
-.uitests .uit-layer[data-layer="canal"] {
+.uitests .uit-layer[data-layer="especifica"] {
   border-color: var(--ace-canary);
   color: var(--ace-canary-deep, #a94a0c);
 }
 
-.uitests .uit-layer[data-layer="expressiva"] {
+.uitests .uit-layer[data-layer="interface"] {
   border-color: var(--ace-electric);
   color: var(--ace-electric);
 }
 
-/* ---------- 02 Bot: embed e estados ---------- */
-.uitests .uit-bot-demo {
+.uitests .uit-embed-block {
   display: grid;
-  gap: 14px;
-  max-width: 640px;
+  gap: 10px;
+  max-width: 480px;
 }
 
-.uitests .uit-bot-states {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.uitests .uit-bot-states button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 14px 6px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface-raised);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.uitests .uit-bot-states button[aria-pressed="true"] {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-
-.uitests .uit-bot-states button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.uitests .uit-bot-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  flex: none;
-}
-
-.uitests .uit-embed-meta {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-/* Embed placeholder (prévia do bot) — faixa segue o estado escolhido. */
 .uitests .uit-embed {
   max-width: 480px;
   width: 100%;
@@ -415,12 +315,17 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   border-radius: 50%;
 }
 
-/* ---------- 04 Site: trilhos editorial × hero ---------- */
 .uitests .uit-site-trilhos {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+
+.uitests .uit-site-col {
+  display: grid;
+  gap: 20px;
+  align-content: start;
 }
 
 .uitests .uit-trilho {
@@ -435,6 +340,20 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
 
 .uitests .uit-trilho-hero {
   border-color: var(--ace-electric);
+}
+
+.uitests .uit-dither {
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #041238;
+}
+
+.uitests .uit-dither canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
 }
 
 .uitests .uit-pane-label {
@@ -458,16 +377,13 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   background: #041238;
 }
 
-/* O pill-light é branco sobre o hero escuro; aqui ele ganha palco escuro
-   em vez de sumir sobre o fundo claro da página. */
 .uitests .uit-dark-stage {
   padding: 14px;
   border-radius: 14px;
   background: #041238;
 }
 
-/* Hue do kit também alcança o CTA da nav (hex chapado no home.css):
-   só aqui dentro ele segue --ace-accent, como os Ace UI. */
+
 .ace-home .uitests .nav-invite {
   background: var(--ace-accent);
 }
@@ -476,7 +392,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   background: var(--ace-accent-hover);
 }
 
-/* ---------- 05 Sistema: tipo e regras ---------- */
 .uitests .uit-type-spec {
   display: grid;
   gap: 16px;
@@ -507,11 +422,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
 .uitests .uit-type-mono {
   font-family: var(--ace-font-mono);
   font-size: 16px;
-}
-
-.uitests .uit-type-serif {
-  font-family: var(--ace-font-serif);
-  font-size: 18px;
 }
 
 .uitests .uit-rules {
@@ -558,7 +468,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   color: var(--ink);
 }
 
-/* ---------- Apêndice: Estúdio do Ace ---------- */
 .uitests .uit-studio {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
@@ -589,7 +498,7 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
 }
 
 .uitests .uit-stage[data-bg="dark"] { background: #171717; }
-.uitests .uit-stage[data-bg="light"] { background: #f4f7fd; }
+.uitests .uit-stage[data-bg="light"] { background: #ffffff; }
 .uitests .uit-stage[data-bg="transp"] {
   background: repeating-conic-gradient(rgb(136 136 136 / 0.2) 0 25%, transparent 0 50%) 0 0 / 24px 24px;
 }
@@ -611,7 +520,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   text-transform: uppercase;
 }
 
-/* Painel em grupos (fieldset = agrupamento semântico de verdade) */
 .uitests .uit-panel { display: grid; gap: 10px; }
 
 .uitests .uit-group {
@@ -752,7 +660,6 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
 }
 .uitests .uit-toast.on { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- Responsivo ---------- */
 @media (max-width: 920px) {
   .uitests .uit-hero-grid { grid-template-columns: 1fr; }
   .uitests .uit-site-trilhos { grid-template-columns: 1fr; }
@@ -765,8 +672,115 @@ html[data-theme="dark"] .ace-home .uitests[data-hue="electric"] {
   .uitests .uit-table { min-width: 640px; }
 }
 
-/* Ace UI no playground: mantém os traços do kit (botão outline sem borda,
-   encolhe em linhas flexíveis como antes). */
 .uitests .ace-btn { flex-shrink: 1; }
 .uitests .ace-btn[data-variant="outline"] { border: 0; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .uitests .ace-btn[data-variant="outline"]:hover:not(:disabled):not([data-disabled]) { background: var(--surface-2); }
+
+.uitests .uit-stage { width: 100%; box-sizing: border-box; margin-inline: auto; }
+.uitests .uit-stage svg { max-height: 100%; }
+
+.uitests .uit-color-input {
+  width: 38px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.uitests .uit-color-input:focus-visible { outline: 2px solid var(--ace-accent-line); outline-offset: 2px; }
+
+.uitests .uit-input {
+  font: 500 13px var(--font-sans);
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.uitests .uit-input:focus-visible { outline: 2px solid var(--ace-accent-line); outline-offset: 2px; }
+.uitests .uit-input-hex { width: 96px; font-family: var(--font-mono); }
+.uitests .uit-input-number { width: 76px; }
+
+.uitests .uit-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.uitests .uit-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.uitests .uit-check input { accent-color: var(--ace-accent); width: 16px; height: 16px; }
+
+.uitests .uit-timeline { display: grid; gap: 8px; container-type: inline-size; }
+.uitests .uit-kf-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 76px 76px 32px;
+  gap: 6px;
+  align-items: end;
+}
+.uitests .uit-kf-row label { display: grid; gap: 4px; font-size: 11px; color: var(--ink-3); }
+.uitests .uit-kf-row .uit-input { width: 100%; }
+@container (max-width: 420px) {
+  .uitests .uit-kf-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 44px; }
+  .uitests .uit-kf-row label { min-width: 0; }
+  .uitests .uit-kf-row .uit-input { min-height: 44px; font-size: 16px; }
+  .uitests .uit-kf-row .uit-kf-remove { grid-column: 3; grid-row: 1 / 3; height: 44px; }
+}
+.uitests .uit-kf-remove {
+  height: 33px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 16px;
+  cursor: pointer;
+}
+.uitests .uit-kf-remove:hover { border-color: var(--ace-error); color: var(--ace-error); }
+.uitests .uit-kf-remove:focus-visible { outline: 2px solid var(--ace-accent-line); outline-offset: 2px; }
+
+.uitests .uit-export-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.ace-home .uit-dark-stage .pill-solid {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #090a0d;
+}
+.ace-home .uit-dark-stage .pill-solid:hover { background: #f2f5fa; border-color: #f2f5fa; }
+.ace-home .uit-dark-stage .pill-ghost {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(2, 8, 28, 0.28);
+  color: #ffffff;
+}
+.ace-home .uit-dark-stage .pill-ghost svg { color: rgba(255, 255, 255, 0.85); }
+.ace-home .uit-dark-stage .pill-ghost:hover { border-color: rgba(255, 255, 255, 0.6); background: rgba(2, 8, 28, 0.42); }
+.ace-home .uit-dark-stage .pill-ghost:hover svg { color: #ffffff; }
+
+.uitests .uit-standalone-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 32px 16px;
+}
+.uitests .uit-standalone-head .uit-hero-title { margin: 0; }
+.uitests .uit-theme-button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 500 13px var(--font-sans);
+  cursor: pointer;
+}
+.uitests .uit-theme-button:hover { background: var(--line); }
+.uitests .uit-theme-button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -9,7 +10,7 @@ import "./home.css";
 import "./dashboard.css";
 import type { DashboardHeaderSession } from "@/lib/dashboard-session";
 import { ACE_META } from "@/data/ace";
-import { DOCS_PAGES, DOC_GROUPS, type DocGroup } from "@/data/docs";
+import type { DocGroupId } from "@/data/docs";
 import { routeHref, type RouteId } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";
 import { HomeThemeContext } from "./home-theme";
@@ -19,7 +20,7 @@ import { ArrowLeft } from "./ui-icons";
 type HomeShellProps = {
   readonly dark: boolean;
   readonly activePage?: RouteId;
-  readonly docSlug?: string;
+  readonly activeDocGroup?: DocGroupId;
   readonly onDocsExit?: () => void;
   readonly onSetTheme: (
     mode: "light" | "dark",
@@ -36,23 +37,15 @@ const NAV_ITEMS: readonly { readonly id: RouteId; readonly label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
 ];
 
-const DOC_NAV_SLUGS: Readonly<Record<DocGroup, string>> = {
-  "Primeiros passos": "inicio",
-  Dashboard: "dashboard",
-  Agente: "agente-ia",
-};
-
 const DOC_NAV_ITEMS: readonly {
-  readonly group: DocGroup | "Comandos";
-  readonly label: string;
+  readonly group: DocGroupId;
   readonly slug: string;
 }[] = [
-  ...DOC_GROUPS.map((group) => ({
-    group: group.label,
-    label: group.label === "Primeiros passos" ? "Introdução" : group.label,
-    slug: DOC_NAV_SLUGS[group.label],
-  })),
-  { group: "Comandos", label: "Comandos", slug: "comandos" },
+  { group: "Primeiros passos", slug: "inicio" },
+  { group: "Dashboard", slug: "dashboard" },
+  { group: "Agente", slug: "agente-ia" },
+  { group: "Projeto", slug: "marca" },
+  { group: "Comandos", slug: "comandos" },
 ];
 
 const FOOTER_COLUMNS: readonly {
@@ -93,12 +86,14 @@ const FOOTER_COLUMNS: readonly {
     title: "Projeto",
     links: [
       { label: "Projeto", href: routeHref("project") },
-      { label: "Segurança", href: routeHref("security") },
+      { label: "Segurança", href: routeHref("docs", "seguranca") },
+      { label: "Contribuir", href: routeHref("docs", "contribuir") },
+      { label: "Termos e condições", href: routeHref("docs", "termos") },
+      { label: "Privacidade", href: routeHref("docs", "privacidade") },
       { label: "GitHub", href: ACE_META.repoUrl, external: true },
       {
         label: `Licença ${ACE_META.licenseName}`,
-        href: ACE_META.licenseUrl,
-        external: true,
+        href: routeHref("docs", "licenca"),
       },
     ],
   },
@@ -237,7 +232,7 @@ function BrandLockup({
 export function HomeShell({
   dark,
   activePage = "home",
-  docSlug,
+  activeDocGroup = "Primeiros passos",
   onDocsExit,
   onSetTheme,
   dashboardSession,
@@ -249,19 +244,13 @@ export function HomeShell({
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  // Páginas sem hero escuro (docs, uitests) usam o header "leitura": sticky, tinta sobre o fundo.
+  const navRef = useRef<HTMLElement | null>(null);
+  const [navPill, setNavPill] = useState<{ readonly x: number; readonly w: number } | null>(null);
   const isDocs = activePage === "docs" || activePage === "uitests";
-  const activeDocGroup = (() => {
-    if (!docSlug) return DOC_GROUPS[0].label;
-    if (docSlug === "comandos" || docSlug.startsWith("cmd-")) return "Comandos";
-    return (
-      DOCS_PAGES.find((doc) => doc.slug === docSlug)?.group ?? DOC_GROUPS[0].label
-    );
-  })();
   const headerNav = isDocs
     ? DOC_NAV_ITEMS.map((item) => ({
         key: item.group,
-        label: item.label,
+        label: item.group === "Primeiros passos" ? "Introdução" : item.group,
         href: routeHref("docs", item.slug),
         active: item.group === activeDocGroup,
       }))
@@ -271,6 +260,32 @@ export function HomeShell({
         href: routeHref(item.id),
         active: item.id === activePage,
       }));
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const active = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!active) {
+      setNavPill(null);
+      return;
+    }
+    const update = () => {
+      const navRect = nav.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      const x = rect.left - navRect.left;
+      const w = rect.width;
+      setNavPill((prev) => prev?.x === x && prev.w === w ? prev : { x, w });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    observer.observe(active);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [activePage, activeDocGroup]);
 
   const footerHref = (href: string) =>
     activePage !== "home" && href.startsWith("#") && !href.startsWith("#/")
@@ -289,7 +304,7 @@ export function HomeShell({
   }, [activePage]);
 
   useEffect(() => {
-    if (isDocs) {
+    if (isDocs || activePage === "dashboard") {
       setScrolled(false);
       return;
     }
@@ -300,7 +315,7 @@ export function HomeShell({
     });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [isDocs]);
+  }, [isDocs, activePage]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -400,7 +415,7 @@ export function HomeShell({
       <HomeThemeContext.Provider value={dark}>
         <div className="ace-home">
           <div
-            className="dashboard-home-scope"
+            className="dashboard-home-scope ace-ui"
             onKeyDownCapture={(event) => { event.currentTarget.dataset.keyboard = "true"; }}
             onPointerDownCapture={(event) => { delete event.currentTarget.dataset.keyboard; }}
           >
@@ -408,10 +423,19 @@ export function HomeShell({
               Pular para o conteúdo
             </a>
             <header className="dash-bar">
-              <BrandLockup size={36} />
-              <span className="dash-label">Dashboard</span>
+              <div className="dash-bar-lead">
+                <button
+                  className="dash-icon dash-menu"
+                  type="button"
+                  aria-label="Abrir menu"
+                  onClick={() => window.dispatchEvent(new Event("dash-open-menu"))}
+                >
+                  <MenuIcon open={false} />
+                </button>
+                <BrandLockup size={26} />
+                <span className="dash-label">Dashboard</span>
+              </div>
               <div className="dash-actions">
-                <a href={routeHref("docs", "dashboard")} className="dash-docs">Documentação</a>
                 <button
                   className="dash-icon"
                   type="button"
@@ -442,7 +466,10 @@ export function HomeShell({
                 )}
               </div>
             </header>
-            {children}
+            <div className="dash-layout">
+              <aside className="dash-sidebar" id="dashboard-nav-slot" aria-label="Navegação do painel" />
+              {children}
+            </div>
           </div>
         </div>
       </HomeThemeContext.Provider>
@@ -486,9 +513,16 @@ export function HomeShell({
             </div>
 
             <nav
+              ref={navRef}
               className="desk-nav"
               aria-label={isDocs ? "Documentação" : "Principal"}
             >
+              <span
+                className="desk-nav-pill"
+                aria-hidden="true"
+                data-ready={navPill ? "true" : "false"}
+                style={navPill ? { transform: `translateX(${navPill.x}px)`, width: `${navPill.w}px` } : undefined}
+              />
               {headerNav.map((item) => (
                 <a
                   key={item.key}
@@ -741,7 +775,9 @@ export function HomeShell({
                         {ACE_META.version.replace(/^v/i, "")}
                         {ACE_META.commit ? ` (${ACE_META.commit})` : ""}
                       </span>
-                      <a href={routeHref("security")}>Segurança</a>
+                      <a href={routeHref("docs", "seguranca")}>Segurança</a>
+                      <a href={routeHref("docs", "termos")}>Termos</a>
+                      <a href={routeHref("docs", "privacidade")}>Privacidade</a>
                       <a
                         href={ACE_META.repoUrl}
                         target="_blank"

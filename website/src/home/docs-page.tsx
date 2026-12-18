@@ -1,6 +1,8 @@
 import { copyText } from "@/lib/clipboard";
 import "./pages.css";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -24,9 +26,15 @@ import {
   type DocSection,
 } from "@/data/docs";
 import { routeHref } from "@/lib/router";
-import { DocsCommandsCatalog, commandCategoryId } from "./docs-commands";
+import { commandCategoryId } from "./command-catalog";
+import { DocsCommandsCatalog } from "./docs-commands";
 import { DocsInlineText, DocsVisual } from "./docs-visuals";
+import { ArrowUpRightIcon } from "./icons";
 import { Search } from "./ui-icons";
+
+const AceStudioPanel = lazy(() =>
+  import("./ace-studio-panel").then((module) => ({ default: module.AceStudioPanel })),
+);
 
 type DocsPageProps = {
   readonly slug: string;
@@ -187,14 +195,19 @@ const COMMANDS_OVERVIEW_DOC: ExtendedDocPage = {
   })),
 };
 
+const GUIDE_GROUPS = DOC_GROUPS.map((group) => ({
+  ...group,
+  docs: DOCS_PAGES.filter((doc) => doc.group === group.label),
+}));
+const COMMAND_GROUPS = COMMAND_CATEGORIES.map((category) => ({
+  category,
+  docs: COMMAND_DOCS.filter((doc) => doc.command?.category === category),
+})).filter(({ docs }) => docs.length > 0);
+
 const ALL_DOCS: readonly ExtendedDocPage[] = [
-  ...DOC_GROUPS.flatMap((group) =>
-    DOCS_PAGES.filter((doc) => doc.group === group.label),
-  ),
+  ...GUIDE_GROUPS.flatMap(({ docs }) => docs),
   COMMANDS_OVERVIEW_DOC,
-  ...COMMAND_CATEGORIES.flatMap((category) =>
-    COMMAND_DOCS.filter((doc) => doc.command?.category === category),
-  ),
+  ...COMMAND_GROUPS.flatMap(({ docs }) => docs),
 ];
 
 function normalizeSearch(value: string): string {
@@ -204,10 +217,8 @@ function normalizeSearch(value: string): string {
     .toLocaleLowerCase();
 }
 
-function matchesSearch(doc: ExtendedDocPage, query: string): boolean {
-  const term = normalizeSearch(query.trim());
-  if (!term) return true;
-  const haystack = normalizeSearch(
+const SEARCH_INDEX = ALL_DOCS.map((doc) =>
+  normalizeSearch(
     [
       doc.title,
       doc.summary,
@@ -218,9 +229,8 @@ function matchesSearch(doc: ExtendedDocPage, query: string): boolean {
       ...(doc.command?.aliases ?? []),
       ...doc.sections.map((section) => section.heading),
     ].join(" "),
-  );
-  return haystack.includes(term);
-}
+  ),
+);
 
 function docLinkClass(active: boolean, mono = false): string {
   return [
@@ -288,14 +298,9 @@ function DocsIndexLinks({
   readonly current: ExtendedDocPage;
   readonly onNavigate?: () => void;
 }) {
-  const guideGroups = DOC_GROUPS.map((group) => ({
-    ...group,
-    docs: DOCS_PAGES.filter((doc) => doc.group === group.label),
-  }));
-
   return (
     <>
-      {guideGroups.map((group) => (
+      {GUIDE_GROUPS.map((group) => (
         <div
           className="docs-index-group"
           key={group.label}
@@ -318,6 +323,12 @@ function DocsIndexLinks({
               </a>
             );
           })}
+          {group.label === "Projeto" && (
+            <a href={routeHref("uitests")} className="docs-index-link other" onClick={onNavigate}>
+              <span>Uitests</span>
+              <ArrowUpRightIcon />
+            </a>
+          )}
         </div>
       ))}
 
@@ -331,21 +342,15 @@ function DocsIndexLinks({
         >
           Todos os comandos
         </a>
-        {COMMAND_CATEGORIES.map((category) => {
-          const docs = COMMAND_DOCS.filter(
-            (doc) => doc.command?.category === category,
-          );
-          if (docs.length === 0) return null;
-          return (
-            <DocsCommandCategory
-              key={category}
-              category={category}
-              docs={docs}
-              currentSlug={current.slug}
-              onNavigate={onNavigate}
-            />
-          );
-        })}
+        {COMMAND_GROUPS.map(({ category, docs }) => (
+          <DocsCommandCategory
+            key={category}
+            category={category}
+            docs={docs}
+            currentSlug={current.slug}
+            onNavigate={onNavigate}
+          />
+        ))}
       </div>
     </>
   );
@@ -363,10 +368,10 @@ function DocsCommandPalette({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const results = useMemo(
-    () => ALL_DOCS.filter((doc) => matchesSearch(doc, query)),
-    [query],
-  );
+  const results = useMemo(() => {
+    const term = normalizeSearch(query.trim());
+    return term ? ALL_DOCS.filter((_, index) => SEARCH_INDEX[index].includes(term)) : ALL_DOCS;
+  }, [query]);
 
   useEffect(() => {
     if (!open) return;
@@ -766,7 +771,7 @@ export function DocsPage({ slug }: DocsPageProps) {
             </div>
           </aside>
 
-          <article className="docs-article" aria-labelledby="docs-title">
+          <article className={current.slug === "marca" ? "docs-article docs-article-wide" : "docs-article"} aria-labelledby="docs-title">
             <header className="docs-intro">
               <p className="docs-crumb">
                 Docs /{" "}
@@ -868,6 +873,14 @@ export function DocsPage({ slug }: DocsPageProps) {
                   )}
 
                   {section.code && <DocsCodeBlock code={section.code} />}
+
+                  {current.slug === "marca" && section.id === "estudio" && (
+                    <div className="docs-estudio uitests">
+                      <Suspense fallback={<p role="status">Carregando o Estúdio…</p>}>
+                        <AceStudioPanel />
+                      </Suspense>
+                    </div>
+                  )}
 
                   {section.table && (
                     <div

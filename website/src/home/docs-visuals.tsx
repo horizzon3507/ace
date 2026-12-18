@@ -7,7 +7,7 @@ import { Hash } from "./ui-icons";
 
 const COMMAND_BY_NAME = new Map(ACE_COMMANDS.map((cmd) => [cmd.name, cmd]));
 
-const INLINE_TOKEN_RE = /(#\/[A-Za-z0-9_<>/-]+|@Ace\b|a\.[a-z][a-z0-9]*)/g;
+const INLINE_TOKEN_RE = /(#\/[A-Za-z0-9_<>/-]+|https?:\/\/[^\s)]+|@Ace\b|a\.[a-z][a-z0-9]*)/g;
 
 function docsRouteHref(route: string): string {
   return route.includes("<id>") ? "#/dashboard" : route;
@@ -30,6 +30,19 @@ export function DocsInlineText({ text }: { readonly text: string }) {
                   ? "Abrir o painel e escolher um servidor"
                   : `Abrir ${part}`
               }
+            >
+              {part}
+            </a>
+          );
+        }
+        if (part.startsWith("http://") || part.startsWith("https://")) {
+          return (
+            <a
+              key={`${index}-${part}`}
+              className="docs-route-link"
+              href={part}
+              target="_blank"
+              rel="noopener noreferrer"
             >
               {part}
             </a>

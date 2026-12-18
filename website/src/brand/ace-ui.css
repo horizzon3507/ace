@@ -1,4 +1,3 @@
-/* Ace UI entry: tokens, scoped base and components. Import once in main.tsx. */
 @import "./ace-ui/tokens.css";
 @import "./ace-ui/base.css";
 @import "./ace-ui/components.css";

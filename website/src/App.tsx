@@ -32,11 +32,6 @@ const ProjectPage = lazy(() =>
     default: mod.ProjectPage,
   })),
 );
-const SecurityPage = lazy(() =>
-  import("@/pages/security-page").then((mod) => ({
-    default: mod.SecurityPage,
-  })),
-);
 const UiTestsPage = lazy(() =>
   import("@/pages/uitests-page").then((mod) => ({
     default: mod.UiTestsPage,
@@ -123,7 +118,6 @@ export function App() {
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
-      // sem storage: o tema vale só nesta aba
     }
   };
 
@@ -154,25 +148,26 @@ export function App() {
     void transition.ready.catch(() => {});
   };
 
+  const shell = { dark, onDocsExit: exitDocs, onSetTheme: handleSetTheme };
+  const loading = <PageSkeleton page={route.page} />;
+  if (route.page === "docs") {
+    return (
+      <Suspense fallback={<HomeShell {...shell} activePage="docs">{loading}</HomeShell>}>
+        <DocsPage {...shell} slug={route.docSlug} />
+      </Suspense>
+    );
+  }
+
   return (
-    <HomeShell
-      dark={dark}
-      activePage={route.page}
-      docSlug={route.page === "docs" ? route.docSlug : undefined}
-      onDocsExit={exitDocs}
-      onSetTheme={handleSetTheme}
-      dashboardSession={dashboardSession}
-    >
-      <Suspense fallback={<PageSkeleton page={route.page} />}>
+    <HomeShell {...shell} activePage={route.page} dashboardSession={dashboardSession}>
+      <Suspense fallback={loading}>
         {route.page === "home" && <HomePage />}
         {route.page === "commands" && <CommandsPage />}
         {route.page === "project" && <ProjectPage />}
-        {route.page === "security" && <SecurityPage />}
         {route.page === "agent" && <AgentPage />}
         {route.page === "dashboard" && (
           <DashboardPage hash={route.hash} guard={guard} onSessionChange={setDashboardSession} />
         )}
-        {route.page === "docs" && <DocsPage slug={route.docSlug} />}
         {route.page === "changelog" && <ChangelogPage />}
         {route.page === "uitests" && <UiTestsPage />}
       </Suspense>

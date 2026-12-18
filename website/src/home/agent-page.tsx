@@ -1,6 +1,6 @@
 import { useState } from "react";
 import "./pages.css";
-import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/docs";
+import { AI_DEMO_SCENARIOS, type AiDemoScenario } from "@/data/agent-demo";
 import { routeHref } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";
 import { SubpageHero } from "./subpage";

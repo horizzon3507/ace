@@ -12,9 +12,6 @@ import {
   type ReactNode,
 } from "react";
 
-/* Ace UI — componentes próprios, sem sistema de terceiro.
-   Cada peça lê os papéis de ace-ui/tokens.css e ace-brand.css. Escopo: qualquer
-   elemento com classe ace-ui; estilos em ace-ui.css. */
 
 export type AceIconGlyph = AceIconComponent;
 
@@ -219,7 +216,6 @@ type AceFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   readonly hint?: string;
 };
 
-/** Campo rotulado: <label> de verdade, altura 40px, foco no anel da marca. */
 export function AceField({ label, hint, id, className = "", ...props }: AceFieldProps) {
   const generatedId = useId();
   const inputId = id ?? `ace-field-${generatedId.replace(/[^a-z0-9]/gi, "")}`;

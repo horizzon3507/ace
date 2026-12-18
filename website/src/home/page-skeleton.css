@@ -1,4 +1,3 @@
-/* Route skeletons — loaded with App so the Suspense fallback has styles before lazy page CSS. */
 
 .page-skeleton {
   --sk-block: rgba(15, 15, 13, 0.08);
@@ -72,7 +71,6 @@ html[data-theme="dark"] .page-skeleton {
   justify-content: center;
 }
 
-/* Hero --------------------------------------------------------------------- */
 
 .page-skeleton .sk-hero {
   --sk-block: rgba(255, 255, 255, 0.2);
@@ -135,7 +133,6 @@ html[data-theme="dark"] .page-skeleton .sk-hero {
   background: var(--sk-block);
 }
 
-/* Body --------------------------------------------------------------------- */
 
 .page-skeleton .sk-body {
   padding: 56px 0 80px;
@@ -204,7 +201,6 @@ html[data-theme="dark"] .page-skeleton .sk-hero {
   background: var(--surface);
 }
 
-/* Docs --------------------------------------------------------------------- */
 
 .page-skeleton .sk-docs-reader {
   width: min(1440px, calc(100% - 48px));
@@ -258,38 +254,6 @@ html[data-theme="dark"] .page-skeleton .sk-hero {
   border-radius: 14px;
 }
 
-/* Dashboard ---------------------------------------------------------------- */
-
-.page-skeleton .sk-dash-picker {
-  border-radius: 12px;
-}
-
-.page-skeleton .sk-dash-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 24px;
-}
-
-.page-skeleton .sk-dash-nav-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-}
-
-.page-skeleton .sk-dash-nav-icon {
-  border-radius: 6px;
-}
-
-.page-skeleton .sk-dash-side-links {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
-}
 
 .page-skeleton .sk-dash-title {
   margin-bottom: 28px;
@@ -328,7 +292,6 @@ html[data-theme="dark"] .page-skeleton .sk-hero {
   border-radius: 8px;
 }
 
-/* Responsive --------------------------------------------------------------- */
 
 @media (max-width: 1120px) {
   .page-skeleton .sk-docs-layout {
@@ -360,16 +323,6 @@ html[data-theme="dark"] .page-skeleton .sk-hero {
     max-width: 100%;
   }
 
-  .page-skeleton .sk-dash-nav,
-  .page-skeleton .sk-dash-side-links {
-    display: none;
-  }
-
-  .page-skeleton .sk-dash-picker {
-    width: 180px;
-    height: 36px;
-    margin-left: auto;
-  }
 }
 
 @media (max-width: 720px) {

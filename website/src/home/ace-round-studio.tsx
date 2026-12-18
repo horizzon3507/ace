@@ -1,10 +1,8 @@
-/* Ace Round Studio — faixas de fita do Ace (working/done) e utilitários de cor.
-   Geometria em viewBox 0–100, como no contrato do open-bot-avatar (MIT). */
+/* @license Ace Round Studio — faixas de fita do Ace (working/done) e utilitários de cor. Geometria em viewBox 0–100, como no contrato do open-bot-avatar (MIT). */
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Noise sem estado em [0,1): qualquer frame é reproduzível, sem Math.random. */
 export function aceRoundNoise(seed: number, n: number): number {
   let h = (seed ^ Math.imul(n | 0, 0x9e3779b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
@@ -13,9 +11,6 @@ export function aceRoundNoise(seed: number, n: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-/* Mesmos tempos do open-bot-avatar: working varre a cada ~7,5s (primeiro em
-   1,2–2,4s, giro de 1,5s, spring criticamente amortecido); done celebra em
-   ciclos de ~6,2s com 9 voltas das fitas. */
 const WORK_FIRST_S = 1.2;
 const WORK_FIRST_JITTER_S = 1.2;
 const WORK_GAP_S = 7.5;
@@ -47,7 +42,6 @@ export type AceWorkingRibbon = {
   readonly sweep: number;
 };
 
-/** Faixa do working como função pura de (seed, idade no estado). */
 export function aceRoundWorkingRibbon(seed: number, age: number): AceWorkingRibbon {
   const into = workTurn(seed, age);
   if (into === null) return { active: false, weight: 0, sweep: 0 };
@@ -76,7 +70,6 @@ export type AceDoneRibbon = {
   readonly swell: number;
 };
 
-/** Celebração do done como função pura de (seed, idade no estado). */
 export function aceRoundDoneRibbon(seed: number, age: number): AceDoneRibbon {
   const length = DONE_CYCLE_S * (1 + 0.15 * aceRoundNoise(seed, 31));
   const cycle = Math.floor(age / length);
@@ -92,7 +85,6 @@ export function aceRoundDoneRibbon(seed: number, age: number): AceDoneRibbon {
   };
 }
 
-/** Mistura um hex (#rgb/#rrggbb) com branco (k>0) ou preto (k<0). */
 export function shadeHex(hex: string, k: number): string {
   const h = hex.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
@@ -107,7 +99,6 @@ export function shadeHex(hex: string, k: number): string {
   return `#${((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)}`;
 }
 
-/** Padrão de dashes com pontas redondas: cada dash é uma fita do band. */
 export function ribbonDash(count: number): string {
   const slot = 100 / count;
   const dash = slot * 0.42;

@@ -2,7 +2,7 @@
 
 Baseado em `../BRAND.md`.
 
-- **Identidade:** Bot multifuncional e expressivo para o Fluxer, representado por uma esfera azul chapada com dois olhos em Eye White (`#F1F1F1`), sem boca, sem contorno, sem sombra e sem degradê na marca.
+- **Identidade:** Bot multifuncional e expressivo para o Fluxer, representado por uma esfera azul chapada com dois olhos em Ace Eye (`#F1F1F1`), sem boca, sem contorno, sem sombra e sem degradê na marca.
 - **Dial:** `ENERGY 2 / RHYTHM 2 / MOTION 1`
 - **Paleta:** Neutros do sistema Ace UI (`src/brand/ace-ui/tokens.css`: `--page`, `--surface`, `--fg`, `--fg-2`) com 1 acento deliberado em Ace Blue (`#648DE5`) para o CTA principal, menções `@Ace` e estado ativo. Sem gradientes ou glow decorativo em superfícies.
 - **Tipografia:** Geist (UI e texto, legibilidade limpa em português) e Geist Mono (comandos `a.*`, IDs e códigos hex).

@@ -4,7 +4,6 @@ export type RouteId =
   | "home"
   | "commands"
   | "project"
-  | "security"
   | "agent"
   | "dashboard"
   | "docs"
@@ -69,14 +68,6 @@ export function parseRoute(rawHash: string): ParsedRoute {
       hash: "#/projeto",
     };
   }
-  if (head === "seguranca" || head === "segurança") {
-    return {
-      page: "security",
-      docSlug: DEFAULT_DOC_SLUG,
-      anchor: "",
-      hash: "#/seguranca",
-    };
-  }
   if (head === "agente") {
     return {
       page: "agent",
@@ -132,8 +123,6 @@ export function routeHref(page: RouteId, docSlug?: string): string {
       return "#/comandos";
     case "project":
       return "#/projeto";
-    case "security":
-      return "#/seguranca";
     case "agent":
       return "#/agente";
     case "dashboard":
