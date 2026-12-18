@@ -16,7 +16,11 @@
     "check": "yuzuha check",
     "doctor": "yuzuha doctor",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "lint": "node scripts/lint-comments.mjs",
+    "test": "tsx --test test/*.test.ts",
+    "brand:check": "node brand/scripts/check.mjs",
+    "build:estudio": "npm --prefix website run build:estudio",
+    "build:manual": "node brand/scripts/build-manual.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.1",
@@ -24,6 +28,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "pdfkit": "^0.21.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }

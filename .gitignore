@@ -4,6 +4,7 @@
 # Build output
 /dist/
 /dist-ssr/
+/dist-estudio/
 /out/
 /.vite/
 *.local
@@ -42,6 +43,7 @@ skills-lock.json
 
 # Project
 /data/
+/launch/
 
 # Swarm agent state
 /.swarm/
