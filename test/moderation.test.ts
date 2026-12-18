@@ -7,8 +7,6 @@ import ban from '../commands/ban.js';
 import softban from '../commands/softban.js';
 import { emoji } from '../src/emoji.js';
 
-// MockTransport: autor '1' é dono/Admin rank 100, bot '999' rank 90, alvo '2' rank 1.
-// O members.resolve nativo bate no users.member — só '1', '2', '5' e '999' existem.
 function memberish(id: string) {
   return {
     id, username: `user${id}`, displayName: `User${id}`, bot: false,
@@ -43,7 +41,6 @@ test('alvo vem do primeiro token — menção no motivo não sequestra o ban', a
   const fixture = bot();
   t.after(() => fixture.destroy());
 
-  // '123456789' é o alvo; <@2> fica no motivo. ID sem membro → missing nativo.
   assert.equal(await fixture.send('a.ban 123456789 reportado por <@2>'), 'success');
   assert.equal(fixture.transport.actions.length, 0);
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não encontrei ninguém como 123456789/);
@@ -179,7 +176,6 @@ test('responde erro amigavel quando moderacao falha com ADMIN_IMMUNE ou MEMBER_N
   });
   t.after(() => adminFixture.destroy());
 
-  // Forca erro tipado pelo transport de moderacao via throw direto no action
   const prevKick = adminFixture.transport.moderate.bind(adminFixture.transport);
   adminFixture.transport.moderate = async () => {
     throw new GuardError('immune', 'ADMIN_IMMUNE');

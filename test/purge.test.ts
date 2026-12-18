@@ -16,11 +16,6 @@ function memberish(id: string, name = 'Ace') {
   };
 }
 
-/**
- * MockTransport: autor '1' (dono/Admin), bot '999' (Admin), canal '200', guild '100'.
- * authorization: 'off' — o que ctx.purge exige do ManageMessages fica pro yuzuha.
- * O mock do recurso registra a chamada e apaga include + `limit` das semeadas.
- */
 function bot(impl?: (channelID: string, input: PurgeCall, fixture: { messages: { id: string; channelID: string; payload: unknown }[] }) => Partial<PurgeResult> | Promise<Partial<PurgeResult>>) {
   const calls: PurgeCall[] = [];
   let fixture: ReturnType<typeof createTestBot>;
@@ -56,7 +51,6 @@ function bot(impl?: (channelID: string, input: PurgeCall, fixture: { messages: {
   return { fixture, calls };
 }
 
-/** "Publica" mensagens no canal — o mock de purge remove a partir daqui. */
 function seed(fixture: { messages: { id: string; channelID: string; payload: { content?: string } }[] }, ...ids: string[]) {
   for (const id of ids) fixture.messages.push({ id, channelID: '200', payload: { content: 'oi' } });
 }
@@ -70,7 +64,7 @@ test('clear exige uma quantidade de 1 a 99', async (t) => {
     const content = fixture.messages.at(-1)?.payload.content ?? '';
     assert.match(content, /Por favor, me informe quantas mensagens apagar \(de 1 a 99\)\.\.\./, input);
     assert.match(content, /Ex: `a\.clear 20`/, input);
-    fixture.clock.advance(4_000); // cooldown de 3s entre comandos
+    fixture.clock.advance(4_000);
   }
 });
 
@@ -102,7 +96,6 @@ test('purge manda o alvo em authorID e a mensagem do comando fora da conta', asy
 
   assert.equal(await fixture.send('a.purge <@2> 2'), 'success');
   assert.deepEqual(calls, [{ channelID: '200', limit: 2, authorID: '2', include: ['1'] }]);
-  // O nome do membro vem resolvido — nada de snowflake cru.
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Eu apaguei \*\*2 mensagens\*\* de @Ace!/);
 });
 
@@ -114,6 +107,14 @@ test('purge aceita a menção depois da quantidade', async (t) => {
   assert.equal(await fixture.send('a.purge 2 <@2>'), 'success');
   assert.deepEqual(calls, [{ channelID: '200', limit: 2, authorID: '2', include: ['1'] }]);
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Eu apaguei \*\*2 mensagens\*\* de @Ace!/);
+});
+
+test('purge não troca a contagem por 10 quando o ID e a quantidade são iguais', async (t) => {
+  const { fixture, calls } = bot();
+  t.after(() => fixture.destroy());
+  assert.equal(await fixture.send('a.purge 2 2'), 'success');
+  assert.equal(calls[0]?.authorID, '2');
+  assert.equal(calls[0]?.limit, 2);
 });
 
 test('purge sem quantidade apaga até 10 do membro', async (t) => {
@@ -158,7 +159,7 @@ test('purge com quantidade inválida repete o uso de contagem', async (t) => {
   for (const input of ['a.purge <@2> 0', 'a.purge <@2> abc', 'a.purge <@2> 100']) {
     assert.equal(await fixture.send(input), 'success');
     assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Por favor, me informe quantas mensagens apagar/, input);
-    fixture.clock.advance(4_000); // cooldown de 3s entre comandos
+    fixture.clock.advance(4_000);
   }
 });
 

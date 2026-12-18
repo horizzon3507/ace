@@ -155,10 +155,13 @@ test('middleware de métricas mede input/output reais de comandos e setMetricsSi
     },
   } as unknown as CommandContext;
 
+  const { reply, send } = fakeCtx;
   await middleware(fakeCtx, async () => {
     await fakeCtx.reply('pong! 14ms');
   });
 
+  assert.equal(fakeCtx.reply, reply);
+  assert.equal(fakeCtx.send, send);
   const measured = consumeCommandMeasurement('msg-99');
   assert.equal(measured.inputBytes, Buffer.byteLength('a.ping agora', 'utf8'));
   assert.equal(measured.outputBytes, Buffer.byteLength('pong! 14ms', 'utf8'));
@@ -188,6 +191,26 @@ test('middleware de métricas mede input/output reais de comandos e setMetricsSi
   assert.equal(captured.length, 2);
   assert.equal(captured[0]!.label, 'ia');
   assert.equal(captured[1]!.label, 'mencao');
+});
+
+test('sem log, o middleware repassa a resposta sem serializar embeds', async (t) => {
+  const previous = process.env.ACE_METRICS_LOG;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ACE_METRICS_LOG;
+    else process.env.ACE_METRICS_LOG = previous;
+  });
+  process.env.ACE_METRICS_LOG = '0';
+  let serialized = false;
+  const payload = { embeds: [{ toJSON() { serialized = true; return {}; } }] };
+  const ctx = {
+    message: { id: 'silent', content: 'a.ping' },
+    async reply(value: unknown) { return value; },
+    async send() {},
+  } as unknown as CommandContext;
+  await createCommandMetricsMiddleware()(ctx, async () => {
+    assert.equal(await ctx.reply(payload as never), payload);
+  });
+  assert.equal(serialized, false);
 });
 
 test('payloadByteSize acumula bytes de todos os arquivos em payload.files', () => {
@@ -279,7 +302,6 @@ test('getMetricsSnapshot acumula contadores, médias, tools e ring-buffer de 50 
   assert.equal(snap.neuronsTotal, 82.5);
   assert.deepEqual(snap.tools, { total: 2, ok: 1, error: 1 });
   assert.equal(snap.recentTurns.length, 50);
-  // First 5 turns (i = 0..4) evicted; oldest kept is i = 5 -> ttftMs = 210
   assert.equal(snap.recentTurns[0]?.ttftMs, 210);
   assert.equal(snap.recentTurns[49]?.ttftMs, 308);
   assert.equal(snap.recentTurns[0]?.model, 'llama-3.3-70b-fp8');

@@ -4,6 +4,7 @@ import { guildAutorole, setGuildAutoroleCache, type AutoroleCategory, type Autor
 import { guildPrefix } from '../src/guild-prefix.js';
 import { autoroleCategory } from '../src/join-role.js';
 import { prefix } from '../src/live.js';
+import { resolveAlias } from '../src/resolve.js';
 
 const MAX_ROLES = 15;
 const RESET = /^(reset|off|limpar|remover|desligar)$/i;
@@ -32,9 +33,7 @@ export default defineCommand({
     const guildID = ctx.requireGuild();
     const p = await guildPrefix(ctx.guildID) ?? prefix();
     const [action, ...rest] = ctx.tokens;
-    const usage = `${ctx.emoji.unhappy} Me informe a categoria: \`all\` (todos), \`user\` (usuários) ou \`app\` (bots)...\n-# ╰ Ex: \`${p}autorole user @Membros\``;
 
-    // Config lida uma vez: listagem, reset e gravação partem da mesma base.
     const current = (await guildAutorole(guildID)) ?? {};
     const save = async (config: AutoroleConfig): Promise<void> => {
       await ctx.data.guild.set('autorole', config);
@@ -53,10 +52,8 @@ export default defineCommand({
     }
 
     if (RESET.test(action)) {
-      const target = categories[(rest[0] ?? '').toLowerCase()];
+      const target = resolveAlias(categories, rest[0]);
       if (!target) {
-        // `a.autorole off` puro desliga tudo de uma vez — herança da versão de
-        // um cargo só, onde 'off' bastava.
         if (!rest.length) {
           await save({ all: 'off', user: 'off', app: 'off' });
           await ctx.reply(`${ctx.emoji.happy} Autorole desligado por completo!`);
@@ -70,9 +67,9 @@ export default defineCommand({
       return;
     }
 
-    const category = categories[action.toLowerCase()];
+    const category = resolveAlias(categories, action);
     if (!category) {
-      await ctx.reply(usage);
+      await ctx.reply(`${ctx.emoji.unhappy} Me informe a categoria: \`all\` (todos), \`user\` (usuários) ou \`app\` (bots)...\n-# ╰ Ex: \`${p}autorole user @Membros\``);
       return;
     }
     if (!rest.length) {
@@ -89,6 +86,6 @@ export default defineCommand({
 
     const ids = [...new Set(resolved.map((role) => role.id))];
     await save({ ...current, [category]: ids });
-    await ctx.reply(`${ctx.emoji.happy} Autorole de **${labels[category]}** configurado: ${ids.map((id) => `<@&${id}>`).join(' ')}!`);
+    await ctx.reply(`${ctx.emoji.happy} Autorole de **${labels[category]}** configurado: ${mention(ids)}!`);
   },
 });

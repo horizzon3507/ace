@@ -3,7 +3,6 @@ import { formatStamp } from '../src/live.js';
 
 export { formatStamp };
 
-/** Mantido para quem ainda importa daqui; a casa do carimbo agora é src/format.ts. */
 export const formatBootStamp = formatStamp;
 
 function pushUnit(parts: string[], count: number, singular: string, plural: string): void {

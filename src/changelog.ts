@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { embed, type Embed } from 'yuzuha';
@@ -19,7 +19,6 @@ const BULLET_RE = /^[-*]\s+(.+)$/;
 const PAGE_NUMBER_RE = /^\d+$/;
 const MAX_DESCRIPTION_LENGTH = 4096;
 
-/** Faz o parse do CHANGELOG.md no formato do Ace (`## vX.Y.Z · DD/MM/AAAA`). */
 export function parseChangelog(markdown: string): ChangelogEntry[] {
   const cleaned = markdown.replace(DETAILS_BLOCK_RE, '');
   const lines = cleaned.split(/\r?\n/);
@@ -66,46 +65,36 @@ export function parseChangelog(markdown: string): ChangelogEntry[] {
   return entries;
 }
 
-/** Lê e interpreta o CHANGELOG.md do repositório. */
-export function readChangelog(relativePath = 'CHANGELOG.md'): ChangelogEntry[] {
-  const candidates = [join(process.cwd(), relativePath)];
+export async function readChangelog(relativePath = 'CHANGELOG.md'): Promise<ChangelogEntry[]> {
+  const candidates = new Set([join(process.cwd(), relativePath)]);
   if (relativePath === 'CHANGELOG.md') {
-    candidates.push(fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)));
+    candidates.add(fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)));
   }
-  for (let i = 0; i < candidates.length; i += 1) {
-    try {
-      const content = readFileSync(candidates[i]!, 'utf8');
-      return parseChangelog(content);
-    } catch {
-      // Tenta próximo candidato.
-    }
+  for (const path of candidates) {
+    const content = await readFile(path, 'utf8').catch(() => undefined);
+    if (content !== undefined) return parseChangelog(content);
   }
   return [];
 }
 
 const stripLeadingV = (value: string) => value.startsWith('v') ? value.slice(1) : value;
 
-/** Localiza uma versão no changelog (match exato > prefixo > substring, case-insensitive). */
 export function findChangelogIndex(entries: readonly ChangelogEntry[], query: string): number {
   const needle = query.trim().toLowerCase();
   if (!needle) return -1;
   const bareNeedle = stripLeadingV(needle);
-
-  for (let i = 0; i < entries.length; i += 1) {
-    const v = entries[i]!.version.toLowerCase();
-    if (v === needle || stripLeadingV(v) === bareNeedle) return i;
+  let prefixMatch = -1;
+  let substringMatch = -1;
+  for (const [i, entry] of entries.entries()) {
+    const version = entry.version.toLowerCase();
+    const bare = stripLeadingV(version);
+    if (bare === bareNeedle) return i;
+    if (prefixMatch < 0 && (version.startsWith(needle) || bare.startsWith(bareNeedle))) prefixMatch = i;
+    if (substringMatch < 0 && version.includes(needle)) substringMatch = i;
   }
-  for (let i = 0; i < entries.length; i += 1) {
-    const v = entries[i]!.version.toLowerCase();
-    if (v.startsWith(needle) || stripLeadingV(v).startsWith(bareNeedle)) return i;
-  }
-  for (let i = 0; i < entries.length; i += 1) {
-    if (entries[i]!.version.toLowerCase().includes(needle)) return i;
-  }
-  return -1;
+  return prefixMatch < 0 ? substringMatch : prefixMatch;
 }
 
-/** Formata uma release como embed respeitando o limite de 4096 caracteres da descrição. */
 export function formatChangelogEmbed(
   entry: ChangelogEntry,
   index: number,
@@ -114,10 +103,7 @@ export function formatChangelogEmbed(
 ): Embed {
   const dot = icons.dot ?? '•';
   const noteIcon = icons.stickyNote ? `${icons.stickyNote} ` : '';
-  const parts: string[] = [];
-  if (entry.summary) parts.push(entry.summary);
-
-  let description = parts.join('\n\n');
+  let description = entry.summary;
   if (description.length > MAX_DESCRIPTION_LENGTH) {
     description = `${description.slice(0, MAX_DESCRIPTION_LENGTH - 3)}...`;
   }
@@ -157,13 +143,11 @@ export function formatChangelogEmbed(
   });
 }
 
-/** Exibe o changelog do Ace em embeds paginados por reação, com filtro por página ou versão. */
 export async function replyChangelog(
   ctx: AceContext,
   options?: { entries?: readonly ChangelogEntry[] },
 ): Promise<void> {
-  const p = await guildPrefix(ctx.guildID) ?? prefix();
-  const entries = options?.entries ?? readChangelog();
+  const entries = options?.entries ?? await readChangelog();
   if (entries.length === 0) {
     await ctx.reply(`${ctx.emoji.unhappy} Ainda não há versões registradas no changelog...`);
     return;
@@ -175,6 +159,7 @@ export async function replyChangelog(
     if (PAGE_NUMBER_RE.test(arg)) {
       const n = Number.parseInt(arg, 10);
       if (n < 1 || n > entries.length) {
+        const p = await guildPrefix(ctx.guildID) ?? prefix();
         await ctx.reply(`${ctx.emoji.unhappy} Essa página não existe! O changelog vai de 1 a ${entries.length}...\n-# ╰ Ex: \`${p}changelog 2\``);
         return;
       }

@@ -68,8 +68,8 @@ test('parseChangelog ignora bloco details e extrai versão, data, resumo e itens
   assert.equal(entries[1]?.items.length, 1);
 });
 
-test('readChangelog lê o CHANGELOG.md real do repositório', () => {
-  const entries = readChangelog();
+test('readChangelog lê o CHANGELOG.md real do repositório', async () => {
+  const entries = await readChangelog();
   assert.ok(entries.length >= 4);
   assert.match(entries[0]!.version, /^v\d+\.\d+\.\d+/);
 });
@@ -97,7 +97,7 @@ test('formatChangelogEmbed respeita o limite de 4096 caracteres quando uma relea
 });
 
 test('a.changelog abre na versão mais recente e navega por reação', async (t) => {
-  const entries = readChangelog();
+  const entries = await readChangelog();
   const votes = voteQueue();
   const fixture = bot(votes);
   t.after(() => fixture.destroy());
@@ -122,7 +122,7 @@ test('a.changelog abre na versão mais recente e navega por reação', async (t)
 });
 
 test('a.changelog abre direto na página ou versão pedida e funciona em DM', async (t) => {
-  const entries = readChangelog();
+  const entries = await readChangelog();
   const fixture = bot();
   t.after(() => fixture.destroy());
 

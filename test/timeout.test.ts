@@ -4,8 +4,6 @@ import { createTestBot } from 'yuzuha/testing';
 import timeout from '../commands/timeout.js';
 import { emoji } from '../src/emoji.js';
 
-// MockTransport: autor '1' é dono/Admin rank 100, bot '999' rank 90, alvo '2' rank 1.
-// O members.resolve nativo bate no users.member — '1', '2' e '999' existem.
 function memberish(id: string) {
   return {
     id, username: `user${id}`, displayName: `User${id}`, bot: false,

@@ -7,8 +7,6 @@ import { emoji } from '../src/emoji.js';
 
 const VAR = (guildID: string) => JSON.stringify(['guild', guildID, 'prefix']);
 
-// MockTransport registra o autor admin só na guild '100'. O cache do módulo é
-// compartilhado entre testes, então cada teste limpa a entrada ao terminar.
 function bot() {
   const fixture = createTestBot({ prefix: 'a.', commands: [setprefix], emoji });
   bindGuildPrefixes(fixture.store);
@@ -31,6 +29,18 @@ test('sem argumento pede o prefixo novo', async (t) => {
 
   assert.equal(await fixture.send('a.setprefix'), 'success');
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /me fornecer um prefixo novo/);
+});
+
+test('prefixo com espaços não sobrescreve o prefixo atual com a primeira parte', async (t) => {
+  const fixture = bot();
+  t.after(() => { setGuildPrefixCache('100', undefined); return fixture.destroy(); });
+
+  assert.equal(await fixture.send('a.setprefix x.'), 'success');
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.setprefix x y'), 'success');
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /sem espaços/);
+  assert.equal(await guildPrefix('100'), 'x.');
+  assert.equal(await fixture.store.read((state) => state.variables[VAR('100')]), 'x.');
 });
 
 test('reset remove a variável e volta ao padrão', async (t) => {

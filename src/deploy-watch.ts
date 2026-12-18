@@ -1,8 +1,7 @@
 import { execSync } from 'node:child_process';
 
-const INTERVAL_MS = (Number(process.env.DEPLOY_POLL_SECONDS) || 60) * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
-const GITHUB_SLUG_RE = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/;
+const GITHUB_SLUG_RE = /^(?:(?:https?|ssh|git):\/\/(?:[^/@]+@)?|git@)?github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i;
 
 export function parseGitHubSlug(url: string): string | undefined {
   return GITHUB_SLUG_RE.exec(url)?.[1];
@@ -31,7 +30,10 @@ async function remoteSha(slug: string, branch: string, etag?: string): Promise<{
     },
   });
   const nextEtag = res.headers.get('etag') ?? etag;
-  if (res.status === 304 || !res.ok) return { etag: nextEtag };
+  if (!res.ok) {
+    await res.body?.cancel();
+    return { etag };
+  }
   const body = await res.json() as { sha?: string };
   return { sha: body.sha, etag: nextEtag };
 }
@@ -52,11 +54,11 @@ export function watchDeploys(onDeploy: () => void): void {
       etag = result.etag;
       if (result.sha && baseline && result.sha !== baseline) onDeploy();
     } catch {
-      // Rede caiu ou GitHub fora — tenta de novo no próximo tick.
     } finally {
       inFlight = false;
     }
   };
   void tick();
-  setInterval(tick, INTERVAL_MS).unref();
+  const interval = Number(process.env.DEPLOY_POLL_SECONDS) * 1000;
+  setInterval(tick, interval >= 1000 && interval <= 2_147_483_647 ? interval : 60_000).unref();
 }

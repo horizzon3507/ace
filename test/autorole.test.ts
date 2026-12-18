@@ -24,7 +24,6 @@ const resolve = (positions: Record<string, number>, extra: Record<string, object
     throw new Error('nope');
   };
 
-// Servidor com cargo do bot na posição 10, do autor na 9 e alvos baixos; dono é '2'.
 const hierarchy: MockResourceOverrides = {
   users: {
     async guild() {
@@ -42,7 +41,6 @@ const hierarchy: MockResourceOverrides = {
   },
 };
 
-// O cache do módulo é compartilhado entre testes — limpa a entrada ao terminar.
 function bot(resources?: MockResourceOverrides) {
   const fixture = createTestBot({ prefix: 'a.', commands: [autorole], emoji, resources });
   bindGuildAutoroles(fixture.store);
@@ -108,6 +106,17 @@ test('sem categoria ou categoria inválida pede all, user ou app', async (t) => 
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /categoria a limpar/);
 });
 
+test('autorole rejeita propriedades herdadas em vez de gravar categorias inválidas', async (t) => {
+  const fixture = bot(hierarchy);
+  t.after(clean(fixture));
+  for (const input of ['a.autorole constructor <@&42>', 'a.autorole reset __proto__']) {
+    assert.equal(await fixture.send(input), 'success');
+    assert.match(fixture.messages.at(-1)?.payload.content ?? '', /informe a categoria/);
+    assert.equal(await fixture.store.read((state) => state.variables[VAR]), undefined);
+    await fixture.tick(3_100);
+  }
+});
+
 test('a.autorole off puro desliga as três categorias', async (t) => {
   const fixture = bot(hierarchy);
   t.after(clean(fixture));
@@ -137,6 +146,28 @@ test('mais de 15 cargos, gerenciado e desconhecido são recusados', async (t) =>
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.autorole user <@&99>'), 'success');
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não encontrei nenhum cargo como <@&99>/);
+});
+
+test('autorole não delega permissões ausentes nem ignora a hierarquia de administradores', async (t) => {
+  const fixture = bot({
+    users: {
+      ...hierarchy.users,
+      async member(_g, id) {
+        return id === '999' ? member(id, ['8'], '8') : member(id, ['7']);
+      },
+    },
+    roles: {
+      resolve: resolve({ '42': 5, '43': 11 }, { '42': { permissions: '8' } }),
+      list: hierarchy.roles!.list,
+    },
+  });
+  t.after(clean(fixture));
+  assert.equal(await fixture.send('a.autorole user <@&42>'), 'success');
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /permissões/);
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.autorole user <@&43>'), 'success');
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /acima do meu maior cargo/);
+  assert.equal(await fixture.store.read((state) => state.variables[VAR]), undefined);
 });
 
 test('cargo acima do bot ou do autor é recusado', async (t) => {

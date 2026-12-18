@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestBot } from 'yuzuha/testing';
 import { emoji } from '../src/emoji.js';
+import { diffPermissionLabels } from '../src/permissions.js';
 import cargo from '../commands/cargo.js';
 import canal from '../commands/canal.js';
 import servidor from '../commands/servidor.js';
@@ -165,6 +166,26 @@ test('cargo edita nome, cor, flags, permissões, posição e apaga', async (t) =
   assert.deepEqual(calls.roleMove, [['10', 3]]);
   assert.deepEqual(calls.roleDelete, [['10', 'Hory: limpeza']]);
   assert.deepEqual(f.errors, []);
+});
+
+test('mudanças de permissões mantêm a ordem dos bits e ignoram os desconhecidos', () => {
+  const before = (1n << 28n) | (1n << 40n) | (1n << 80n);
+  const after = (1n << 54n) | (1n << 2n) | (1n << 80n) | (1n << 79n);
+  assert.deepEqual(diffPermissionLabels(before, after), {
+    added: ['Banir membros', 'Ver membros do canal'],
+    removed: ['Gerenciar cargos', 'Moderar membros'],
+  });
+});
+
+test('cargo perms valida toda a lista mesmo com espaços após a vírgula', async (t) => {
+  const { fixture: f, calls } = fixture();
+  t.after(() => f.destroy());
+  assert.equal(await f.send('a.cargo perms <@&10> ManageMessages, KickMembers, manage_messages'), 'success');
+  assert.deepEqual(calls.roleEdit[0][1].permissions, ['ManageMessages', 'KickMembers']);
+  await cooldown(f);
+  assert.equal(await f.send('a.cargo perms <@&10> ManageMessages, Invalida'), 'success');
+  assert.equal(calls.roleEdit.length, 1);
+  assert.match(f.messages.at(-1)?.payload.content ?? '', /Informe permissões/);
 });
 
 test('cargo recusa permissão desconhecida antes de bater na API', async (t) => {

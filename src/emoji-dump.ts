@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib';
-import { embed, type Embed, type EmojiInfo, type StickerInfo } from 'yuzuha';
+import { embed, type Embed } from 'yuzuha';
 import { AttachmentBuilder } from '@fluxerjs/core';
 import type { AceContext } from './context.js';
 import { brand, startPaginator } from './live.js';
@@ -14,51 +14,41 @@ export interface ZipEntry {
   data: Uint8Array;
 }
 
-const TEXT_ENCODER = new TextEncoder();
-
-/** Zip STORE, sem compressão — emoji já vem comprimido (PNG, GIF, WebP). */
 export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
-  const prepared: { nameBytes: Uint8Array; data: Uint8Array; crc: number; offset: number }[] = new Array(entries.length);
   let bodySize = 0;
   let centralSize = 0;
-  for (let i = 0; i < entries.length; i += 1) {
-    const entry = entries[i]!;
-    const nameBytes = TEXT_ENCODER.encode(entry.name);
-    const crc = crc32(entry.data);
-    prepared[i] = { nameBytes, data: entry.data, crc, offset: bodySize };
-    bodySize += 30 + nameBytes.length + entry.data.length;
-    centralSize += 46 + nameBytes.length;
+  for (const { name, data } of entries) {
+    const length = Buffer.byteLength(name);
+    bodySize += 30 + length + data.length;
+    centralSize += 46 + length;
   }
 
   const out = new Uint8Array(bodySize + centralSize + 22);
+  const bytes = Buffer.from(out.buffer);
   const view = new DataView(out.buffer);
+  let offset = 0;
   let centralCursor = bodySize;
-  for (let i = 0; i < prepared.length; i += 1) {
-    const { nameBytes, data, crc, offset } = prepared[i]!;
+  for (const { name, data } of entries) {
+    const length = bytes.write(name, offset + 30);
+    const crc = crc32(data);
     view.setUint32(offset, 0x04034b50, true);
     view.setUint16(offset + 4, 20, true);
-    view.setUint16(offset + 6, 0x0800, true); // nomes em UTF-8
-    view.setUint16(offset + 8, 0, true); // STORE
-    view.setUint16(offset + 12, 33, true); // 1980-01-01
+    view.setUint16(offset + 6, 0x0800, true); // @external nomes em UTF-8
+    view.setUint16(offset + 8, 0, true); // @external STORE
+    view.setUint16(offset + 12, 33, true); // @external 1980-01-01
     view.setUint32(offset + 14, crc, true);
     view.setUint32(offset + 18, data.length, true);
     view.setUint32(offset + 22, data.length, true);
-    view.setUint16(offset + 26, nameBytes.length, true);
-    out.set(nameBytes, offset + 30);
-    out.set(data, offset + 30 + nameBytes.length);
+    view.setUint16(offset + 26, length, true);
+    out.set(data, offset + 30 + length);
 
     view.setUint32(centralCursor, 0x02014b50, true);
     view.setUint16(centralCursor + 4, 20, true);
-    view.setUint16(centralCursor + 6, 20, true);
-    view.setUint16(centralCursor + 8, 0x0800, true);
-    view.setUint16(centralCursor + 14, 33, true);
-    view.setUint32(centralCursor + 16, crc, true);
-    view.setUint32(centralCursor + 20, data.length, true);
-    view.setUint32(centralCursor + 24, data.length, true);
-    view.setUint16(centralCursor + 28, nameBytes.length, true);
+    out.copyWithin(centralCursor + 6, offset + 4, offset + 28);
     view.setUint32(centralCursor + 42, offset, true);
-    out.set(nameBytes, centralCursor + 46);
-    centralCursor += 46 + nameBytes.length;
+    out.copyWithin(centralCursor + 46, offset + 30, offset + 30 + length);
+    centralCursor += 46 + length;
+    offset += 30 + length + data.length;
   }
 
   view.setUint32(centralCursor, 0x06054b50, true);
@@ -92,58 +82,38 @@ interface ExpressionDumpSpec {
   plural: string;
   waitingText: (icon: string) => string;
   emptyText: (icon: string) => string;
-  fetch: (ctx: AceContext, guildID: string) => Promise<{
-    guild: { name: string; iconURL: string | null } | null;
-    items: DumpableItem[] | null;
-  }>;
+  kind: 'emojis' | 'stickers';
 }
 
-const tag = (item: EmojiInfo) => `<${item.animated ? 'a' : ''}:${item.name}:${item.id}>`;
+const tag = (item: DumpableItem) => `<${item.animated ? 'a' : ''}:${item.name}:${item.id}>`;
 const extOf = (item: DumpableItem): string =>
   item.url?.match(EXT_RE)?.[1]?.toLowerCase() ?? (item.animated ? 'gif' : 'png');
 
-// Mesma regra do fixAnimatedAssetUrl da yuzuha: hash a_* em .png aponta pro .gif.
+// @external Mesma regra do fixAnimatedAssetUrl da yuzuha: hash a_* em .png aponta pro .gif.
 const fixGif = (url?: string | null) => url?.replace(ANIMATED_PNG_RE, '/$1.gif$2') ?? null;
 
 export const compareSnowflakeDesc = (a: string, b: string): number =>
   a.length !== b.length ? b.length - a.length : b > a ? 1 : b < a ? -1 : 0;
 
-const fetchGuildMeta = (ctx: AceContext, guildID: string) => safe(async () => {
-  // guilds.resolve bate no cache do gateway: nome+ícone sem REST extra.
-  // A porta (users.guild) sempre faz fetch force — só serve de fallback.
-  const client = ctx.client;
-  if (client?.isReady()) {
-    const g = await client.guilds.resolve(guildID);
-    return { name: g.name, iconURL: fixGif(g.iconURL()) };
-  }
-  const info = await ctx.resources.users.guild(guildID);
-  return info ? { name: info.name, iconURL: info.iconURL } : null;
-});
+async function fetchGuildMeta(ctx: AceContext, guildID: string) {
+  /* @external O getter client lança sem gateway. O port users.guild é o fallback REST. */
+  const native = await safe(async () => {
+    const client = ctx.client;
+    return client?.isReady() ? client.guilds.resolve(guildID) : null;
+  });
+  if (native) return { name: native.name, iconURL: fixGif(native.iconURL()) };
+  return safe(() => ctx.resources.users.guild(guildID));
+}
 
-const fetchEmojis = async (ctx: AceContext, guildID: string) => {
-  const [guild, emojis] = await Promise.all([
-    fetchGuildMeta(ctx, guildID),
-    safe(() => ctx.resources.expressions.emojis(guildID)),
-  ]);
-  // Recentes primeiro — snowflake cresce com o tempo, ordem desc por id.
-  emojis?.sort((a, b) => compareSnowflakeDesc(a.id, b.id));
-  return { guild, emojis };
-};
+async function fetchExpressions(ctx: AceContext, guildID: string, kind: ExpressionDumpSpec['kind']) {
+  const items = await safe<DumpableItem[]>(() => ctx.resources.expressions[kind](guildID));
+  return items?.sort((a, b) => compareSnowflakeDesc(a.id, b.id));
+}
 
-const fetchStickers = async (ctx: AceContext, guildID: string) => {
-  const [guild, stickers] = await Promise.all([
-    fetchGuildMeta(ctx, guildID),
-    safe<StickerInfo[]>(() => ctx.resources.expressions.stickers(guildID)),
-  ]);
-  stickers?.sort((a, b) => compareSnowflakeDesc(a.id, b.id));
-  return { guild, stickers };
-};
-
-/** Lista os emojis do servidor, 15 por página, navegável por reação. */
 export async function replyEmojiList(ctx: AceContext): Promise<void> {
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
-  const { guild, emojis } = await fetchEmojis(ctx, guildID);
+  const [guild, emojis] = await Promise.all([fetchGuildMeta(ctx, guildID), fetchExpressions(ctx, guildID, 'emojis')]);
   if (!emojis || emojis.length === 0) {
     await ctx.reply(`${emoji.unhappy} Este servidor não tem emojis para eu listar...`);
     return;
@@ -152,9 +122,12 @@ export async function replyEmojiList(ctx: AceContext): Promise<void> {
   const count = Math.ceil(total / PAGE_SIZE);
   const pages: Embed[] = [];
   for (let i = 0; i < count; i += 1) {
-    const lines = emojis
-      .slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE)
-      .map((item) => `${tag(item)} \`${tag(item)}\``);
+    const lines: string[] = [];
+    const end = Math.min((i + 1) * PAGE_SIZE, total);
+    for (let j = i * PAGE_SIZE; j < end; j++) {
+      const text = tag(emojis[j]!);
+      lines.push(`${text} \`${text}\``);
+    }
     pages.push(embed({
       color: brand.background,
       author: { name: `Emojis de ${guild?.name ?? 'este servidor'}`, iconURL: guild?.iconURL ?? undefined },
@@ -165,24 +138,22 @@ export async function replyEmojiList(ctx: AceContext): Promise<void> {
   await startPaginator(ctx, pages);
 }
 
-/** Todos os emojis em linha reta, separados por vírgula — drop rápido pra cópia. */
 export async function replyEmojiIdDrop(ctx: AceContext): Promise<void> {
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
-  const { emojis } = await fetchEmojis(ctx, guildID);
+  const emojis = await fetchExpressions(ctx, guildID, 'emojis');
   if (!emojis || emojis.length === 0) {
     await ctx.reply(`${emoji.unhappy} Este servidor não tem emojis para eu dropar...`);
     return;
   }
   let line = '';
   for (const item of emojis) {
-    const next = line ? `${line},${tag(item)}` : tag(item);
-    if (next.length > 1900) {
+    const text = tag(item);
+    if (line && line.length + 1 + text.length > 1900) {
       await ctx.send(line);
-      line = tag(item);
-    } else {
-      line = next;
+      line = '';
     }
+    line = line ? `${line},${text}` : text;
   }
   if (line) await ctx.send(line);
 }
@@ -191,15 +162,10 @@ async function replyExpressionDump(ctx: AceContext, spec: ExpressionDumpSpec): P
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
   const waiting = await ctx.reply(spec.waitingText(emoji.time));
-  const { guild, items } = await spec.fetch(ctx, guildID);
+  const [guild, items] = await Promise.all([fetchGuildMeta(ctx, guildID), fetchExpressions(ctx, guildID, spec.kind)]);
   if (!items || items.length === 0) {
     await ctx.edit(waiting, spec.emptyText(emoji.unhappy));
     return;
-  }
-  const downloadable: DumpableItem[] = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
-    if (item.url) downloadable.push(item);
   }
   const taken = new Map<string, number>();
   const nameOf = (item: DumpableItem): string => {
@@ -210,29 +176,35 @@ async function replyExpressionDump(ctx: AceContext, spec: ExpressionDumpSpec): P
       .replace(TRIM_UNDERSCORE_RE, '')
       .slice(0, 60) || spec.fallbackBase;
     const key = base.toLowerCase();
-    const seen = (taken.get(key) ?? 0) + 1;
-    taken.set(key, seen);
-    return seen === 1 ? `${base}.${extOf(item)}` : `${base}-${seen}.${extOf(item)}`;
-  };
-  // ctx.http lança quando o serviço não veio no contexto — sonda com try.
-  const http = (() => { try { return ctx.http; } catch { return undefined; } })();
-  const entries: ZipEntry[] = [];
-  if (http) {
-    for (let i = 0; i < downloadable.length; i += DOWNLOAD_BATCH) {
-      const end = Math.min(i + DOWNLOAD_BATCH, downloadable.length);
-      const pending: Promise<ZipEntry | null>[] = [];
-      for (let j = i; j < end; j += 1) {
-        const item = downloadable[j]!;
-        pending.push(
-          safe(() => http.requestBytes({ method: 'GET', url: item.url! }))
-            .then((response) => (response?.ok ? { name: nameOf(item), data: response.body } : null)),
-        );
-      }
-      const batch = await Promise.all(pending);
-      for (let k = 0; k < batch.length; k += 1) {
-        if (batch[k]) entries.push(batch[k]!);
-      }
+    let seen = taken.get(key) ?? 0;
+    let unique = base;
+    if (seen) {
+      do unique = `${base}-${++seen}`; while (taken.has(unique.toLowerCase()));
+      taken.set(unique.toLowerCase(), 1);
     }
+    taken.set(key, seen || 1);
+    return `${unique}.${extOf(item)}`;
+  };
+  // @external ctx.http lança quando o serviço não veio no contexto — sonda com try.
+  const http = (() => { try { return ctx.http; } catch { return undefined; } })();
+  const files = new Array<Uint8Array | undefined>(items.length);
+  if (http) {
+    let next = 0;
+    const download = async () => {
+      while (next < items.length) {
+        const index = next++;
+        const url = items[index]!.url;
+        if (!url) continue;
+        const response = await safe(() => http.requestBytes({ method: 'GET', url }));
+        if (response?.ok) files[index] = response.body;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(DOWNLOAD_BATCH, items.length) }, download));
+  }
+  const entries: ZipEntry[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const data = files[i];
+    if (data) entries.push({ name: nameOf(items[i]!), data });
   }
   if (entries.length === 0) {
     await ctx.edit(waiting, `${emoji.unhappy} Eu não consegui baixar os arquivos deste servidor para empacotar...`);
@@ -246,50 +218,41 @@ async function replyExpressionDump(ctx: AceContext, spec: ExpressionDumpSpec): P
     .replace(TRIM_DASH_RE, '') || 'servidor';
   const filename = `${spec.filePrefix}-${slug}.zip`;
   const zip = buildZip(entries);
-  const missing = downloadable.length - entries.length;
+  const missing = items.length - entries.length;
   const done = `${emoji.happy} Empacotei **${entries.length}** ${noun(entries.length, spec.singular, spec.plural)} em \`${filename}\`!${missing > 0 ? ` ${missing} ficaram de fora por falha no download...` : ''}`;
-  // Anexo na própria mensagem: upload presignado + edit via client nativo.
-  // Confere o anexo de volta — um PATCH que ignora upload_filename não pode
-  // contar como sucesso, senão o zip some sem deixar rastro.
-  let nativeError: unknown;
-  const edited = await (async () => {
+  /* @external Anexo na própria mensagem: upload presignado + edit via client nativo. Confere o anexo de volta — um PATCH que ignora upload_filename não pode contar como sucesso, senão o zip some sem deixar rastro. */
+  const channel = await safe(async () => {
+    const client = ctx.client;
+    return client?.isReady() ? client.channels.resolve(ctx.channelID) : null;
+  });
+  if (channel?.isTextBased()) {
     try {
-      const client = ctx.client;
-      if (!client?.isReady()) throw new Error('client não está pronto');
-      const channel = await client.channels.resolve(ctx.channelID);
-      if (!channel.isTextBased()) throw new Error('canal sem texto');
       const uploaded = await channel.uploadAttachmentsForSend([{ id: 0, filename, data: zip, contentType: 'application/zip' }]);
       const message = await channel.messages.resolve(waiting);
       const updated = await message.edit({ content: done, attachments: uploaded.map((item) => ({ id: item.id, uploadFilename: item.upload_filename, filename: item.filename, fileSize: item.file_size, contentType: item.content_type })) });
-      if (updated.attachments.size > 0) return true;
+      if (updated.attachments.size > 0) return;
       throw new Error('edição não anexou o arquivo');
     } catch (error) {
-      nativeError = error;
-      return false;
+      console.warn(`[${spec.command}] anexo na mensagem falhou, caindo pro envio separado:`, error);
     }
-  })();
-  if (edited) return;
-  const nativeCode = (nativeError as { code?: string } | undefined)?.code;
-  if (nativeError && nativeCode !== 'NATIVE_UNAVAILABLE') {
-    console.warn(`[${spec.command}] anexo na mensagem falhou, caindo pro envio separado:`, nativeError);
+    const file = new AttachmentBuilder(Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength), { name: filename });
+    const sent = await safe(async () => {
+      await channel.send({ files: [file], replyTo: { channelId: ctx.channelID, messageId: waiting } });
+      return true;
+    });
+    if (sent) {
+      await ctx.edit(waiting, done);
+      return;
+    }
   }
-  // Sem anexo na própria mensagem: edita o texto e manda o zip como reply.
+  if (!ctx.sendStream) {
+    await ctx.edit(waiting, `${emoji.unhappy} Eu não consegui enviar o arquivo \`${filename}\`...`);
+    return;
+  }
+  await ctx.sendStream(new ReadableStream({ start(controller) { controller.enqueue(zip); controller.close(); } }), { name: filename });
   await ctx.edit(waiting, done);
-  const replied = await safe(async () => {
-    const client = ctx.client;
-    if (!client?.isReady()) throw new Error('client não está pronto');
-    const channel = await client.channels.resolve(ctx.channelID);
-    if (!channel.isTextBased()) throw new Error('canal sem texto');
-    const file = new AttachmentBuilder(Buffer.from(zip), { name: filename });
-    await channel.send({ files: [file], replyTo: { channelId: ctx.channelID, messageId: waiting } });
-    return true;
-  });
-  if (!replied && ctx.sendStream) {
-    await ctx.sendStream(new ReadableStream({ start(controller) { controller.enqueue(zip); controller.close(); } }), { name: filename });
-  }
 }
 
-/** Responde "espere" na hora, empacota o zip de emojis e edita a mesma mensagem com o anexo. */
 export async function replyEmojiDump(ctx: AceContext): Promise<void> {
   await replyExpressionDump(ctx, {
     command: 'emojidump',
@@ -299,14 +262,10 @@ export async function replyEmojiDump(ctx: AceContext): Promise<void> {
     plural: 'emojis',
     waitingText: (icon) => `${icon} Me dê um momento! Estou empacotando os emojis deste servidor...`,
     emptyText: (icon) => `${icon} Este servidor não tem emojis para eu empacotar...`,
-    fetch: async (c, guildID) => {
-      const { guild, emojis } = await fetchEmojis(c, guildID);
-      return { guild, items: emojis };
-    },
+    kind: 'emojis',
   });
 }
 
-/** Responde "espere" na hora, empacota o zip de stickers e edita a mesma mensagem com o anexo. */
 export async function replyStickerDump(ctx: AceContext): Promise<void> {
   await replyExpressionDump(ctx, {
     command: 'stickerdump',
@@ -316,9 +275,6 @@ export async function replyStickerDump(ctx: AceContext): Promise<void> {
     plural: 'stickers',
     waitingText: (icon) => `${icon} Me dê um momento! Estou empacotando os stickers deste servidor...`,
     emptyText: (icon) => `${icon} Este servidor não tem stickers para eu empacotar...`,
-    fetch: async (c, guildID) => {
-      const { guild, stickers } = await fetchStickers(c, guildID);
-      return { guild, items: stickers };
-    },
+    kind: 'stickers',
   });
 }

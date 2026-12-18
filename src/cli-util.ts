@@ -4,7 +4,10 @@ import { formatLine, useColor } from './term.js';
 const TOKEN_ERROR_RE = /invalid or expired authorization token/i;
 const AUTH_4004_RE = /authentication failed|\b4004\b/i;
 const SINGLE_SECRET_ENVS = ['FLUXER_CLIENT_SECRET', 'BRAPI_TOKEN'] as const;
-const LIST_SECRET_ENVS = ['CF_API_TOKEN', 'CLOUDFLARE_API_TOKEN', 'TAVILY_API_KEY'] as const;
+const LIST_SECRET_ENVS = [
+  'CF_API_TOKEN', 'CLOUDFLARE_API_TOKEN', 'TAVILY_API_KEY',
+  'CEREBRAS_API_KEY', 'GROQ_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_NIM_API_KEY',
+] as const;
 const two = (n: number): string => (n < 10 ? `0${n}` : String(n));
 
 export function usage(): string {
@@ -35,41 +38,28 @@ export function colorEnabled(): boolean {
   return useColor(process.stdout, process.env);
 }
 
-function collectExtraSecrets(env: Readonly<NodeJS.ProcessEnv>): string[] {
-  const secrets = new Set<string>();
-  for (let i = 0; i < SINGLE_SECRET_ENVS.length; i += 1) {
-    const raw = env[SINGLE_SECRET_ENVS[i]!];
-    if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    if (trimmed.length >= 2) secrets.add(trimmed);
-  }
-  for (let i = 0; i < LIST_SECRET_ENVS.length; i += 1) {
-    const raw = env[LIST_SECRET_ENVS[i]!];
-    if (typeof raw !== 'string') continue;
-    const parts = raw.split(',');
-    for (let j = 0; j < parts.length; j += 1) {
-      const trimmed = parts[j]!.trim();
-      if (trimmed.length >= 2) secrets.add(trimmed);
-    }
-  }
-  return [...secrets].sort((a, b) => b.length - a.length);
-}
-
 export function redact(text: string): string {
   if (!text) return text;
-  let out = text;
   const token = process.env.FLUXER_BOT_TOKEN;
-  if (token && out.includes(token)) {
-    out = out.split(token).join('[token]');
+  const matches = new Set<string>();
+  if (token && text.includes(token)) matches.add(token);
+  for (const key of SINGLE_SECRET_ENVS) {
+    const value = process.env[key]?.trim();
+    if (value && value.length >= 2 && text.includes(value)) matches.add(value);
   }
-  const extras = collectExtraSecrets(process.env);
-  for (let i = 0; i < extras.length; i += 1) {
-    const secret = extras[i]!;
-    if (out.includes(secret)) {
-      out = out.split(secret).join('[redacted]');
+  for (const key of LIST_SECRET_ENVS) {
+    const raw = process.env[key];
+    if (!raw) continue;
+    for (const part of raw.split(',')) {
+      const value = part.trim();
+      if (value.length >= 2 && text.includes(value)) matches.add(value);
     }
   }
-  return out;
+  if (!matches.size) return text;
+  for (const secret of [...matches].sort((a, b) => b.length - a.length)) {
+    text = text.replaceAll(secret, secret === token ? '[token]' : '[redacted]');
+  }
+  return text;
 }
 
 export function explain(error: unknown): string {

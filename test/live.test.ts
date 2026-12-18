@@ -14,7 +14,6 @@ const moderation = {
   targetUserID: sourceTarget,
 };
 
-// Slots novos do RuntimeInstall — os testes não exercitam, então stub resolve.
 const rest = {
   resolveTarget: async () => ({ status: 'none' as const }),
   resolveBanTarget: async () => ({ status: 'none' as const }),

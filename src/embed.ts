@@ -19,7 +19,6 @@ const guildCopy = Object.freeze({
   banner: Object.freeze({ label: 'Banner', asset: 'um banner', authorIcon: false }),
 } as const);
 
-/** Busca a guild uma vez e responde o asset em embed; sem asset, avisa. */
 export async function replyGuildAsset(ctx: AceContext, kind: GuildAsset): Promise<void> {
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
@@ -65,7 +64,6 @@ const userCopy = Object.freeze({
 
 const MARKDOWN_STRIP_RE = /[*_~`]/g;
 
-/** Resolve o alvo, busca membro→usuário e responde o asset em embed. */
 export async function replyUserAsset(ctx: AceContext, kind: UserAsset): Promise<void> {
   const { emoji } = ctx;
   const spec = userCopy[kind];
@@ -77,7 +75,7 @@ export async function replyUserAsset(ctx: AceContext, kind: UserAsset): Promise<
   let url: string | null;
   try {
     if (kind === 'banner') {
-      // users.bannerURL resolve o perfil por dentro — servidor primeiro, animado incluso.
+      // @external users.bannerURL resolve o perfil por dentro — servidor primeiro, animado incluso.
       const [member, banner] = await Promise.all([
         guildID ? ctx.resources.users.member(guildID, id).catch(() => null) : null,
         ctx.resources.users.bannerURL(id, guildID ?? undefined, { size: 4096 }),

@@ -5,7 +5,6 @@ import { bindGuildPrefixes, clearGuildPrefixCache, guildPrefix, setGuildPrefixCa
 
 const VAR = (guildID: string) => JSON.stringify(['guild', guildID, 'prefix']);
 
-// Ordem importa: o store ligado é estado de módulo. Este teste roda antes de qualquer bind.
 test('sem store ligado resolve undefined', async () => {
   assert.equal(await guildPrefix('g0'), undefined);
   assert.equal(await guildPrefix(undefined), undefined);

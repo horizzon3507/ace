@@ -32,6 +32,7 @@ import changelog from '../commands/changelog.js';
 import agente from '../commands/agente.js';
 import novato from '../commands/novato.js';
 import logs from '../commands/logs.js';
+import reactionrole from '../commands/reactionrole.js';
 
 const commands = [ping, uptime, setprefix, ajuda, guildicon, avatar, userbanner, guildbanner, kick, ban, userinfo, guildinfo, clear, purge, timeout, unban, autorole];
 
@@ -39,7 +40,6 @@ function bot(resources?: MockResourceOverrides) {
   return createTestBot({ prefix: 'a.', commands, emoji, resources });
 }
 
-// Drena a cadeia de promises do paginador em background (tick só roda o scheduler).
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('PREFIX define o prefixo e cai em a. quando falta', (t) => {
@@ -98,7 +98,6 @@ test('ajuda pagina as categorias com uma página cada', async (t) => {
   const push = (emoji: string) => { queue.push(emoji); waiters.shift()?.(); };
   const fixture = bot({
     collectors: {
-      // awaitReaction espera o teste empurrar um clique, como o gateway faria.
       awaitReaction: async () => {
         while (queue.length === 0) await new Promise<void>((resolve) => waiters.push(resolve));
         return { userID: 'u1', emoji: queue.shift()!, messageID: '1' };
@@ -114,41 +113,48 @@ test('ajuda pagina as categorias com uma página cada', async (t) => {
   assert.match(home?.description ?? '', /Eu sou o \*\*Ace\*\*/);
   assert.match(home?.description ?? '', /<:dot:1566664882068131840> Prefixo: `a\.`/);
   assert.match(home?.description ?? '', /<:dot:1566664882068131840> Detentor: <@1473035660161241245>/);
-  assert.equal(home?.fields?.length ?? 0, 0); // sobre-mim é lista, não fields
-  assert.equal(home?.footer?.text, 'Página 1 de 4 — Sobre mim');
+  assert.equal(home?.fields?.length ?? 0, 0);
+  assert.equal(home?.footer?.text, 'Página 1 de 5 — Sobre mim');
 
-  push('arrowrightfill'); // a seta avança (só próxima página)
+  push('arrowrightfill');
   await flush();
   const page1 = fixture.messages.at(-1)?.payload.embeds?.[0];
   assert.equal(page1?.title, '<:userforbidfill:1566644852504932352> Moderação');
   assert.equal(page1?.description, undefined);
-  assert.equal(page1?.footer?.text, 'Página 2 de 4 — Confira meus comandos');
+  assert.equal(page1?.footer?.text, 'Página 2 de 5 — Confira meus comandos');
 
   push('arrowrightfill');
   await flush();
   const page2 = fixture.messages.at(-1)?.payload.embeds?.[0];
-  assert.equal(page2?.title, '<:information2fill:1566640356991184896> Informações');
+  assert.equal(page2?.title, '<:settingsfill:1566639634983690240> Administração');
   assert.equal(page2?.description, undefined);
-  assert.equal(page2?.footer?.text, 'Página 3 de 4 — Confira meus comandos');
+  assert.equal(page2?.footer?.text, 'Página 3 de 5 — Confira meus comandos');
 
   push('arrowrightfill');
   await flush();
   const page3 = fixture.messages.at(-1)?.payload.embeds?.[0];
-  assert.equal(page3?.title, '<:globefill:1566571242956263426> Utilidades');
-  assert.equal(page3?.footer?.text, 'Página 4 de 4 — Confira meus comandos');
+  assert.equal(page3?.title, '<:information2fill:1566640356991184896> Informações');
+  assert.equal(page3?.description, undefined);
+  assert.equal(page3?.footer?.text, 'Página 4 de 5 — Confira meus comandos');
 
-  push('home4fill'); // home leva de volta à página sobre o bot
+  push('arrowrightfill');
+  await flush();
+  const page4 = fixture.messages.at(-1)?.payload.embeds?.[0];
+  assert.equal(page4?.title, '<:globefill:1566571242956263426> Utilidades');
+  assert.equal(page4?.footer?.text, 'Página 5 de 5 — Confira meus comandos');
+
+  push('home4fill');
   await flush();
   const backHome = fixture.messages.at(-1)?.payload.embeds?.[0];
-  assert.equal(backHome?.footer?.text, 'Página 1 de 4 — Sobre mim');
+  assert.equal(backHome?.footer?.text, 'Página 1 de 5 — Sobre mim');
 
-  const listed = [page1, page2, page3].flatMap((page) =>
+  const listed = [page1, page2, page3, page4].flatMap((page) =>
     (page?.fields ?? []).map((field) => /`a\.(\w+)`$/.exec(field.name)?.[1] ?? ''));
   for (const command of fixture.bot.listCommands().filter((item) => !item.hidden)) {
     const count = listed.filter((name) => name === command.name).length;
     assert.equal(count, 1, `ajuda listou ${command.name} ${count}x`);
   }
-  for (const field of [page1, page2, page3].flatMap((page) => page?.fields ?? [])) {
+  for (const field of [page1, page2, page3, page4].flatMap((page) => page?.fields ?? [])) {
     assert.equal(field.inline, true);
     assert.ok(field.value, 'ajuda listou comando sem descrição');
   }
@@ -170,8 +176,8 @@ test('ajuda abre direto na página pedida', async (t) => {
 
   assert.equal(await fixture.send('a.ajuda 3'), 'success');
   const embed = fixture.messages.at(-1)?.payload.embeds?.[0];
-  assert.equal(embed?.title, '<:information2fill:1566640356991184896> Informações');
-  assert.equal(embed?.footer?.text, 'Página 3 de 4 — Confira meus comandos');
+  assert.equal(embed?.title, '<:settingsfill:1566639634983690240> Administração');
+  assert.equal(embed?.footer?.text, 'Página 3 de 5 — Confira meus comandos');
   assert.deepEqual(fixture.transport.reactions.map((reaction) => reaction.emoji), [
     '<:arrowleftfill:1566639260100997120>',
     '<:arrowrightfill:1566639126151700482>',
@@ -184,10 +190,10 @@ test('ajuda na última página não arma a seta de avançar', async (t) => {
   const fixture = bot(idlePaginator);
   t.after(() => fixture.destroy());
 
-  assert.equal(await fixture.send('a.ajuda 4'), 'success');
+  assert.equal(await fixture.send('a.ajuda 5'), 'success');
   const embed = fixture.messages.at(-1)?.payload.embeds?.[0];
   assert.equal(embed?.title, '<:globefill:1566571242956263426> Utilidades');
-  assert.equal(embed?.footer?.text, 'Página 4 de 4 — Confira meus comandos');
+  assert.equal(embed?.footer?.text, 'Página 5 de 5 — Confira meus comandos');
   assert.deepEqual(fixture.transport.reactions.map((reaction) => reaction.emoji), [
     '<:arrowleftfill:1566639260100997120>',
     '<:home4fill:1570905409848344576>',
@@ -198,11 +204,11 @@ test('ajuda recusa página fora do intervalo', async (t) => {
   const fixture = bot();
   t.after(() => fixture.destroy());
 
-  for (const arg of ['0', '5', 'abc']) {
-    fixture.clock.advance(3_000); // o ajuda tem cooldown de 3s
+  for (const arg of ['0', '6', 'abc']) {
+    fixture.clock.advance(3_000);
     assert.equal(await fixture.send(`a.ajuda ${arg}`), 'success');
     const content = fixture.messages.at(-1)?.payload.content ?? '';
-    assert.match(content, /Essa página não existe! O ajuda vai de 1 a 4/, `a.ajuda ${arg}`);
+    assert.match(content, /Essa página não existe! O ajuda vai de 1 a 5/, `a.ajuda ${arg}`);
   }
 });
 
@@ -235,7 +241,7 @@ test('guildicon exibe o ícone do servidor', async (t) => {
 test('os examples do metadata nunca levam prefixo', () => {
   const all = [ajuda, ping, uptime, setprefix, guildicon, avatar, userbanner, guildbanner,
     kick, ban, userinfo, guildinfo, clear, purge, timeout, unban, autorole,
-    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato, logs];
+    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato, logs, reactionrole];
   for (const command of all) {
     for (const ex of command.examples ?? []) {
       assert.doesNotMatch(ex, /^a\./, `${command.name}: exemplo ${ex} ainda leva prefixo`);
@@ -434,7 +440,6 @@ test('userbanner exibe o banner do perfil', async (t) => {
       async member(_guildID: string, userID: string) {
         return animatedMember(userID);
       },
-      // O recurso resolve o perfil por dentro e já devolve a URL animada final.
       async bannerURL() {
         return 'https://fluxerusercontent.com/banners/1/a_b456.gif?size=4096';
       },
@@ -472,7 +477,7 @@ test('userbanner avisa quando falta banner', async (t) => {
 test('todos os metadados de comandos estao congelados', () => {
   const all = [ajuda, ping, uptime, setprefix, guildicon, avatar, userbanner, guildbanner,
     kick, ban, userinfo, guildinfo, clear, purge, timeout, unban, autorole,
-    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato, logs];
+    lock, unlock, softban, emojidump, emojilist, iddrop, stickerdump, changelog, agente, novato, logs, reactionrole];
   for (const command of all) {
     if (command.aliases) assert.equal(Object.isFrozen(command.aliases), true, `${command.name}.aliases`);
     if (command.examples) assert.equal(Object.isFrozen(command.examples), true, `${command.name}.examples`);

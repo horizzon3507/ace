@@ -1,10 +1,9 @@
-import type { Store } from 'yuzuha';
 import { createGuildVariableStore } from './guild-store.js';
 
 const ID_RE = /^\d+$/;
 
-export const MIN_NEWBIE_DURATION_MS = 60_000; // 1 minuto
-export const MAX_NEWBIE_DURATION_MS = 30 * 24 * 60 * 60_000; // 30 dias
+export const MIN_NEWBIE_DURATION_MS = 60_000;
+export const MAX_NEWBIE_DURATION_MS = 30 * 24 * 60 * 60_000;
 
 export type NewbieRoleTarget = 'user' | 'all' | 'app';
 
@@ -48,20 +47,13 @@ const newbieStore = createGuildVariableStore<NewbieRoleConfig>({
   normalize: normalizeNewbieRoleConfig,
 });
 
-export function bindGuildNewbie(next: Store | undefined): void {
-  newbieStore.bind(next);
-}
-
-export async function guildNewbieRole(
-  guildID: string | null | undefined,
-): Promise<NewbieRoleConfig | undefined> {
-  return newbieStore.read(guildID);
-}
+export const {
+  bind: bindGuildNewbie,
+  read: guildNewbieRole,
+  clearCache: clearGuildNewbieCache,
+} = newbieStore;
 
 export function setGuildNewbieCache(guildID: string, config: NewbieRoleConfig | undefined): void {
   newbieStore.setCache(guildID, config ? normalizeNewbieRoleConfig(config) : undefined);
 }
 
-export function clearGuildNewbieCache(): void {
-  newbieStore.clearCache();
-}

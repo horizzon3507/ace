@@ -200,7 +200,6 @@ test('grantNewbieRole entrega cargo, agenda expiração persistente, lista em a.
   const addedHuman: string[] = [];
   const addedBot: string[] = [];
 
-  // Bot é ignorado quando target = 'user'
   const botRes = await grantNewbieRole(
     {
       guild: { id: '100' },
@@ -215,7 +214,6 @@ test('grantNewbieRole entrega cargo, agenda expiração persistente, lista em a.
   assert.equal(botRes.granted, false);
   assert.deepEqual(addedBot, []);
 
-  // Humano recebe o cargo e entra na fila persistida
   const humanRes = await grantNewbieRole(
     {
       guild: { id: '100' },
@@ -232,13 +230,11 @@ test('grantNewbieRole entrega cargo, agenda expiração persistente, lista em a.
   assert.equal(humanRes.expiresAt, baseNow + 10 * 60_000);
   assert.deepEqual(addedHuman, ['42']);
 
-  // Aparece em a.novato pendentes
   assert.equal(await fixture.send('a.novato pendentes'), 'success');
   const pendingEmbed = fixture.messages.at(-1)?.payload.embeds?.[0];
   assert.match(pendingEmbed?.description ?? '', /<@777>/);
   assert.match(pendingEmbed?.description ?? '', /<@&42>/);
 
-  // Antes de expirar, sweeper não remove
   const removedCalls: string[] = [];
   const remover = {
     roles: {
@@ -251,7 +247,6 @@ test('grantNewbieRole entrega cargo, agenda expiração persistente, lista em a.
   assert.equal(before.removed, 0);
   assert.deepEqual(removedCalls, []);
 
-  // Simula reinício limpando cache em RAM: expiração continua salva no store e é removida no vencimento
   clearGuildNewbieCache();
   const after = await sweepExpiredNewbieRoles(remover, { now: () => baseNow + 10 * 60_000 + 1 });
   assert.equal(after.removed, 1);
@@ -281,7 +276,6 @@ test('sweeper descarta erro permanente (404/MEMBER_NOT_FOUND), faz backoff em er
   await grantNewbieRole(makeMember('1002'), baseNow);
   await grantNewbieRole(makeMember('1003'), baseNow);
 
-  // 1003 saiu cedo do servidor
   assert.equal(await cancelNewbieRoleForMember('100', '1003'), 1);
 
   const res = await sweepExpiredNewbieRoles(
@@ -302,8 +296,8 @@ test('sweeper descarta erro permanente (404/MEMBER_NOT_FOUND), faz backoff em er
     { now: () => baseNow + 70_000 },
   );
 
-  assert.equal(res.dropped, 1); // 1001 descartado (404)
-  assert.equal(res.retried, 1); // 1002 reagendado com backoff
+  assert.equal(res.dropped, 1);
+  assert.equal(res.retried, 1);
   const remaining = await listGuildNewbieExpirations('100');
   assert.equal(remaining.length, 1);
   assert.equal(remaining[0]!.userId, '1002');
@@ -329,7 +323,7 @@ test('startNewbieRoleSweeper remove automaticamente quando timer vence', async (
       user: { id: '888', bot: false },
       roles: { has: () => false, add: async () => undefined },
     },
-    baseNow - 65_000, // já vencido
+    baseNow - 65_000,
   );
 
   const removed: string[] = [];
@@ -472,6 +466,41 @@ test('falha ao entregar cargo remove reserva nova e falha em renovação restaur
   assert.equal(restored.length, 1);
   assert.equal(restored[0]?.userId, '5002');
   assert.equal(restored[0]?.expiresAt, baseNow + 60_000);
+});
+
+test('leituras simultâneas das pendências compartilham a fila sem vazar dados entre consultas', async (t) => {
+  t.after(() => bindNewbieStore(undefined));
+  const one = { guildId: '100', userId: '42', roleId: '7', expiresAt: 100 };
+  const two = { ...one, guildId: '200' };
+  let reads = 0;
+  bindNewbieStore({
+    async readVariable() {
+      if (++reads === 1) throw new Error('indisponível');
+      return [two, one];
+    },
+  } as unknown as Store);
+  const list = listGuildNewbieExpirations;
+  assert.deepEqual(await Promise.all([list('100'), list('200')]), [[], []]);
+  const [first, second, other, empty] = await Promise.all([list('100'), list('100'), list('200'), list('300')]);
+  assert.equal(reads, 2);
+  first[0]!.expiresAt = 0;
+  assert.deepEqual(second, [one]);
+  assert.deepEqual(other, [two]);
+  assert.deepEqual(empty, []);
+});
+
+test('pendências isolam servidores com o mesmo usuário e cargo, inclusive ao cancelar', async (t) => {
+  const fixture = makeBot(hierarchy);
+  t.after(clean(fixture));
+  const one = { guildId: '100', userId: '42', roleId: '7', expiresAt: 100 };
+  const two = { ...one, guildId: '200', expiresAt: 200 };
+  await fixture.store.update(state => {
+    state.variables[JSON.stringify(['global', 'ace', 'newbie_expirations'])] = [two, one];
+  });
+  assert.deepEqual(await listGuildNewbieExpirations('100'), [one]);
+  assert.equal(await cancelNewbieRoleForMember('100', '42'), 1);
+  assert.equal(await cancelNewbieRoleForMember('100', '42'), 0);
+  assert.deepEqual(await listGuildNewbieExpirations('200'), [two]);
 });
 
 test('fila cheia rejeita novato novo sem descartar trabalhos existentes, mas permite renovação', async (t) => {

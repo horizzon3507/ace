@@ -2,7 +2,7 @@ import { EmbedBuilder, Message, ReactionCollector } from '@fluxerjs/core';
 import type { Embed } from 'yuzuha';
 import type { AceContext } from './context.js';
 
-// O coletor filtra e devolve votos pelo NOME do emoji, não pela tag.
+// @external O coletor filtra e devolve votos pelo NOME do emoji, não pela tag.
 const LEFT = 'arrowleftfill';
 const RIGHT = 'arrowrightfill';
 const HOME = 'home4fill';
@@ -39,7 +39,6 @@ function buttons(ctx: AceContext): Record<string, Button> {
   };
 }
 
-// Barra por página: ◀ volta, ▶ avança, home volta à primeira — sempre por último.
 function barFor(page: number, total: number, all: Record<string, Button>): Button[] {
   const bar: Button[] = [];
   if (page > 0) bar.push(all[LEFT]!);
@@ -51,7 +50,7 @@ function barFor(page: number, total: number, all: Record<string, Button>): Butto
 const sameBar = (a: readonly Button[], b: readonly Button[]) =>
   a.length === b.length && a.every((button, i) => button.name === b[i]?.name);
 
-// Embed da yuzuha usa iconURL: precisa do builder pra editar via Message nativa.
+// @external Embed da yuzuha usa iconURL: precisa do builder pra editar via Message nativa.
 const media = (item: { url: string; description?: string }) =>
   item.description === undefined ? item.url : { url: item.url, description: item.description };
 
@@ -88,7 +87,7 @@ type Ops = {
   wipe(): Promise<unknown>;
 };
 
-// Cada método da Message nativa é uma request só — sem fetchMessage prévio.
+// @external Cada método da Message nativa é uma request só — sem fetchMessage prévio.
 const nativeOps = (msg: Message): Ops => ({
   react: (tag) => msg.react(tag),
   edit: (page) => msg.edit({ embeds: [toBuilder(page)] }),
@@ -96,10 +95,6 @@ const nativeOps = (msg: Message): Ops => ({
   wipe: () => msg.removeAllReactions(),
 });
 
-/**
- * Fallback das portas pra quando a Message nativa não está acessível (testes).
- * Tenta resolver a nativa uma vez; se der, volta a custar uma request por op.
- */
 async function makeOps(ctx: AceContext, id: string): Promise<Ops> {
   const msg = await safe(async () => {
     const client = ctx.client;
@@ -123,11 +118,6 @@ async function makeOps(ctx: AceContext, id: string): Promise<Ops> {
 type Vote = { emoji: string; userID: string };
 type VoteSource = { next(): Promise<Vote | null>; close(): void };
 
-/**
- * Um ReactionCollector único pra sessão inteira: o dedup dele por user+emoji
- * vive em `collected` — soltar a chave no handler deixa o mesmo clique valer
- * de novo. Sem collector novo nem listeners rearmados a cada voto.
- */
 function nativeVotes(msg: Message, authorID: string, timeoutMs: number): VoteSource {
   const queue: (Vote | null)[] = [];
   let wake: (() => void) | undefined;
@@ -162,7 +152,6 @@ function nativeVotes(msg: Message, authorID: string, timeoutMs: number): VoteSou
   };
 }
 
-// Sem client: awaitReaction por clique — coletor novo zera o dedup do SDK.
 function portVotes(ctx: AceContext, id: string, deadline: number): VoteSource {
   return {
     next() {
@@ -179,37 +168,27 @@ async function place(ops: Ops, bar: Button[]): Promise<void> {
   for (const button of bar) await safe(() => ops.react(button.tag));
 }
 
-/**
- * Paginador por reação: responde com a página inicial (primeira por padrão),
- * arma a barra e devolve o controle — os votos correm em background (se o run
- * esperasse o coletor morrer, o comando só logaria 'ok' depois de 60s).
- * Quando a barra muda (entrada/saída de ponta) ela é refeita do zero; no miolo
- * só o voto do usuário sai, e só sobram as reações do bot.
- */
 export async function startPaginator(ctx: AceContext, pages: readonly Embed[], { timeoutMs = DEFAULT_TIMEOUT_MS, startPage = 0 }: PaginatorOptions = {}): Promise<void> {
   if (pages.length === 0) return;
   const start = Number.isInteger(startPage) ? Math.min(Math.max(startPage, 0), pages.length - 1) : 0;
-  const all = buttons(ctx);
-  const bar = barFor(start, pages.length, all);
-
-  // Caminho quente: o raw da mensagem do comando já é a Message nativa — o
-  // reply devolve a Message do paginador na MESMA request, sem resolve de
-  // canal nem de mensagem. A barra monta em background e vira o tail inicial
-  // da fila: nenhum flip corre na frente da montagem.
   const raw = ctx.message?.raw;
   const sent = raw instanceof Message
     ? await safe(() => raw.reply({ embeds: [toBuilder(pages[start])] }, { ping: false }))
     : null;
 
+  if (pages.length === 1) {
+    if (!sent) await ctx.reply({ embeds: [pages[start]] });
+    return;
+  }
+  const all = buttons(ctx);
+  const bar = barFor(start, pages.length, all);
   if (sent) {
-    if (pages.length < 2) return;
     const ops = nativeOps(sent);
     void watch(pages, all, ops, bar, nativeVotes(sent, ctx.authorID, timeoutMs), place(ops, bar), start);
     return;
   }
 
   const id = await ctx.reply({ embeds: [pages[start]] });
-  if (pages.length < 2) return;
   const ops = await makeOps(ctx, id);
   await place(ops, bar);
   void watch(pages, all, ops, bar, portVotes(ctx, id, Date.now() + timeoutMs), Promise.resolve(), start);
@@ -239,7 +218,6 @@ async function watch(
         : 0;
       const userID = vote.userID;
       if (target === page) {
-        // Clique que não muda de página (ex.: home já na primeira): some só o voto.
         tail = tail.then(() => safe(() => ops.removeVote(clicked.tag, userID)));
         continue;
       }
@@ -248,11 +226,8 @@ async function watch(
       const unchanged = sameBar(currentBar, nextBar);
       page = target;
       currentBar = nextBar;
-      // flip enfileirado atrás do anterior: a próxima escuta já arma sem
-      // esperar o REST, e os edits nunca saem de ordem.
       tail = tail.then(async () => {
         if (unchanged) {
-          // Miolo: só vira a página e some o voto — barra já está certa.
           for (const result of await Promise.allSettled([
             ops.edit(embed),
             ops.removeVote(clicked.tag, userID),

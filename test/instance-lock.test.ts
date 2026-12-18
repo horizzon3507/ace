@@ -99,7 +99,17 @@ test('lock com PID morto é substituído com sucesso', async (t) => {
   await handle.release();
 });
 
-test('conteúdo inválido ou ilegível é tratado como obsoleto', async (t) => {
+test('release antigo não apaga uma nova aquisição do mesmo PID', async (t) => {
+  const dir = await tempDir(t);
+  const first = await acquireInstanceLock({ dataDir: dir });
+  await first.release();
+  const second = await acquireInstanceLock({ dataDir: dir });
+  await first.release();
+  assert.ok(existsSync(second.path));
+  await second.release();
+});
+
+test('conteúdo inválido é tratado como obsoleto', async (t) => {
   const dir = await tempDir(t);
   const path = join(dir, INSTANCE_LOCK_FILE);
   const invalids = [

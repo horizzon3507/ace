@@ -1,11 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Yuzuha } from 'yuzuha';
-import { applyChanges, refreshRuntime } from '../src/dev-reload.js';
+import { applyChanges, refreshRuntime, watchProject } from '../src/dev-reload.js';
 import { brand, mentionMessage, prefix, unknownCommandMessage } from '../src/live.js';
+
+test('watchProject agrupa mudanças de raiz, runtime e comandos sem recarregar pelo site', { timeout: 3000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ace-watch-'));
+  const files = ['.env', 'src/ai/agent.ts', 'commands/admin/ping.ts', 'website/src/index.ts'];
+  for (const dir of ['src/ai', 'commands/admin', 'website/src']) mkdirSync(join(root, dir), { recursive: true });
+  let deliver!: (changes: string[]) => void;
+  const batch = new Promise<string[]>((resolve) => { deliver = resolve; });
+  const watcher = watchProject(root, join(root, 'commands'), async (changes) => deliver(changes));
+  t.after(async () => {
+    await watcher.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  for (const file of files) writeFileSync(join(root, file), 'changed');
+  assert.deepEqual((await batch).sort(), files.slice(0, 3).sort());
+});
 
 test('applyChanges aplica .env e recarrega comandos quando modificado', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ace-reload-'));

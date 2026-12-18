@@ -20,6 +20,10 @@ export default defineCommand({
       await ctx.reply(`${ctx.emoji.information} Você precisa me fornecer um prefixo novo para eu definir neste ambiente...`);
       return;
     }
+    if (ctx.tokens.length > 1 || /\s/.test(next)) {
+      await ctx.reply(`${ctx.emoji.unhappy} Me informe um único prefixo, sem espaços...`);
+      return;
+    }
     if (RESET_PREFIX_RE.test(next)) {
       await ctx.data.guild.delete('prefix');
       setGuildPrefixCache(guildID, undefined);

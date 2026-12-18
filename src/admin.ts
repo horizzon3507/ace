@@ -4,6 +4,7 @@ import { parseChannelRef } from './channel-lock.js';
 import { guildPrefix } from './guild-prefix.js';
 import { prefix, resolveTarget } from './live.js';
 import { PERMISSION_NAMES } from './permissions.js';
+import { normalizeArg as normalize, resolveAlias } from './resolve.js';
 
 const COLOR_RE = /^#?[0-9a-f]{6}$/i;
 const ROLE_NAME_MAX = 100;
@@ -15,9 +16,6 @@ const AFK_TIMEOUTS = new Set([60, 300, 900, 1800, 3600]);
 const PERMISSION_LOOKUP = new Map(
   PERMISSION_NAMES.map((name) => [name.replaceAll('_', '').toLowerCase(), name] as const),
 );
-
-const normalize = (raw?: string): string =>
-  (raw ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const compactPermission = (raw: string): string | undefined =>
   PERMISSION_LOOKUP.get(raw.replaceAll('_', '').toLowerCase());
@@ -51,8 +49,8 @@ async function commandPrefix(guildID: string): Promise<string> {
 async function replyUsage(ctx: AceContext, kind: 'cargo' | 'canal' | 'servidor'): Promise<void> {
   const guildID = ctx.requireGuild();
   const p = await commandPrefix(guildID);
-  const lines = {
-    cargo: [
+  if (kind === 'cargo') {
+    await ctx.reply([
       `${ctx.emoji.priceTag} Administração de cargos:`,
       `${ctx.emoji.dot} \`${p}cargo criar <nome> [#rrggbb] [perms=A,B]\``,
       `${ctx.emoji.dot} \`${p}cargo dar <cargo> <usuário> [motivo]\` · \`${p}cargo tirar <cargo> <usuário> [motivo]\``,
@@ -61,8 +59,9 @@ async function replyUsage(ctx: AceContext, kind: 'cargo' | 'canal' | 'servidor')
       `${ctx.emoji.dot} \`${p}cargo perms <cargo> <perm1,perm2|nenhuma>\` · \`${p}cargo mover <cargo> <posição>\``,
       `${ctx.emoji.dot} \`${p}cargo apagar <cargo> [motivo]\``,
       `-# ╰ Use menção ou ID quando o nome do cargo tiver espaços.`,
-    ].join('\n'),
-    canal: [
+    ].join('\n'));
+  } else if (kind === 'canal') {
+    await ctx.reply([
       `${ctx.emoji.hashtag} Administração de canais:`,
       `${ctx.emoji.dot} \`${p}canal criar <texto|voz|anuncio|categoria> <nome> [#categoria]\``,
       `${ctx.emoji.dot} \`${p}canal renomear [#canal] <novo nome>\` · \`${p}canal topico [#canal] <texto|limpar>\``,
@@ -70,17 +69,17 @@ async function replyUsage(ctx: AceContext, kind: 'cargo' | 'canal' | 'servidor')
       `${ctx.emoji.dot} \`${p}canal categoria [#canal] <#categoria|nenhuma>\` · \`${p}canal mover [#canal] <posição>\``,
       `${ctx.emoji.dot} \`${p}canal apagar <#canal> [motivo]\``,
       `-# ╰ Sem canal informado, renomear/tópico/slowmode/nsfw/categoria/mover usam o canal atual.`,
-    ].join('\n'),
-    servidor: [
+    ].join('\n'));
+  } else {
+    await ctx.reply([
       `${ctx.emoji.settings} Administração do servidor:`,
       `${ctx.emoji.dot} \`${p}servidor nome <novo nome>\``,
       `${ctx.emoji.dot} \`${p}servidor sistema <#canal|off>\``,
       `${ctx.emoji.dot} \`${p}servidor afk <#canal-de-voz|off> [60|300|900|1800|3600]\``,
       `${ctx.emoji.dot} \`${p}servidor afktempo <60|300|900|1800|3600>\``,
       `-# ╰ Ícone e banner ainda não entram aqui porque dependem de upload/mídia.`,
-    ].join('\n'),
-  } as const;
-  await ctx.reply(lines[kind]);
+    ].join('\n'));
+  }
 }
 
 async function replyGuard(ctx: AceContext, error: unknown): Promise<boolean> {
@@ -120,22 +119,20 @@ async function resolveMemberTarget(ctx: AceContext, guildID: string, token: stri
 function parsePermissionsInput(raw: string): string[] | null | undefined {
   const normalized = normalize(raw);
   if (['nenhuma', 'nenhum', 'vazio', 'reset', 'off', 'limpar'].includes(normalized)) return null;
-  const parts = raw.split(/[,\s]+/).map((part) => part.trim()).filter(Boolean);
-  if (parts.length === 0) return undefined;
-  const parsed: string[] = [];
-  for (const part of parts) {
+  const parsed = new Set<string>();
+  for (const part of raw.split(/[,\s]+/)) {
+    if (!part) continue;
     const permission = compactPermission(part);
     if (!permission) return undefined;
-    if (!parsed.includes(permission)) parsed.push(permission);
+    parsed.add(permission);
   }
-  return parsed;
+  return parsed.size ? [...parsed] : undefined;
 }
 
 export async function runRoleAdmin(ctx: AceContext): Promise<void> {
   const guildID = ctx.requireGuild();
   const [actionRaw, ...tokens] = ctx.tokens;
   const action = normalize(actionRaw);
-  const p = await commandPrefix(guildID);
 
   if (!action || action === 'ajuda' || action === 'help') {
     await replyUsage(ctx, 'cargo');
@@ -144,7 +141,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
 
   try {
     if (action === 'criar' || action === 'create' || action === 'novo') {
-      const parts = [...tokens];
+      const parts = tokens;
       let permissions: string[] | undefined;
       const permsIndex = parts.findIndex((token) => /^perms?=/i.test(token));
       if (permsIndex !== -1) {
@@ -155,7 +152,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
           await ctx.reply(`${ctx.emoji.unhappy} Permissão desconhecida em \`${token}\`. Use nomes como \`ManageMessages,KickMembers\`...`);
           return;
         }
-        permissions = parsed ?? [];
+        permissions = parsed;
       }
       let color: number | undefined;
       if (parts.length > 1) {
@@ -167,7 +164,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
       }
       const name = parts.join(' ').trim();
       if (!name || name.length > ROLE_NAME_MAX) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe um nome de cargo de 1 a ${ROLE_NAME_MAX} caracteres...\n-# ╰ Ex: \`${p}cargo criar Membro Verificado #57f287\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe um nome de cargo de 1 a ${ROLE_NAME_MAX} caracteres...\n-# ╰ Ex: \`${await commandPrefix(guildID)}cargo criar Membro Verificado #57f287\``);
         return;
       }
       const role = await ctx.resources.roles.create(guildID, {
@@ -184,7 +181,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
       const give = action === 'dar' || action === 'add' || action === 'give';
       const [roleToken, userToken] = tokens;
       if (!roleToken || !userToken) {
-        await ctx.reply(`${ctx.emoji.unhappy} Use: \`${p}cargo ${give ? 'dar' : 'tirar'} <cargo> <usuário> [motivo]\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Use: \`${await commandPrefix(guildID)}cargo ${give ? 'dar' : 'tirar'} <cargo> <usuário> [motivo]\``);
         return;
       }
       const [role, member] = await Promise.all([
@@ -205,7 +202,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
       if (!role) return;
       const name = nameParts.join(' ').trim();
       if (!name || name.length > ROLE_NAME_MAX) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe um novo nome de 1 a ${ROLE_NAME_MAX} caracteres...\n-# ╰ Ex: \`${p}cargo renomear <@&${role.id}> Membro Verificado\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe um novo nome de 1 a ${ROLE_NAME_MAX} caracteres...\n-# ╰ Ex: \`${await commandPrefix(guildID)}cargo renomear <@&${role.id}> Membro Verificado\``);
         return;
       }
       const updated = await ctx.resources.roles.edit(guildID, role.id, { name, reason: `${ctx.authorName}: renomear cargo` });
@@ -234,7 +231,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
       if (!role) return;
       const state = parseBoolean(stateToken);
       if (state === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Use \`on\` ou \`off\`...\n-# ╰ Ex: \`${p}cargo ${hoistAction ? 'separar' : 'mencionar'} <@&${role.id}> on\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Use \`on\` ou \`off\`...\n-# ╰ Ex: \`${await commandPrefix(guildID)}cargo ${hoistAction ? 'separar' : 'mencionar'} <@&${role.id}> on\``);
         return;
       }
       const updated = await ctx.resources.roles.edit(guildID, role.id, {
@@ -246,12 +243,11 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
     }
 
     if (action === 'perms' || action === 'permissoes' || action === 'permissions') {
-      const [roleToken, raw] = tokens;
-      const role = await resolveRole(ctx, guildID, roleToken);
+      const role = await resolveRole(ctx, guildID, tokens[0]);
       if (!role) return;
-      const parsed = raw ? parsePermissionsInput(raw) : undefined;
+      const parsed = parsePermissionsInput(tokens.slice(1).join(' '));
       if (parsed === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Informe permissões separadas por vírgula ou \`nenhuma\`...\n-# ╰ Ex: \`${p}cargo perms <@&${role.id}> ManageMessages,KickMembers\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Informe permissões separadas por vírgula ou \`nenhuma\`...\n-# ╰ Ex: \`${await commandPrefix(guildID)}cargo perms <@&${role.id}> ManageMessages,KickMembers\``);
         return;
       }
       const updated = await ctx.resources.roles.edit(guildID, role.id, {
@@ -268,7 +264,7 @@ export async function runRoleAdmin(ctx: AceContext): Promise<void> {
       if (!role) return;
       const position = parseInteger(positionToken, 1, 999);
       if (position === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe uma posição inteira de 1 a 999...\n-# ╰ Ex: \`${p}cargo mover <@&${role.id}> 3\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe uma posição inteira de 1 a 999...\n-# ╰ Ex: \`${await commandPrefix(guildID)}cargo mover <@&${role.id}> 3\``);
         return;
       }
       await ctx.resources.roles.move(guildID, role.id, position);
@@ -300,6 +296,8 @@ const CHANNEL_TYPES: Readonly<Record<string, number>> = Object.freeze({
 });
 
 const TEXTUAL_TYPES = new Set([0, 5]);
+const CATEGORY_TYPES = new Set([4]);
+const VOICE_TYPES = new Set([2]);
 const EDITABLE_TYPES = new Set([0, 2, 4, 5]);
 
 function channelLabel(channel: ChannelInfo): string {
@@ -334,7 +332,6 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
   const guildID = ctx.requireGuild();
   const [actionRaw, ...tokens] = ctx.tokens;
   const action = normalize(actionRaw);
-  const p = await commandPrefix(guildID);
 
   if (!action || action === 'ajuda' || action === 'help') {
     await replyUsage(ctx, 'canal');
@@ -344,9 +341,9 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
   try {
     if (action === 'criar' || action === 'create' || action === 'novo') {
       const [typeToken, ...parts] = tokens;
-      const type = CHANNEL_TYPES[normalize(typeToken)];
+      const type = resolveAlias(CHANNEL_TYPES, typeToken);
       if (type === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe o tipo: \`texto\`, \`voz\`, \`anuncio\` ou \`categoria\`...\n-# ╰ Ex: \`${p}canal criar texto bate-papo\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe o tipo: \`texto\`, \`voz\`, \`anuncio\` ou \`categoria\`...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal criar texto bate-papo\``);
         return;
       }
       let parentID: string | undefined;
@@ -354,19 +351,15 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
         const last = parts.at(-1);
         const ref = last ? parseChannelRef(last) : undefined;
         if (ref) {
-          const parent = await resolveGuildChannel(ctx, last, false);
+          const parent = await resolveTypedChannel(ctx, last, CATEGORY_TYPES, 'uma categoria');
           if (!parent) return;
-          if (parent.type !== 4) {
-            await ctx.reply(`${ctx.emoji.unhappy} ${channelLabel(parent)} não é uma categoria!`);
-            return;
-          }
           parentID = parent.id;
           parts.pop();
         }
       }
       const name = parts.join(' ').trim();
       if (!name || name.length > CHANNEL_NAME_MAX) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe um nome de canal de 1 a ${CHANNEL_NAME_MAX} caracteres...\n-# ╰ Ex: \`${p}canal criar texto bate-papo\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe um nome de canal de 1 a ${CHANNEL_NAME_MAX} caracteres...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal criar texto bate-papo\``);
         return;
       }
       const created = await ctx.resources.channels.create(guildID, {
@@ -382,7 +375,7 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
     if (action === 'apagar' || action === 'delete' || action === 'deletar' || action === 'excluir') {
       const [channelToken] = tokens;
       if (!channelToken || !parseChannelRef(channelToken)) {
-        await ctx.reply(`${ctx.emoji.unhappy} Para apagar, mencione explicitamente o canal...\n-# ╰ Ex: \`${p}canal apagar #canal motivo\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Para apagar, mencione explicitamente o canal...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal apagar #canal motivo\``);
         return;
       }
       const channel = await resolveGuildChannel(ctx, channelToken, false);
@@ -408,7 +401,7 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
     if (action === 'renomear' || action === 'rename' || action === 'nome') {
       const name = args.join(' ').trim();
       if (!name || name.length > CHANNEL_NAME_MAX) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe um novo nome de 1 a ${CHANNEL_NAME_MAX} caracteres...\n-# ╰ Ex: \`${p}canal renomear ${currentFirst ?? '#canal'} novo-nome\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe um novo nome de 1 a ${CHANNEL_NAME_MAX} caracteres...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal renomear ${currentFirst ?? '#canal'} novo-nome\``);
         return;
       }
       const updated = await ctx.resources.channels.edit(channel.id, { name, reason: `${ctx.authorName}: renomear canal` });
@@ -441,7 +434,7 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
       const raw = args[0];
       const seconds = ['off', '0', 'desligar'].includes(normalize(raw)) ? 0 : parseInteger(raw, 1, MAX_SLOWMODE_SEC);
       if (seconds === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe de 1 a ${MAX_SLOWMODE_SEC} segundos, ou \`off\`...\n-# ╰ Ex: \`${p}canal slowmode ${currentFirst ?? ''} 10\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe de 1 a ${MAX_SLOWMODE_SEC} segundos, ou \`off\`...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal slowmode ${currentFirst ?? ''} 10\``);
         return;
       }
       await ctx.resources.channels.setSlowmode(channel.id, seconds, `${ctx.authorName}: modo lento`);
@@ -452,7 +445,7 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
     if (action === 'nsfw' || action === 'sensivel') {
       const state = parseBoolean(args[0]);
       if (state === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Use \`on\` ou \`off\`...\n-# ╰ Ex: \`${p}canal nsfw ${currentFirst ?? ''} on\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Use \`on\` ou \`off\`...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal nsfw ${currentFirst ?? ''} on\``);
         return;
       }
       const updated = await ctx.resources.channels.edit(channel.id, { nsfw: state, reason: `${ctx.authorName}: nsfw do canal` });
@@ -460,17 +453,13 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
       return;
     }
 
-    if (action === 'categoria' || action === 'category' || action === 'movercategoria') {
+    if (categoryAction) {
       const raw = args[0];
       const none = ['nenhuma', 'nenhum', 'off', 'reset', 'limpar'].includes(normalize(raw));
       let parentID: string | null = null;
       if (!none) {
-        const parent = await resolveGuildChannel(ctx, raw, false);
+        const parent = await resolveTypedChannel(ctx, raw, CATEGORY_TYPES, 'uma categoria');
         if (!parent) return;
-        if (parent.type !== 4) {
-          await ctx.reply(`${ctx.emoji.unhappy} ${channelLabel(parent)} não é uma categoria!`);
-          return;
-        }
         parentID = parent.id;
       }
       const updated = await ctx.resources.channels.setCategory(channel.id, parentID, `${ctx.authorName}: categoria do canal`);
@@ -481,7 +470,7 @@ export async function runChannelAdmin(ctx: AceContext): Promise<void> {
     if (action === 'mover' || action === 'move' || action === 'posicao') {
       const position = parseInteger(args[0], 0, 999);
       if (position === undefined) {
-        await ctx.reply(`${ctx.emoji.unhappy} Me informe uma posição inteira de 0 a 999...\n-# ╰ Ex: \`${p}canal mover ${currentFirst ?? ''} 2\``);
+        await ctx.reply(`${ctx.emoji.unhappy} Me informe uma posição inteira de 0 a 999...\n-# ╰ Ex: \`${await commandPrefix(guildID)}canal mover ${currentFirst ?? ''} 2\``);
         return;
       }
       await ctx.resources.channels.move(channel.id, position);
@@ -544,7 +533,7 @@ export async function runGuildAdmin(ctx: AceContext): Promise<void> {
     if (action === 'afk') {
       const raw = tokens[0];
       const off = ['off', 'nenhum', 'nenhuma', 'reset', 'limpar'].includes(normalize(raw));
-      const channel = off ? null : await resolveTypedChannel(ctx, raw, new Set([2]), 'um canal de voz');
+      const channel = off ? null : await resolveTypedChannel(ctx, raw, VOICE_TYPES, 'um canal de voz');
       if (!off && !channel) return;
       let timeout: number | undefined;
       if (!off && tokens[1] !== undefined) {

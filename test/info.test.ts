@@ -94,7 +94,6 @@ test('userinfo mostra o banner do perfil como imagem', async (t) => {
           user: glacial,
           member: glacial,
           globalProfile: {
-            // 0.3.x: o perfil já traz bannerURL resolvido (a_ → .gif incluso).
             pronouns: null, bio: null, banner: null, bannerURL: 'https://fluxerusercontent.com/banners/2/a_b456.gif',
             accentColor: null, bannerColor: null, theme: null, mutualGuildIDs: [], connectedAccounts: [],
           },
@@ -115,7 +114,6 @@ test('userinfo cai para o usuário global quando o membro falha', async (t) => {
   const fixture = bot({
     users: {
       async member() {
-        // 404 → resolve nativo missing → ID segue found → member falha de novo e cai pro user.
         throw Object.assign(new Error('fora do servidor'), { status: 404 });
       },
       async user() {
@@ -273,7 +271,6 @@ test('guildinfo mostra a ficha do servidor em campos', async (t) => {
         ];
       },
       async me() {
-        // SendMessages + ManageMessages + BanMembers — mistura de ✓ e ✗ no diagnóstico.
         return { ...glacial, id: '999', permissions: String(SDK.PermissionFlags.SendMessages | SDK.PermissionFlags.ManageMessages | SDK.PermissionFlags.BanMembers) };
       },
       async user() {
@@ -313,12 +310,29 @@ test('guildinfo mostra a ficha do servidor em campos', async (t) => {
 
   const diagnostico = fields.at(-1);
   assert.equal(diagnostico?.name.includes('Diagnóstico'), true);
-  assert.equal(diagnostico?.inline, false);
+  assert.equal(diagnostico?.inline, true);
   assert.equal(
     diagnostico?.value,
     'Eu ainda necessito das permissões **gerenciar cargos**, **gerenciar servidor**, **expulsar membros** e **moderar membros** para garantir o meu funcionamento estável!',
   );
   assert.deepEqual(fixture.errors, []);
+});
+
+test('guildinfo não carrega uma amostra incompleta de membros em servidores grandes', async (t) => {
+  let reads = 0;
+  const fixture = bot({
+    users: {
+      guild: async () => ({ ...comunidade, memberCount: 1001 }),
+      guildCounts: async () => ({ guildID: '100', memberCount: 1001, onlineCount: 7 }),
+      async members() { reads++; return [glacial]; },
+    },
+  });
+  t.after(() => fixture.destroy());
+  assert.equal(await fixture.send('a.guildinfo'), 'success');
+  const summary = fieldValue(fixture.messages.at(-1)?.payload.embeds?.[0], 'Usuários');
+  assert.match(summary, /\*\*1001\*\* usuários.*\*\*7\*\* usuários online/);
+  assert.doesNotMatch(summary, /humano|aplicativo/);
+  assert.equal(reads, 0);
 });
 
 test('guildinfo sem contadores ainda responde a ficha', async (t) => {
@@ -333,7 +347,7 @@ test('guildinfo sem contadores ainda responde a ficha', async (t) => {
 
   assert.equal(await fixture.send('a.guildinfo'), 'success');
   const fields = fixture.messages.at(-1)?.payload.embeds?.[0]?.fields ?? [];
-  assert.equal(fields.length, 3); // Ficha + Criado em + Usuários (só total)
+  assert.equal(fields.length, 3);
   assert.match(fields.find((field) => field.name.includes('Usuários'))?.value ?? '', /Há \*\*42\*\* usuários!/);
   assert.deepEqual(fixture.errors, []);
 });

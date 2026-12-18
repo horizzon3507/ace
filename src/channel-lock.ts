@@ -8,7 +8,7 @@ const copy = {
   unlock: { state: 'destrancado', wrongType: 'destrancar' },
 } as const;
 
-/** GuildText (0), GuildVoice (2) e GuildAnnouncement (5) — o nativo escolhe o bit certo por tipo. */
+/** @external GuildText (0), GuildVoice (2) e GuildAnnouncement (5) — o nativo escolhe o bit certo por tipo. */
 const LOCKABLE_TYPES = new Set([0, 2, 5]);
 const CHANNEL_MENTION_RE = /^<#(\d+)>$/;
 const CHANNEL_ID_RE = /^\d{15,}$/;
@@ -34,7 +34,7 @@ export async function runChannelLock(ctx: AceContext, action: LockAction): Promi
   reason = reason.trim() || 'Sem motivo informado.';
 
   const channel = await ctx.resources.channels.get(channelID).catch(() => null);
-  if (!channel) {
+  if (!channel || channel.guildID !== guildID) {
     await ctx.reply(`${emoji.unhappy} Eu não encontrei nenhum canal como ${first ?? channelID}! Use menção ou ID do canal...`);
     return;
   }
@@ -42,7 +42,7 @@ export async function runChannelLock(ctx: AceContext, action: LockAction): Promi
     await ctx.reply(`${emoji.unhappy} Eu não consigo ${spec.wrongType} este tipo de canal! Só funciona em canais de texto, voz e anúncios...`);
     return;
   }
-  // lock/unlock nativos fazem merge nos bits do @everyone — outros denies sobrevivem.
+  // @external lock/unlock nativos fazem merge nos bits do @everyone — outros denies sobrevivem.
   const result = await ctx.resources.channels[action](channel.id, {
     reason: `${ctx.authorName}: ${reason}`,
   });

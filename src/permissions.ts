@@ -4,10 +4,6 @@ export type PermissionDefinition = {
   readonly label: string;
 };
 
-/**
- * Permissões do Fluxer (`1n << n`), com o mesmo conjunto/ordem usado pela
- * administração de cargos e rótulos pt-BR para os logs de servidor.
- */
 export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = Object.freeze([
   { key: 'CreateInstantInvite', bit: 1n << 0n, label: 'Criar convite' },
   { key: 'KickMembers', bit: 1n << 1n, label: 'Expulsar membros' },
@@ -52,17 +48,21 @@ export const PERMISSION_NAMES: readonly string[] = Object.freeze(
   PERMISSION_DEFINITIONS.map((definition) => definition.key),
 );
 
+const LABEL_BY_BIT = new Map(PERMISSION_DEFINITIONS.map(({ bit, label }) => [bit, label]));
+const KNOWN_BITS = PERMISSION_DEFINITIONS.reduce((mask, { bit }) => mask | bit, 0n);
+
 export function diffPermissionLabels(
   previousBits: bigint,
   nextBits: bigint,
 ): { added: string[]; removed: string[] } {
   const added: string[] = [];
   const removed: string[] = [];
-  for (const definition of PERMISSION_DEFINITIONS) {
-    const before = (previousBits & definition.bit) !== 0n;
-    const after = (nextBits & definition.bit) !== 0n;
-    if (after && !before) added.push(definition.label);
-    else if (before && !after) removed.push(definition.label);
+  let changed = (previousBits ^ nextBits) & KNOWN_BITS;
+  while (changed) {
+    const bit = changed & -changed;
+    const labels = nextBits & bit ? added : removed;
+    labels.push(LABEL_BY_BIT.get(bit)!);
+    changed ^= bit;
   }
   return { added, removed };
 }

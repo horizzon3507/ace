@@ -4,21 +4,17 @@ const ADMIN = 0x8n;
 
 type MemberRef = { roles: string[]; permissions: string };
 
-/** Maior posição do membro; Administrator e dono do servidor passam por cima de tudo. */
 function topOf(
   roles: readonly { id: string; position: number }[],
   member: MemberRef,
   ownerID: string,
   userID: string,
 ): number {
-  if (userID === ownerID || (BigInt(member.permissions) & ADMIN) !== 0n) {
-    return Number.MAX_SAFE_INTEGER;
-  }
+  if (userID === ownerID) return Number.MAX_SAFE_INTEGER;
   const owned = new Set(member.roles);
   let highest = 0;
-  for (let i = 0; i < roles.length; i += 1) {
-    const role = roles[i]!;
-    if (owned.has(role.id) && role.position > highest) highest = role.position;
+  for (const role of roles) {
+    if (role.position > highest && owned.has(role.id)) highest = role.position;
   }
   return highest;
 }
@@ -47,15 +43,23 @@ export async function resolveAssignableRoles(
   temporary = false,
 ): Promise<RoleInfo[] | null> {
   const resolved: RoleInfo[] = [];
-  for (const token of new Set(tokens)) {
+  for (const token of tokens.length > 1 ? new Set(tokens) : tokens) {
+    let role: RoleInfo;
     try {
-      resolved.push(await ctx.resources.roles.resolve(guildID, token));
+      role = await ctx.resources.roles.resolve(guildID, token);
     } catch {
       await ctx.reply(
         `${ctx.emoji.unhappy} Eu não encontrei nenhum cargo como ${token}! Use menção, ID ou nome exato...`,
       );
       return null;
     }
+    if (role.managed || role.id === guildID) {
+      await ctx.reply(
+        `${ctx.emoji.unhappy} O cargo **${role.name}** eu não consigo entregar! Ele é do @everyone ou é gerenciado por uma integração...`,
+      );
+      return null;
+    }
+    resolved.push(role);
   }
 
   const [guild, author, me, roles] = await Promise.all([
@@ -66,13 +70,11 @@ export async function resolveAssignableRoles(
   ]);
   const botTop = topOf(roles, me, guild.ownerID, ctx.transport.botID);
   const authorTop = topOf(roles, author, guild.ownerID, ctx.authorID);
+  const authorBits = BigInt(author.permissions);
+  const botBits = BigInt(me.permissions);
+  const authorAdmin = guild.ownerID === ctx.authorID || (authorBits & ADMIN) !== 0n;
+  const botAdmin = guild.ownerID === ctx.transport.botID || (botBits & ADMIN) !== 0n;
   for (const role of resolved) {
-    if (role.managed || role.id === guildID) {
-      await ctx.reply(
-        `${ctx.emoji.unhappy} O cargo **${role.name}** eu não consigo entregar! Ele é do @everyone ou é gerenciado por uma integração...`,
-      );
-      return null;
-    }
     if (role.position >= botTop) {
       await ctx.reply(
         `${ctx.emoji.unhappy} O cargo **${role.name}** está acima do meu maior cargo! Eu não conseguiria entregá-lo${temporary ? ' ou removê-lo' : ''}...`,
@@ -83,6 +85,11 @@ export async function resolveAssignableRoles(
       await ctx.reply(
         `${ctx.emoji.unhappy} O cargo **${role.name}** está acima do seu maior cargo! Você não pode delegá-lo...`,
       );
+      return null;
+    }
+    const required = BigInt(role.permissions);
+    if ((!authorAdmin && (authorBits & required) !== required) || (!botAdmin && (botBits & required) !== required)) {
+      await ctx.reply(`${ctx.emoji.unhappy} O cargo **${role.name}** contém permissões que você ou eu não temos...`);
       return null;
     }
   }

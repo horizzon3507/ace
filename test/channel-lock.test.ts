@@ -6,8 +6,6 @@ import lock from '../commands/lock.js';
 import unlock from '../commands/unlock.js';
 import { emoji } from '../src/emoji.js';
 
-// MockTransport: autor '1' (dono/Admin), bot '999' (Admin), canal padrão '200', guild '100'.
-// authorization: 'off' — a cadeia de ManageChannels/hierarquia fica pro yuzuha.
 type LockCall = { channelID: string; options?: { permission?: string; targetID?: string; reason?: string } };
 const calls: { action: string; channelID: string; options?: LockCall['options'] }[] = [];
 
@@ -15,7 +13,7 @@ function channelInfo(id: string, type: number): ChannelInfo {
   return { id, name: 'geral', type, guildID: '100', parentID: null, position: 0, topic: null, slowmode: 0, nsfw: false };
 }
 
-function bot(types: Record<string, number> = { '200': 0 }) {
+function bot(types: Record<string, number> = { '200': 0 }, guildID = '100') {
   calls.length = 0;
   return createTestBot({
     prefix: 'a.',
@@ -27,7 +25,7 @@ function bot(types: Record<string, number> = { '200': 0 }) {
         async get(id: string) {
           const type = types[id];
           if (type === undefined) throw new Error('channel not found');
-          return channelInfo(id, type);
+          return { ...channelInfo(id, type), guildID };
         },
         async lock(channelID: string, options?: LockCall['options']) {
           const type = types[channelID] ?? 0;
@@ -84,6 +82,16 @@ test('canal inexistente responde que não encontrou', async (t) => {
   assert.equal(await fixture.send('a.lock <#42>'), 'success');
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não encontrei nenhum canal como <#42>/);
   assert.equal(calls.length, 0);
+});
+
+test('lock e unlock não alteram canais de outro servidor', async (t) => {
+  const fixture = bot({ '9': 0 }, '101');
+  t.after(() => fixture.destroy());
+  for (const action of ['lock', 'unlock']) {
+    assert.equal(await fixture.send(`a.${action} <#9>`), 'success');
+    assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não encontrei nenhum canal/);
+  }
+  assert.deepEqual(calls, []);
 });
 
 test('canal de voz tranca com deny de Connect', async (t) => {

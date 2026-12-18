@@ -16,8 +16,6 @@ import { moderationReason as initialReason, resolveAssetTarget as initialAsset, 
 
 export type RuntimeBrand = { primary: number; eyes: number; background: number };
 
-// Módulos recarregáveis falam entre si por estes wrappers: o import estático de
-// live.js sobrevive ao hot-reload, os slots apontam sempre pra última versão.
 const slots = {
   prefix: initialPrefix,
   mentionMessage: initialMention,
@@ -131,6 +129,5 @@ export function installRuntime(next: RuntimeInstall): void {
   color(next.brand.background, 'background');
   const { brand: palette, ...functions } = next;
   Object.assign(slots, functions);
-  // Quem importa brand segura a referência: muta in-place, nunca troca o objeto.
   Object.assign(brand, palette);
 }

@@ -1,4 +1,4 @@
-import { embed, SDK, type GuildInfo, type MemberInfo, type UserInfo, type UserProfileInfo } from 'yuzuha';
+import { embed, SDK, type GuildInfo, type RoleInfo } from 'yuzuha';
 import type { AceContext } from './context.js';
 import { requireAssetUserId } from './embed.js';
 import { brand, formatAge, formatDayStamp } from './live.js';
@@ -7,16 +7,28 @@ const MARKDOWN_CHARS_RE = /[*_~`]/g;
 const safe = <T>(fn: () => Promise<T>): Promise<T | null> => Promise.resolve().then(fn).catch(() => null);
 const noun = (n: number, singular: string, plural = `${singular}s`) => n === 1 ? singular : plural;
 
-// Sem gateway, resolve/fetch do client vira request REST que nunca retorna —
-// só vale chamar quando isReady. ctx.client é getter que lança sem native.
-const nativeClient = async (ctx: AceContext) => {
-  const client = await safe(async () => ctx.client);
-  return client?.isReady() ? client : null;
-};
-const nativeUser = async (ctx: AceContext, id: string) => {
-  const client = await nativeClient(ctx);
-  return client ? safe(() => client.users.resolve(id)) : null;
-};
+/* @external Sem gateway, resolve/fetch do client vira request REST que nunca retorna — só vale chamar quando isReady. ctx.client é getter que lança sem native. */
+function nativeClient(ctx: AceContext) {
+  try {
+    const client = ctx.client;
+    return client?.isReady() ? client : null;
+  } catch {
+    return null;
+  }
+}
+
+function roleExtremes(roles: readonly RoleInfo[] | null, guildID?: string | null, owned?: ReadonlySet<string>) {
+  let top: RoleInfo | undefined;
+  let base: RoleInfo | undefined;
+  if (roles) {
+    for (const role of roles) {
+      if (role.id === guildID || (owned && !owned.has(role.id))) continue;
+      if (!top || role.position > top.position) top = role;
+      if (!base || role.position < base.position || (owned && role.position === base.position)) base = role;
+    }
+  }
+  return { top, base };
+}
 
 const PRIVILEGE_LADDER: readonly { flag: keyof typeof SDK.PermissionFlags; label: string }[] = Object.freeze([
   { flag: 'Administrator', label: 'Administrador' },
@@ -34,34 +46,27 @@ const topPrivilege = (permissions: string): string | null => {
   return PRIVILEGE_LADDER.find(({ flag }) => (bits & SDK.PermissionFlags[flag]) !== 0n)?.label ?? null;
 };
 
-/** Card do usuário em campos inline: perfil completo de membro ou ficha global. */
 export async function replyUserInfo(ctx: AceContext): Promise<void> {
   const { emoji } = ctx;
   const id = await requireAssetUserId(ctx);
   if (!id) return;
 
   const guildID = ctx.message.guildID;
-  let profile: UserProfileInfo | null = null;
-  try {
-    profile = await ctx.resources.users.profile(id, guildID ?? undefined);
-  } catch {
-    // Perfil indisponível: segue com member/user, só sem banner.
-  }
-  let user: UserInfo;
-  let member: MemberInfo | null = null;
-  try {
-    if (guildID) {
-      member = profile?.member ?? await ctx.resources.users.member(guildID, id).catch(() => null);
-      user = member ?? profile?.user ?? await ctx.resources.users.user(id);
-    } else {
-      user = profile?.user ?? await ctx.resources.users.user(id);
-    }
-  } catch {
+  const profile = await safe(() => ctx.resources.users.profile(id, guildID ?? undefined));
+  const member = guildID ? profile?.member ?? await safe(() => ctx.resources.users.member(guildID, id)) : null;
+  const user = member ?? profile?.user ?? await safe(() => ctx.resources.users.user(id));
+  if (!user) {
     await ctx.reply(`${emoji.unhappy} Eu não consegui carregar as informações deste usuário...`);
     return;
   }
 
-  const roleList = member && guildID ? await safe(() => ctx.resources.roles.list(guildID)) : null;
+  const client = nativeClient(ctx);
+  const owned = new Set(member?.roles);
+  if (guildID) owned.delete(guildID);
+  const [roleList, native] = await Promise.all([
+    guildID && owned.size ? safe(() => ctx.resources.roles.list(guildID)) : null,
+    client ? safe(() => client.users.resolve(user.id)) : null,
+  ]);
 
   const name = (user.displayName || user.username).replace(MARKDOWN_CHARS_RE, '') || 'usuário';
   const avatar = user.avatarURL;
@@ -77,9 +82,6 @@ export async function replyUserInfo(ctx: AceContext): Promise<void> {
   const created = new Date(user.createdTimestamp);
   const fields: { name: string; value: string; inline: boolean }[] = [];
 
-  // A tag #xxxx não vem no UserInfo do port — resolve via client nativo pronto
-  // (sem gateway, resolve vira REST pendurado; isReady filtra client offline).
-  const native = await nativeUser(ctx, user.id);
   const tag = native?.discriminator && native.discriminator !== '0'
     ? `${user.username}#${native.discriminator}`
     : user.username;
@@ -108,14 +110,8 @@ export async function replyUserInfo(ctx: AceContext): Promise<void> {
       inline: true,
     });
 
-    const roleSet = new Set(member.roles);
-    const mine = (roleList ?? [])
-      .filter((role) => role.id !== guildID && roleSet.has(role.id))
-      .sort((a, b) => b.position - a.position);
-    let total = 0;
-    for (let i = 0; i < member.roles.length; i += 1) {
-      if (member.roles[i] !== guildID) total += 1;
-    }
+    const { top, base } = roleExtremes(roleList, guildID, owned);
+    const total = owned.size;
     const hierarquia = [
       total === 0
         ? 'Este membro não possui cargos!'
@@ -127,12 +123,12 @@ export async function replyUserInfo(ctx: AceContext): Promise<void> {
     }
     fields.push({ name: `${emoji.trophy} Hierarquia`, value: hierarquia.join('\n'), inline: true });
 
-    if (mine.length > 0) {
+    if (top && base) {
       fields.push({
         name: `${emoji.vipCrown} Cargos`,
-        value: mine.length === 1
-          ? `Seu único cargo é **<@&${mine[0].id}>**!`
-          : `Seu cargo mais alto é **<@&${mine[0].id}>** e o mais baixo é **<@&${mine.at(-1)!.id}>**!`,
+        value: top === base
+          ? `Seu único cargo é **<@&${top.id}>**!`
+          : `Seu cargo mais alto é **<@&${top.id}>** e o mais baixo é **<@&${base.id}>**!`,
         inline: true,
       });
     }
@@ -213,7 +209,6 @@ const FEATURE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   THREADS_ENABLED: 'tópicos',
 });
 
-/** Ficha do servidor em campos inline: guild obrigatória, contadores degradáveis. */
 export async function replyGuildInfo(ctx: AceContext): Promise<void> {
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
@@ -225,15 +220,18 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
     return;
   }
 
-  const client = await nativeClient(ctx);
-  const [counts, members, roles, channels, me, ownerInfo, ownerNative, native] = await Promise.all([
+  const client = nativeClient(ctx);
+  const memberLimit = 1000;
+  const [counts, members, roles, channels, me, owner, native] = await Promise.all([
     safe(() => ctx.resources.users.guildCounts(guildID)),
-    safe(() => ctx.resources.users.members(guildID, 1000)),
+    (guild.memberCount ?? 0) > memberLimit ? null : safe(() => ctx.resources.users.members(guildID, memberLimit)),
     safe(() => ctx.resources.roles.list(guildID)),
     safe(() => ctx.resources.channels.list(guildID)),
     safe(() => ctx.resources.users.me(guildID)),
-    safe(() => ctx.resources.users.user(guild.ownerID)),
-    client ? safe(() => client.users.resolve(guild.ownerID)) : null,
+    safe(async () => {
+      const nativeOwner = client && await safe(() => client.users.resolve(guild.ownerID));
+      return nativeOwner ?? ctx.resources.users.user(guild.ownerID);
+    }),
     client ? safe(() => client.guilds.resolve(guildID)) : null,
   ]);
 
@@ -244,11 +242,9 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
     return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
   };
 
-  const ownerTag = ownerNative
-    ? ownerNative.discriminator && ownerNative.discriminator !== '0'
-      ? `${ownerNative.username}#${ownerNative.discriminator}`
-      : ownerNative.username
-    : ownerInfo?.username;
+  const ownerTag = owner && 'discriminator' in owner && owner.discriminator && owner.discriminator !== '0'
+    ? `${owner.username}#${owner.discriminator}`
+    : owner?.username;
   const ownerLine = ownerTag
     ? `O detentor(a) deste servidor é <@${guild.ownerID}>, de nome de usuário \`${ownerTag}\` e ID \`${guild.ownerID}\`!`
     : `O detentor(a) deste servidor é <@${guild.ownerID}>, ID \`${guild.ownerID}\`!`;
@@ -260,17 +256,14 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
   ];
 
   const total = counts?.memberCount ?? guild.memberCount ?? members?.length ?? null;
-  const full = members?.length && total !== null && members.length >= total;
   if (total !== null) {
-    let bots: number | null = null;
-    if (full) {
-      bots = 0;
-      for (let i = 0; i < members!.length; i += 1) {
-        if (members![i]!.bot) bots += 1;
-      }
+    let split = '';
+    if (members?.length && members.length === total) {
+      let bots = 0;
+      for (const member of members) if (member.bot) bots++;
+      const humans = total - bots;
+      split = `, sendo **${humans}** ${noun(humans, 'humano')} e **${bots}** ${noun(bots, 'aplicativo')}`;
     }
-    const humans = bots !== null ? members!.length - bots : 0;
-    const split = bots !== null ? `, sendo **${humans}** ${noun(humans, 'humano')} e **${bots}** ${noun(bots, 'aplicativo')}` : '';
     const online = counts?.onlineCount !== undefined ? `Temos **${counts.onlineCount}** usuários online!` : '';
     fields.push({
       name: `${emoji.team} Usuários`,
@@ -280,14 +273,7 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
   }
 
   if (roles?.length) {
-    let top: (typeof roles)[number] | null = null;
-    let base: (typeof roles)[number] | null = null;
-    for (let i = 0; i < roles.length; i += 1) {
-      const role = roles[i]!;
-      if (role.id === guildID) continue;
-      if (!top || role.position > top.position) top = role;
-      if (!base || role.position < base.position) base = role;
-    }
+    const { top, base } = roleExtremes(roles, guildID);
     const tail = top && base && top.id !== base.id
       ? `, sendo o que está no topo **<@&${top.id}>** e o que está na base **<@&${base.id}>**`
       : top ? `, sendo o que está no topo **<@&${top.id}>**` : '';
@@ -323,8 +309,7 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
     fields.push({ name: `${emoji.sparkling} Recursos`, value: list, inline: true });
   }
 
-  // Segurança + Ajustes: verificação, MFA, NSFW, filtro e notificações — o
-  // GuildInfo do port não traz nenhum, então resolve via client nativo quando há.
+  /* @external Segurança + Ajustes: verificação, MFA, NSFW, filtro e notificações — o GuildInfo do port não traz nenhum, então resolve via client nativo quando há. */
   if (native) {
     fields.push({
       name: `${emoji.shield} Segurança`,
@@ -347,8 +332,6 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
     });
   }
 
-  // Diagnóstico: field full-width por último — renderiza abaixo dos inline e
-  // acima do banner. users.me falhando omite o bloco sem derrubar o comando.
   if (me) {
     const bits = BigInt(me.permissions);
     const admin = (bits & SDK.PermissionFlags.Administrator) !== 0n;
@@ -359,7 +342,7 @@ export async function replyGuildInfo(ctx: AceContext): Promise<void> {
       value: missing.length === 0
         ? 'Não se preocupe com minhas permissões! **Todas** elas foram fornecidas corretamente, garantindo meu funcionamento estável!'
         : `Eu ainda necessito das permissões ${joinAnd(missing)} para garantir o meu funcionamento estável!`,
-      inline: false,
+      inline: true,
     });
   }
 

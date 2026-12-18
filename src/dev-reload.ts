@@ -44,8 +44,6 @@ export async function refreshRuntime(root: string): Promise<void> {
     throw new Error('src/punish.ts: bindModeration() não devolveu função.');
   }
   installRuntime(runtimeFromModules(Object.values(modules), runModeration, brand));
-  // Quem importa emoji segura a referência do módulo original: muta in-place só
-  // depois do install, para uma falha acima não deixar os emojis meio-trocados.
   Object.assign(emoji, nextEmoji);
 }
 
@@ -62,36 +60,42 @@ export function watchProject(root: string, commandsPath: string, onFiles: (files
   let timer: NodeJS.Timeout | undefined;
   let chain = Promise.resolve();
   const pending = new Set<string>();
-  let watcher: FSWatcher;
-  try {
-    watcher = watch(root, { recursive: true }, (_event, filename) => {
-      if (closed || !filename) return;
-      const file = relativeChange(root, filename.toString());
-      if (!file || classifyChange(file, commandsDir) === 'ignore') return;
-      pending.add(file);
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const batch = [...pending];
-        pending.clear();
-        chain = chain.then(async () => {
-          if (!closed) await onFiles(batch);
-        }).catch((error: unknown) => {
-          emit('erro', explain(error));
-        });
-      }, 150);
-    });
-  } catch (error) {
-    emit('erro', `não deu para observar a pasta. Reinicie para aplicar. ${explain(error)}`);
-    return { async close() { closed = true; } };
+  const watchers = new Map<string, FSWatcher>();
+  const trees = new Set([join(root, 'src'), commandsPath]);
+  function observe(dir: string): void {
+    watchers.get(dir)?.close();
+    try {
+      const watcher = watch(dir, { recursive: dir !== root }, (event, filename) => {
+        if (closed || !filename) return;
+        const path = join(dir, filename);
+        if (dir === root && event === 'rename' && trees.has(path)) observe(path);
+        const file = relativeChange(root, path);
+        if (!file || classifyChange(file, commandsDir) === 'ignore') return;
+        pending.add(file);
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const batch = [...pending];
+          pending.clear();
+          chain = chain.then(async () => {
+            if (!closed) await onFiles(batch);
+          }).catch((error: unknown) => emit('erro', explain(error)));
+        }, 150);
+      });
+      watcher.on('error', (error) => {
+        if (!closed) emit('erro', `observador caiu em ${dir}: ${explain(error)}`);
+      });
+      watchers.set(dir, watcher);
+    } catch (error) {
+      emit('erro', `não deu para observar ${dir}. Reinicie para aplicar. ${explain(error)}`);
+    }
   }
-  watcher.on('error', (error) => {
-    if (!closed) emit('erro', `observador caiu — a recarga parou. Reinicie para aplicar. ${explain(error)}`);
-  });
+  observe(root);
+  for (const dir of trees) observe(dir);
   return {
     async close() {
       closed = true;
       clearTimeout(timer);
-      watcher.close();
+      for (const watcher of watchers.values()) watcher.close();
       await Promise.race([chain, new Promise<void>((done) => setTimeout(done, 3_000).unref())]);
     },
   };

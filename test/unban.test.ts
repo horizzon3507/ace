@@ -4,8 +4,6 @@ import { createTestBot } from 'yuzuha/testing';
 import unban from '../commands/unban.js';
 import { emoji } from '../src/emoji.js';
 
-// MockTransport: autor '1' é dono/Admin rank 100, bot '999' rank 90. O resolveBan
-// nativo resolve dentro dos bans — '7' está banido, qualquer outra consulta não.
 function bot() {
   return createTestBot({
     prefix: 'a.',

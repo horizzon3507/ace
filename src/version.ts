@@ -12,11 +12,9 @@ export function readPackageVersion(relativePath = 'package.json', fallback = '0.
       const parsed = JSON.parse(readFileSync(candidates[i]!, 'utf8')) as { version?: string };
       if (parsed.version) return parsed.version;
     } catch {
-      // Tenta próximo candidato.
     }
   }
   return fallback;
 }
 
-/** Versão do package.json, lida uma vez na carga do módulo (mesmo esquema do cli). */
 export const version: string = readPackageVersion();

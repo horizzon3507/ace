@@ -73,6 +73,7 @@ test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora
     'CLOUDFLARE_API_TOKEN',
     'TAVILY_API_KEY',
     'BRAPI_TOKEN',
+    'CEREBRAS_API_KEY', 'GROQ_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_NIM_API_KEY',
   ] as const;
   const saved = new Map<string, string | undefined>(keys.map((key) => [key, process.env[key]]));
   t.after(() => {
@@ -88,6 +89,14 @@ test('redact mascara segredos extras (OAuth, Cloudflare, Tavily, Brapi) e ignora
   process.env.CLOUDFLARE_API_TOKEN = 'cf-alt-token';
   process.env.TAVILY_API_KEY = 'tvly-a1,tvly-b2';
   process.env.BRAPI_TOKEN = 'brapi-live-key';
+  process.env.CEREBRAS_API_KEY = 'cb-first, cb-second';
+  process.env.GROQ_API_KEY = 'groq-first';
+  process.env.NVIDIA_API_KEY = 'nv-first';
+  process.env.NVIDIA_NIM_API_KEY = 'bot-secret-999-extra';
+  assert.equal(
+    redact('cb-first cb-second groq-first nv-first bot-secret-999-extra'),
+    '[redacted] [redacted] [redacted] [redacted] [redacted]',
+  );
 
   const input = [
     'bot=bot-secret-999',

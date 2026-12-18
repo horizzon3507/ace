@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import { createTestBot, type MockResourceOverrides } from 'yuzuha/testing';
 import { emoji } from '../src/emoji.js';
 import { buildZip, compareSnowflakeDesc, replyEmojiDump, replyStickerDump } from '../src/emoji-dump.js';
@@ -26,11 +27,8 @@ const makeStickers = (count: number) => Array.from({ length: count }, (_, i) => 
 
 const guild = { id: '7', name: 'Ace', ownerID: '1', iconURL: null, bannerURL: null, memberCount: 3, createdTimestamp: 0 };
 
-// Drena a cadeia de promises do paginador em background (tick só roda o scheduler).
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// Fila de votos: awaitReaction espera até o teste empurrar um clique, como o
-// coletor real espera o gateway. Fila esgotada = escuta pendente (paginador vivo).
 function voteQueue(initial: string[] = []) {
   const queue = [...initial];
   const waiters: (() => void)[] = [];
@@ -145,20 +143,18 @@ test('emojilist avança uma página a cada voto na seta', async (t) => {
   const lines = (payload?.embeds?.[0]?.description ?? '').split('\n');
   assert.match(lines[0], /^<:emoji_1:1001> `<:emoji_1:1001>`/);
   assert.match(payload?.embeds?.[0]?.footer?.text ?? '', /Página 3 de 3/);
-  // última página: barra é [◀ 🏠], sem ▶ — reconstruída depois de cada flip
   const reacted = fixture.transport.reactions.map((r) => r.emoji);
   assert.deepEqual(reacted.slice(-2), ['<:arrowleftfill:1566639260100997120>', '<:home4fill:1570905409848344576>']);
 });
 
 test('emojilist não refaz a barra quando ela não muda', async (t) => {
-  const fixture = bot(46, ['arrowrightfill', 'arrowrightfill']); // 4 páginas
+  const fixture = bot(46, ['arrowrightfill', 'arrowrightfill']);
   t.after(() => fixture.destroy());
 
   assert.equal(await fixture.send('a.emojilist'), 'success');
   await flush();
   const payload = fixture.messages.at(-1)?.payload;
   assert.match(payload?.embeds?.[0]?.footer?.text ?? '', /Página 3 de 4/);
-  // 0→1 refez [◀ ▶ 🏠]; 1→2 mesma barra — nenhum react novo na trilha
   const reacted = fixture.transport.reactions.map((r) => r.emoji);
   assert.deepEqual(reacted.slice(-3), [
     '<:arrowleftfill:1566639260100997120>',
@@ -249,6 +245,28 @@ test('emojidump envia metadados completos do upload ao editar a mensagem', async
   assert.equal(fixture.sends.length, 0);
   assert.equal(fixture.streams.length, 0);
   assert.equal(fixture.edits.length, 0);
+});
+
+test('emojidump nomeia pela ordem dos IDs mesmo com downloads invertidos e sufixos em uso', async () => {
+  const fixture = nativeDumpFixture(true);
+  const items = ['foo-2', 'foo', 'FOO'].map((name, i) => ({
+    id: String(i + 1), name, url: `https://example.com/${i + 1}.png`, animated: false,
+  }));
+  const ctx = {
+    ...fixture.ctx,
+    resources: { expressions: { emojis: async () => items } },
+    http: {
+      async requestBytes({ url }: { url: string }) {
+        if (url.endsWith('3.png')) await setImmediate();
+        return { ok: true, body: new TextEncoder().encode(url) };
+      },
+    },
+  } as unknown as AceContext;
+  await replyEmojiDump(ctx);
+  const zip = new TextDecoder().decode(fixture.uploads[0]!.data);
+  assert.ok(zip.includes('FOO.pnghttps://example.com/3.png'));
+  assert.ok(zip.includes('foo-2.pnghttps://example.com/2.png'));
+  assert.ok(zip.includes('foo-2-2.pnghttps://example.com/1.png'));
 });
 
 test('emojidump não duplica o zip quando o envio separado é necessário', async () => {
@@ -343,8 +361,8 @@ test('buildZip monta arquivo PK válido com entradas', () => {
     { name: 'a.png', data: new Uint8Array([1, 2, 3]) },
     { name: 'b.gif', data: new Uint8Array([4, 5]) },
   ]);
-  assert.equal(zip[0], 0x50); // P
-  assert.equal(zip[1], 0x4b); // K
+  assert.equal(zip[0], 0x50);
+  assert.equal(zip[1], 0x4b);
   assert.equal(zip[2], 0x03);
   assert.equal(zip[3], 0x04);
   const tail = new DataView(zip.buffer, zip.byteOffset + zip.length - 22, 22);
@@ -360,6 +378,18 @@ test('compareSnowflakeDesc ordena snowflakes de tamanhos diferentes sem BigInt',
   const ids = ['999', '1000000000000000000', '1000', '200000000000000000', '1000000000000000000'];
   ids.sort(compareSnowflakeDesc);
   assert.deepEqual(ids, ['1000000000000000000', '1000000000000000000', '200000000000000000', '1000', '999']);
+});
+
+test('buildZip usa o tamanho UTF-8 do nome nos dois cabeçalhos', () => {
+  const name = 'ação.png';
+  const zip = buildZip([{ name, data: new Uint8Array([1, 2]) }]);
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const length = Buffer.byteLength(name);
+  const central = 30 + length + 2;
+  assert.equal(view.getUint16(26, true), length);
+  assert.equal(view.getUint16(central + 28, true), length);
+  assert.equal(new TextDecoder().decode(zip.subarray(30, 30 + length)), name);
+  assert.equal(new TextDecoder().decode(zip.subarray(central + 46, central + 46 + length)), name);
 });
 
 test('buildZip grava CRC32 conhecido nos cabeçalhos local e central', () => {

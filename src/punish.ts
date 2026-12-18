@@ -23,7 +23,6 @@ const copy = Object.freeze({
   unban: Object.freeze({ past: 'desbanido', fail: 'desbanir', mark: 'unban', perm: 'Banir membros' }),
 } as const);
 
-/** Reescreve os GuardErrors por reason tipado (0.3.1) — nada de sniffing na mensagem. */
 function guardReply(error: GuardError, spec: (typeof copy)[Punishment], emoji: Record<string, string>): string | null {
   switch (error.reason) {
     case 'ADMIN_IMMUNE':
@@ -44,18 +43,12 @@ function guardReply(error: GuardError, spec: (typeof copy)[Punishment], emoji: R
   }
 }
 
-/** Erro de "membro fora do servidor" — GuardError tipado ou código legado do adapter. */
+/** @external Erro de "membro fora do servidor" — GuardError tipado ou código legado do adapter. */
 function memberGone(error: unknown): boolean {
   if (isGuardReason(error, 'MEMBER_NOT_FOUND')) return true;
   return error instanceof YuzuhaError && error.code === 'MEMBER_NOT_FOUND';
 }
 
-/** Erro de "alvo sem ban ativo" no unban — mesmo esquema do memberGone. */
-function notBanned(error: unknown): boolean {
-  return isGuardReason(error, 'NOT_BANNED');
-}
-
-/** Fecha sobre o resolve desta carga — o dev-reload passa os módulos frescos. */
 export function bindModeration(deps: ModerationDeps) {
   const { resolveTarget, resolveBanTarget, moderationReason } = deps;
 
@@ -63,17 +56,14 @@ export function bindModeration(deps: ModerationDeps) {
     const spec = copy[action];
     const guildID = ctx.requireGuild();
     const emoji = ctx.emoji;
-    const p = await guildPrefix(guildID) ?? prefix();
     const target = await (action === 'unban' ? resolveBanTarget : resolveTarget)(ctx, guildID, ctx.tokens);
     if (target.status === 'none') {
+      const p = await guildPrefix(guildID) ?? prefix();
       await ctx.reply(`${emoji.unhappy} Por favor, me informe o membro a ser ${spec.past}...\n-# ╰ Ex: \`${p}${action} @usuario motivo\``);
       return;
     }
     if (target.status === 'missing') {
-      // Unban por menção/ID: o alvo existe — missing significa "sem ban ativo".
-      // Por nome, é o "não encontrei" de sempre.
-      const ref = USER_REF_RE.test(ctx.tokens[0] ?? '');
-      await ctx.reply(action === 'unban' && ref
+      await ctx.reply(action === 'unban' && USER_REF_RE.test(ctx.tokens[0] ?? '')
         ? `${emoji.unhappy} Este usuário não está banido neste servidor...`
         : `${emoji.unhappy} Eu não encontrei ninguém como ${target.query}! Use menção ou ID de usuário...`);
       return;
@@ -89,6 +79,7 @@ export function bindModeration(deps: ModerationDeps) {
       try {
         timeoutMs = parseDuration(ctx.tokens[1] ?? '');
       } catch {
+        const p = await guildPrefix(guildID) ?? prefix();
         await ctx.reply(`${emoji.unhappy} Por favor, me informe a duração do silenciamento...\n-# ╰ Ex: \`${p}timeout @usuario 10m motivo\``);
         return;
       }
@@ -108,8 +99,9 @@ export function bindModeration(deps: ModerationDeps) {
       else if (action === 'timeout') await ctx.mod.timeout(id, { reason, duration: timeoutMs });
       else if (action === 'unban') await ctx.mod.unban(id, { reason });
       else await ctx.mod.kick(id, { reason });
+      const duration = action === 'timeout' ? formatDuration(timeoutMs) : undefined;
       const headline = action === 'timeout'
-        ? `**${name}** foi **${spec.past}** por **${formatDuration(timeoutMs)}**`
+        ? `**${name}** foi **${spec.past}** por **${duration}**`
         : action === 'unban'
           ? `**${name}** foi **${spec.past}** do servidor`
           : action === 'softban'
@@ -124,7 +116,7 @@ export function bindModeration(deps: ModerationDeps) {
         targetId: id,
         targetLabel: name,
         reason,
-        ...(action === 'timeout' ? { detail: `duração: ${formatDuration(timeoutMs)}` } : {}),
+        ...(duration ? { detail: `duração: ${duration}` } : {}),
       });
     } catch (error) {
       if (error instanceof GuardError) {
@@ -134,13 +126,13 @@ export function bindModeration(deps: ModerationDeps) {
           return;
         }
       }
-      if (action === 'unban' && notBanned(error)) {
+      if (action === 'unban' && isGuardReason(error, 'NOT_BANNED')) {
         await ctx.reply(`${emoji.unhappy} Este usuário não está banido neste servidor...`);
         return;
       }
-      // GuardError/PartialModerationError sobem: a framework responde e o outcome fica honesto.
-      if (error instanceof YuzuhaError && !memberGone(error)) throw error;
-      await ctx.reply(memberGone(error)
+      const gone = memberGone(error);
+      if (error instanceof YuzuhaError && !gone) throw error;
+      await ctx.reply(gone
         ? `${emoji.unhappy} Eu não consigo ${spec.fail} um usuário que não está mais neste servidor...`
         : `${emoji.unhappy} Eu não consegui ${spec.fail} este membro...`);
     }

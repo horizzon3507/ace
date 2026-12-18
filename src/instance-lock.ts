@@ -1,15 +1,13 @@
-import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-/** Nome do arquivo de lock dentro do diretório de dados do Ace. */
 export const INSTANCE_LOCK_FILE = 'ace.instance.lock';
 
 export interface InstanceLockOptions {
-  /** Diretório de dados do Ace (injetável em testes). Padrão: resolução do yuzuha. */
   dataDir?: string;
   env?: Readonly<NodeJS.ProcessEnv>;
-  /** PID gravado no lock (injetável em testes). Padrão: process.pid. */
   pid?: number;
 }
 
@@ -30,12 +28,7 @@ interface LockInfo {
   startedAt: string;
 }
 
-/**
- * Mesma resolução de `defaultDataPath('ace')` do yuzuha
- * (node_modules/yuzuha/dist/infrastructure/storage/paths.js):
- * `${XDG_DATA_HOME:-~/.local/share}/yuzuha/ace/state.json`.
- * XDG_DATA_HOME só é aceito quando absoluto; senão cai no fallback.
- */
+/** @external Mesma resolução de `defaultDataPath('ace')` do yuzuha (node_modules/yuzuha/dist/infrastructure/storage/paths.js): `${XDG_DATA_HOME:-~/.local/share}/yuzuha/ace/state.json`. XDG_DATA_HOME só é aceito quando absoluto; senão cai no fallback. */
 export function resolveInstanceDataDir(env: Readonly<NodeJS.ProcessEnv> = process.env): string {
   const configured = env.XDG_DATA_HOME;
   const dataHome = configured && isAbsolute(configured) ? configured : join(homedir(), '.local', 'share');
@@ -61,31 +54,27 @@ function isProcessAlive(pid: number): boolean {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ESRCH') return false;
-    // EPERM (ou outro código inesperado): o processo existe, só não dá para sinalizar.
+    // @external EPERM (ou outro código inesperado): o processo existe, só não dá para sinalizar.
     return true;
   }
 }
 
-async function createLockExclusive(path: string, info: LockInfo): Promise<boolean> {
-  let handle;
+async function createLockExclusive(path: string, content: string): Promise<boolean> {
+  const temp = `${path}.${randomUUID()}`;
   try {
-    handle = await open(path, 'wx', 0o600);
+    await writeFile(temp, content, { flag: 'wx', mode: 0o600 });
+    // @external Publica o PID completo: um lock vazio seria tratado como obsoleto por outra instância.
+    await link(temp, path);
+    return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
     throw error;
+  } finally {
+    await unlink(temp).catch(() => undefined);
   }
-  try {
-    await handle.writeFile(`${JSON.stringify(info)}\n`, 'utf8');
-  } catch (error) {
-    await handle.close().catch(() => undefined);
-    await unlink(path).catch(() => undefined);
-    throw error;
-  }
-  await handle.close();
-  return true;
 }
 
-function createHandle(path: string, pid: number): InstanceLockHandle {
+function createHandle(path: string, original: string): InstanceLockHandle {
   return {
     path,
     release: async () => {
@@ -94,11 +83,9 @@ function createHandle(path: string, pid: number): InstanceLockHandle {
         content = await readFile(path, 'utf8');
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-        // Ilegível: não dá para confirmar que é nosso, então não apaga.
         return;
       }
-      const parsed = parseLock(content);
-      if (!parsed || parsed.pid !== pid) return;
+      if (content !== original) return;
       await unlink(path).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error;
       });
@@ -106,30 +93,23 @@ function createHandle(path: string, pid: number): InstanceLockHandle {
   };
 }
 
-/**
- * Guard de instância única: o JsonStore do yuzuha é single-writer, então dois
- * processos no mesmo state.json corrompem dados. O lock é um arquivo com o PID
- * do dono; locks de processos mortos são substituídos automaticamente.
- */
 export async function acquireInstanceLock(options: InstanceLockOptions = {}): Promise<InstanceLockHandle> {
   const env = options.env ?? process.env;
   const pid = options.pid ?? process.pid;
   const dir = options.dataDir ?? resolveInstanceDataDir(env);
   const path = join(dir, INSTANCE_LOCK_FILE);
 
-  // Escape hatch deliberado: ACE_INSTANCE_LOCK=0 desliga o guard para cenários
-  // controlados (testes/ferramentas). Sem o guard, dois processos no mesmo
-  // state.json podem corromper os dados, porque o JsonStore é single-writer.
   if (env.ACE_INSTANCE_LOCK === '0') {
     return { path, release: async () => undefined };
   }
 
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const info: LockInfo = { pid, startedAt: new Date().toISOString() };
+  const serialized = `${JSON.stringify({ ...info, id: randomUUID() })}\n`;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (await createLockExclusive(path, info)) {
-      return createHandle(path, pid);
+    if (await createLockExclusive(path, serialized)) {
+      return createHandle(path, serialized);
     }
 
     let content = '';
@@ -137,12 +117,11 @@ export async function acquireInstanceLock(options: InstanceLockOptions = {}): Pr
       content = await readFile(path, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-      // Ilegível: tratado como obsoleto abaixo, igual a conteúdo inválido.
+      throw error;
     }
     const parsed = content ? parseLock(content) : null;
     if (parsed?.pid === pid) {
-      // Já é o nosso PID (re-adquirido): segue com o mesmo arquivo.
-      return createHandle(path, pid);
+      return createHandle(path, content);
     }
     if (parsed && isProcessAlive(parsed.pid)) {
       throw new InstanceLockError(
@@ -157,7 +136,6 @@ export async function acquireInstanceLock(options: InstanceLockOptions = {}): Pr
           'outro processo recriou o arquivo durante a checagem. Tente novamente.',
       );
     }
-    // PID morto ou conteúdo inválido/ilegível: remove o lock obsoleto e tenta uma vez.
     await unlink(path).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
     });

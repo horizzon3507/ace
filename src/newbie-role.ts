@@ -4,7 +4,7 @@ import { readVariable, updateVariables, valueOf } from './variables.js';
 
 const EXPIRATIONS_KEY = JSON.stringify(['global', 'ace', 'newbie_expirations']);
 const MAX_PENDING_ENTRIES = 5_000;
-const MAX_TIMER_DELAY_MS = 30 * 60_000; // 30 min (evita overflow de 32-bit em durações longas)
+const MAX_TIMER_DELAY_MS = 30 * 60_000;
 const RETRY_DELAY_MS = 60_000;
 const MAX_RETRY_ATTEMPTS = 5;
 const ID_RE = /^\d+$/;
@@ -40,12 +40,15 @@ export type NewbieSweeperOptions = {
 };
 
 let store: Store | undefined;
+type ExpirationLists = Map<string, NewbieExpirationEntry[]>;
+let pendingBatch: { lists: ExpirationLists; ready: Promise<void> } | undefined;
 let activeRemover: NewbieRoleRemover | undefined;
 let activeOptions: NewbieSweeperOptions | undefined;
 let sweepTimer: ReturnType<typeof setTimeout> | undefined;
 let sweeping = false;
 
 export function bindNewbieStore(next: Store | undefined): void {
+  if (store !== next) pendingBatch = undefined;
   store = next;
 }
 
@@ -53,7 +56,7 @@ function entryKey(entry: Pick<NewbieExpirationEntry, 'guildId' | 'userId' | 'rol
   return `${entry.guildId}:${entry.userId}:${entry.roleId}`;
 }
 
-function normalizeEntries(raw: unknown): NewbieExpirationEntry[] {
+function normalizeEntries(raw: unknown, requested?: ExpirationLists): NewbieExpirationEntry[] {
   if (!Array.isArray(raw)) return [];
   const dedup = new Map<string, NewbieExpirationEntry>();
   for (const item of raw) {
@@ -61,6 +64,7 @@ function normalizeEntries(raw: unknown): NewbieExpirationEntry[] {
     const rec = item as Record<string, unknown>;
     if (
       typeof rec.guildId !== 'string' ||
+      (requested && !requested.has(rec.guildId)) ||
       !ID_RE.test(rec.guildId) ||
       typeof rec.userId !== 'string' ||
       !ID_RE.test(rec.userId) ||
@@ -82,24 +86,21 @@ function normalizeEntries(raw: unknown): NewbieExpirationEntry[] {
     };
     dedup.set(entryKey(entry), entry);
   }
-  return [...dedup.values()]
-    .sort((a, b) => a.expiresAt - b.expiresAt);
-}
-
-async function readExpirations(): Promise<NewbieExpirationEntry[]> {
-  const active = store;
-  if (!active) return [];
-  return normalizeEntries(await readVariable(active, EXPIRATIONS_KEY));
+  return [...dedup.values()];
 }
 
 async function mutateExpirations(
-  mutator: (current: NewbieExpirationEntry[]) => NewbieExpirationEntry[],
+  mutator: (current: NewbieExpirationEntry[]) => NewbieExpirationEntry[] | undefined,
 ): Promise<NewbieExpirationEntry[]> {
   const active = store;
   if (!active) return [];
+  pendingBatch = undefined;
   return updateVariables(active, vars => {
-    const next = mutator(normalizeEntries(valueOf(vars, EXPIRATIONS_KEY)))
-      .sort((a, b) => a.expiresAt - b.expiresAt);
+    pendingBatch = undefined;
+    const current = normalizeEntries(valueOf(vars, EXPIRATIONS_KEY));
+    const next = mutator(current);
+    if (!next) return current;
+    next.sort((a, b) => a.expiresAt - b.expiresAt);
     if (next.length) vars.set(EXPIRATIONS_KEY, next, null);
     else vars.delete(EXPIRATIONS_KEY);
     return next;
@@ -113,7 +114,7 @@ async function removeExpirationsMatching(
   const next = await mutateExpirations((current) => {
     const kept = current.filter((item) => !predicate(item));
     removed = current.length - kept.length;
-    return kept;
+    return removed ? kept : undefined;
   });
   if (removed > 0) {
     armNextSweep(next, activeOptions?.now ?? Date.now);
@@ -202,9 +203,15 @@ export async function grantNewbieRole(
   const key = entryKey(entry);
   let previous: NewbieExpirationEntry | undefined;
   const next = await mutateExpirations((current) => {
-    previous = current.find((item) => entryKey(item) === key);
-    if (!previous && current.length >= MAX_PENDING_ENTRIES) throw new Error('Fila de novatos cheia.');
-    return [...current.filter((item) => item !== previous), entry];
+    const index = current.findIndex((item) => item.guildId === guildId && item.userId === userId && item.roleId === entry.roleId);
+    if (index >= 0) {
+      previous = current[index];
+      current[index] = entry;
+    } else {
+      if (current.length >= MAX_PENDING_ENTRIES) throw new Error('Fila de novatos cheia.');
+      current.push(entry);
+    }
+    return current;
   });
   armNextSweep(next, activeOptions?.now ?? Date.now);
 
@@ -236,10 +243,24 @@ export async function cancelNewbieRoleForMember(
 export async function listGuildNewbieExpirations(
   guildId: string,
 ): Promise<NewbieExpirationEntry[]> {
-  if (!guildId) return [];
+  if (!guildId || !store) return [];
   try {
-    const all = await readExpirations();
-    return all.filter((item) => item.guildId === guildId);
+    if (!pendingBatch) {
+      const lists: ExpirationLists = new Map();
+      const ready = readVariable(store, EXPIRATIONS_KEY).finally(() => {
+        if (pendingBatch?.lists === lists) pendingBatch = undefined;
+      }).then(raw => {
+        for (const entry of normalizeEntries(raw, lists)) lists.get(entry.guildId)!.push(entry);
+        for (const entries of lists.values()) entries.sort((a, b) => a.expiresAt - b.expiresAt);
+      });
+      pendingBatch = { lists, ready };
+    }
+    const { lists, ready } = pendingBatch;
+    const shared = lists.get(guildId);
+    const entries = shared ?? [];
+    if (!shared) lists.set(guildId, entries);
+    await ready;
+    return shared ? entries.map(entry => ({ ...entry })) : entries;
   } catch {
     return [];
   }
@@ -264,14 +285,9 @@ export async function sweepExpiredNewbieRoles(
 
   try {
     const now = nowFn();
-    const entries = await readExpirations();
-    if (entries.length === 0) {
-      armNextSweep([], nowFn);
-      return { removed: 0, retried: 0, dropped: 0 };
-    }
-
-    const due = entries.filter((item) => item.expiresAt <= now);
-    if (due.length === 0) {
+    const entries = store ? normalizeEntries(await readVariable(store, EXPIRATIONS_KEY)) : [];
+    entries.sort((a, b) => a.expiresAt - b.expiresAt);
+    if (!entries.length || entries[0]!.expiresAt > now) {
       armNextSweep(entries, nowFn);
       return { removed: 0, retried: 0, dropped: 0 };
     }
@@ -280,7 +296,8 @@ export async function sweepExpiredNewbieRoles(
     const removedEntries: NewbieExpirationEntry[] = [];
     const retryUpdates = new Map<string, NewbieExpirationEntry>();
 
-    for (const item of due) {
+    for (const item of entries) {
+      if (item.expiresAt > now) break;
       const key = entryKey(item);
       try {
         await remover.roles.remove(item.guildId, item.userId, item.roleId);

@@ -1,28 +1,14 @@
-import type { Store } from 'yuzuha';
 import { createGuildVariableStore } from './guild-store.js';
 
 const WHITESPACE_RE = /\s/;
 
-const prefixStore = createGuildVariableStore<string>({
+export const {
+  bind: bindGuildPrefixes,
+  read: guildPrefix,
+  setCache: setGuildPrefixCache,
+  clearCache: clearGuildPrefixCache,
+} = createGuildVariableStore<string>({
   name: 'prefix',
   normalize: (stored) =>
-    typeof stored === 'string' && stored.trim() && !WHITESPACE_RE.test(stored)
-      ? stored.trim()
-      : undefined,
+    typeof stored === 'string' && stored && !WHITESPACE_RE.test(stored) ? stored : undefined,
 });
-
-export function bindGuildPrefixes(next: Store): void {
-  prefixStore.bind(next);
-}
-
-export async function guildPrefix(guildID: string | null | undefined): Promise<string | undefined> {
-  return prefixStore.read(guildID);
-}
-
-export function setGuildPrefixCache(guildID: string, value: string | undefined): void {
-  prefixStore.setCache(guildID, value);
-}
-
-export function clearGuildPrefixCache(): void {
-  prefixStore.clearCache();
-}

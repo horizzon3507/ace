@@ -28,6 +28,10 @@ test('PREFIX vazio no arquivo volta pro fallback', () => {
   assert.equal(plan.tokenChanged, false);
 });
 
+test('recarga anuncia o prefixo efetivo quando há espaço no meio', () => {
+  assert.equal(planEnv('PREFIX="a b"', {}).prefix, 'a.');
+});
+
 test('preserve protege variáveis que vieram do shell', () => {
   const env: NodeJS.ProcessEnv = { PREFIX: 'custom.', EXTRA: 'velho' };
   const plan = planEnv('PREFIX=b.\nEXTRA=novo\n', env, new Set(['PREFIX']));

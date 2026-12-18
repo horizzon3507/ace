@@ -12,23 +12,16 @@ const DIGITS_RE = /^\d+$/;
 export async function runPurge(ctx: AceContext, mode: PurgeMode): Promise<void> {
   const { emoji } = ctx;
   const guildID = ctx.requireGuild();
-  const p = await guildPrefix(guildID) ?? prefix();
-  let n: number;
+  let countRaw = ctx.tokens[0];
   let label: string | undefined;
   let of: string | undefined;
 
   if (mode === 'user') {
-    // A menção vale em qualquer posição (`a.purge 2 @user` ≡ `a.purge @user 2`).
-    let mention: string | undefined;
-    for (let i = 0; i < ctx.tokens.length; i += 1) {
-      const token = ctx.tokens[i]!;
-      if (MENTION.test(token)) {
-        mention = token;
-        break;
-      }
-    }
-    const target = await resolveTarget(ctx, guildID, mention ? [mention] : ctx.tokens);
+    const second = ctx.tokens[1];
+    const reversed = second !== undefined && MENTION.test(second) && !MENTION.test(ctx.tokens[0]!);
+    const target = await resolveTarget(ctx, guildID, reversed ? [second] : ctx.tokens);
     if (target.status === 'none') {
+      const p = await guildPrefix(guildID) ?? prefix();
       await ctx.reply(`${emoji.unhappy} Por favor, me informe o membro cujas mensagens apagar...\n-# ╰ Ex: \`${p}purge @usuario 10\``);
       return;
     }
@@ -40,34 +33,19 @@ export async function runPurge(ctx: AceContext, mode: PurgeMode): Promise<void> 
       await ctx.reply(`${emoji.unhappy} Eu encontrei vários membros como ${target.query}! Use menção ou forneça o ID de usuário...`);
       return;
     }
-    const targetToken = mention ?? ctx.tokens[0];
-    let countRaw: string | undefined;
-    for (let i = 0; i < ctx.tokens.length; i += 1) {
-      const token = ctx.tokens[i]!;
-      if (token !== targetToken) {
-        countRaw = token;
-        break;
-      }
-    }
-    const parsed = countRaw === undefined ? 10 : parsePurgeAmount(countRaw);
-    if (parsed === undefined) {
-      await ctx.reply(`${emoji.unhappy} Por favor, me informe quantas mensagens apagar (de 1 a 99)...\n-# ╰ Ex: \`${p}purge @usuario 10\``);
-      return;
-    }
-    n = parsed;
+    if (!reversed) countRaw = second;
     of = target.id;
     label = target.label ?? target.id;
-  } else {
-    const parsed = parsePurgeAmount(ctx.tokens[0]);
-    if (parsed === undefined) {
-      await ctx.reply(`${emoji.unhappy} Por favor, me informe quantas mensagens apagar (de 1 a 99)...\n-# ╰ Ex: \`${p}clear 20\``);
-      return;
-    }
-    n = parsed;
   }
 
-  // ctx.purge apaga a mensagem do comando junto, fora da contagem — e degrada
-  // bulk→por-id sozinho quando a rota em lote falha.
+  const n = mode === 'user' && countRaw === undefined ? 10 : parsePurgeAmount(countRaw);
+  if (n === undefined) {
+    const p = await guildPrefix(guildID) ?? prefix();
+    const example = mode === 'user' ? 'purge @usuario 10' : 'clear 20';
+    await ctx.reply(`${emoji.unhappy} Por favor, me informe quantas mensagens apagar (de 1 a 99)...\n-# ╰ Ex: \`${p}${example}\``);
+    return;
+  }
+
   const { deleted: count } = await ctx.purge(n, of ? { of } : undefined);
   if (count === 0) {
     await ctx.send(`${emoji.unhappy} Eu não encontrei mensagens para apagar...`);
@@ -86,7 +64,6 @@ export async function runPurge(ctx: AceContext, mode: PurgeMode): Promise<void> 
   });
 }
 
-/** Inteiro decimal de 1 a 99; ausente, não numérico ou fora da faixa viram undefined. */
 export function parsePurgeAmount(raw: string | undefined): number | undefined {
   if (raw === undefined || !DIGITS_RE.test(raw)) return undefined;
   const n = Number.parseInt(raw, 10);

@@ -11,6 +11,7 @@ import {
 } from '../src/guild-newbie.js';
 import { guildPrefix } from '../src/guild-prefix.js';
 import { brand, prefix } from '../src/live.js';
+import { normalizeArg, resolveAlias } from '../src/resolve.js';
 import {
   clearGuildNewbieExpirations,
   listGuildNewbieExpirations,
@@ -23,9 +24,7 @@ const RESET_RE = /^(reset|limpar|remover|apagar|delete|clear)$/i;
 const TARGET_ALIASES: Readonly<Record<string, NewbieRoleTarget>> = Object.freeze({
   user: 'user',
   usuario: 'user',
-  usuário: 'user',
   usuarios: 'user',
-  usuários: 'user',
   membro: 'user',
   membros: 'user',
   humano: 'user',
@@ -44,13 +43,6 @@ const TARGET_LABELS: Readonly<Record<NewbieRoleTarget, string>> = Object.freeze(
   all: 'todos (usuários e bots)',
   app: 'apenas bots',
 });
-
-const normalizeArg = (raw?: string): string =>
-  (raw ?? '')
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 
 function parseValidDuration(raw?: string): { ok: true; ms: number } | { ok: false; reason: 'invalid' | 'range' } {
   if (!raw?.trim()) return { ok: false, reason: 'invalid' };
@@ -106,7 +98,6 @@ export default defineCommand({
       }
     };
 
-    // 1. Painel de status: `a.novato` ou `a.novato status`/`info`
     if (!first || action === 'info' || action === 'status') {
       const pending = await listGuildNewbieExpirations(guildID);
       const target: NewbieRoleTarget = current?.target ?? 'user';
@@ -151,7 +142,6 @@ export default defineCommand({
       return;
     }
 
-    // 2. Lista de pendentes: `a.novato pendentes`
     if (action === 'pendentes' || action === 'lista' || action === 'fila' || action === 'ativos') {
       const pending = await listGuildNewbieExpirations(guildID);
       if (pending.length === 0) {
@@ -176,7 +166,6 @@ export default defineCommand({
       return;
     }
 
-    // 3. Limpar / resetar tudo: `a.novato limpar` | `a.novato reset`
     if (RESET_RE.test(first)) {
       await save(undefined);
       const cleared = await clearGuildNewbieExpirations(guildID);
@@ -185,7 +174,6 @@ export default defineCommand({
       return;
     }
 
-    // 4. Liga / desliga mantendo cargo e duração: `a.novato on` | `a.novato off`
     if (ON_RE.test(first)) {
       if (!current) {
         await ctx.reply(
@@ -212,7 +200,6 @@ export default defineCommand({
       return;
     }
 
-    // 5. Alterar só o cargo: `a.novato cargo @cargo`
     if (action === 'cargo' || action === 'role') {
       if (!current) {
         await ctx.reply(
@@ -232,7 +219,6 @@ export default defineCommand({
       return;
     }
 
-    // 6. Alterar só a duração: `a.novato tempo <duração>`
     if (action === 'tempo' || action === 'duracao' || action === 'duration') {
       if (!current) {
         await ctx.reply(
@@ -256,7 +242,6 @@ export default defineCommand({
       return;
     }
 
-    // 7. Alterar só o alvo: `a.novato alvo <user|all|app>`
     if (action === 'alvo' || action === 'target' || action === 'quem') {
       if (!current) {
         await ctx.reply(
@@ -264,8 +249,7 @@ export default defineCommand({
         );
         return;
       }
-      const rawTarget = rest[0]?.trim().toLowerCase() ?? '';
-      const mapped = TARGET_ALIASES[rawTarget];
+      const mapped = resolveAlias(TARGET_ALIASES, rest[0]);
       if (!mapped) {
         await ctx.reply(
           `${ctx.emoji.unhappy} Alvo inválido! Use \`user\` (humanos), \`all\` (todos) ou \`app\` (bots)...\n-# ╰ Ex: \`${p}novato alvo user\``,
@@ -277,7 +261,6 @@ export default defineCommand({
       return;
     }
 
-    // 8. Configuração completa em um comando: `a.novato <@cargo> <duração> [user|all|app]`
     const durationToken = rest[0];
     if (!durationToken) {
       await ctx.reply(
@@ -298,7 +281,7 @@ export default defineCommand({
 
     let target: NewbieRoleTarget = current?.target ?? 'user';
     if (rest[1]) {
-      const mapped = TARGET_ALIASES[rest[1].trim().toLowerCase()];
+      const mapped = resolveAlias(TARGET_ALIASES, rest[1]);
       if (!mapped) {
         await ctx.reply(
           `${ctx.emoji.unhappy} Alvo inválido \`${rest[1]}\`! Use \`user\`, \`all\` ou \`app\`...\n-# ╰ Ex: \`${p}novato @Novato 24h user\``,
