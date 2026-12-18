@@ -57,7 +57,6 @@ function renderTimelineDiagram(
   const railY = topY + areaH * 0.5;
   const n = nodes.length;
 
-  // Compute guaranteed non-overlapping card width for alternating above/below layout
   const rawMaxW = n <= 2
     ? Math.min(270, areaW * 0.44)
     : (2 * areaW - 16 * (n - 1)) / (n + 1);
@@ -70,7 +69,6 @@ function renderTimelineDiagram(
   const trackLeft = Math.max(padX, railStart - 24);
   const trackRight = Math.min(width - padX, railEnd + 24);
 
-  // Horizontal timeline rail with gradient
   const railGrad = ctx.createLinearGradient(trackLeft, railY, trackRight, railY);
   railGrad.addColorStop(0, nodes[0]!.color);
   railGrad.addColorStop(1, nodes[n - 1]!.color);
@@ -91,7 +89,6 @@ function renderTimelineDiagram(
       ? clamp(railY - stemH - cardH, topY, railY - cardH - 12)
       : clamp(railY + stemH, railY + 12, height - padBottom - cardH);
 
-    // Connector stem
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(nx, railY);
@@ -102,7 +99,6 @@ function renderTimelineDiagram(
     ctx.stroke();
     ctx.restore();
 
-    // Milestone node on rail
     ctx.save();
     ctx.beginPath();
     ctx.arc(nx, railY, 13, 0, Math.PI * 2);
@@ -117,7 +113,6 @@ function renderTimelineDiagram(
     ctx.stroke();
     ctx.restore();
 
-    // Date / step pill on the opposite side of the rail
     const pillText = node.date || String(i + 1).padStart(2, '0');
     setFont(ctx, 11, 700, theme);
     const shortPill = wrapText(ctx, pillText, Math.min(cardW, 130), 1)[0] ?? pillText;
@@ -136,7 +131,6 @@ function renderTimelineDiagram(
     ctx.textBaseline = 'middle';
     ctx.fillText(shortPill, pillX + pillW / 2, pillY + pillH / 2);
 
-    // Milestone card
     ctx.save();
     ctx.shadowColor = theme.shadow;
     ctx.shadowBlur = 14;
@@ -150,12 +144,10 @@ function renderTimelineDiagram(
     ctx.stroke();
     ctx.restore();
 
-    // Top accent bar inside card
     drawRoundedRectPath(ctx, cardLeft + 12, cardTop, cardW - 24, 3.5, 2);
     ctx.fillStyle = node.color;
     ctx.fill();
 
-    // Card text
     const textX = cardLeft + 14;
     const textMaxW = cardW - 28;
     let ty = cardTop + 14;
@@ -200,7 +192,6 @@ export function diagramLayers(
 
   const queue = ids.filter((id) => degree.get(id) === 0);
   for (let i = 0; i < ids.length; i += 1) {
-    // Quebra deterministicamente um ciclo restante quando não há mais raízes.
     if (i === queue.length) queue.push(ids.find((id) => degree.get(id)! > 0)!);
     const from = queue[i]!;
     degree.set(from, -1);
@@ -335,7 +326,6 @@ export function renderDiagramMode(
       });
     }
   } else if (Array.isArray(args.steps) && nodes.length > 1) {
-    // Auto-connect sequential steps when caller supplied `steps` without explicit `edges`
     for (let i = 0; i < nodes.length - 1; i += 1) {
       edges.push({
         from: nodes[i]!.id,
@@ -347,7 +337,6 @@ export function renderDiagramMode(
     }
   }
 
-  // Auto-layout
   const padX = 52;
   const padBottom = 42;
   const areaW = Math.max(200, width - padX * 2);
@@ -411,7 +400,6 @@ export function renderDiagramMode(
     });
   }
 
-  // Apply explicit coordinates when supplied
   for (const n of nodes) {
     if (n.explicitX !== undefined) {
       n.x = n.explicitX <= 1 && n.explicitX >= 0 ? padX + n.explicitX * areaW : n.explicitX;
@@ -421,7 +409,6 @@ export function renderDiagramMode(
     }
   }
 
-  // Draw edges underneath nodes
   for (const edge of edges) {
     const a = nodeMap.get(edge.from)!;
     const b = nodeMap.get(edge.to)!;
@@ -499,7 +486,6 @@ export function renderDiagramMode(
     }
   }
 
-  // Draw nodes
   for (const node of nodes) {
     const left = node.x - node.w / 2;
     const top = node.y - node.h / 2;
@@ -560,7 +546,6 @@ export function renderDiagramMode(
     }
     ctx.restore();
 
-    // Node typography
     const textMaxW = node.shape === 'diamond' ? node.w * 0.62 : node.w - 22;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -589,7 +574,4 @@ export function renderDiagramMode(
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// 3. MATH PLOT MODE (safe y = f(x) using evaluateMath)
-// ---------------------------------------------------------------------------
 

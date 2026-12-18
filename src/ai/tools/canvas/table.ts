@@ -14,10 +14,24 @@ import {
 } from './shared.js';
 import type { ThemeTokens } from './shared.js';
 
-export function extractTableData(args: Record<string, unknown>): {
+type TableData = {
   headers: string[];
   rows: string[][];
-} {
+};
+
+type TableLayout = {
+  colCount: number;
+  colWidths: number[];
+  headerH: number;
+  rowHeights: number[];
+  wrappedRows: string[][][];
+  tableW: number;
+  tableH: number;
+};
+
+export type PreparedTable = TableData & { layout: TableLayout };
+
+export function extractTableData(args: Record<string, unknown>): TableData {
   let headers = Array.isArray(args.headers)
     ? args.headers.slice(0, MAX_TABLE_COLS).map((h) => toStr(h))
     : [];
@@ -25,8 +39,7 @@ export function extractTableData(args: Record<string, unknown>): {
   let rows: string[][] = [];
   if (Array.isArray(args.rows)) {
     const sliced = args.rows.slice(0, MAX_TABLE_ROWS);
-    const hasObjectRows = sliced.some((r) => isRecord(r));
-    if (hasObjectRows && headers.length === 0) {
+    if (headers.length === 0) {
       const firstObj = sliced.find(isRecord);
       if (firstObj) headers = Object.keys(firstObj).slice(0, MAX_TABLE_COLS);
     }
@@ -51,15 +64,7 @@ export function computeTableLayout(
   theme: ThemeTokens,
   headers: readonly string[],
   rows: readonly (readonly string[])[],
-): {
-  colCount: number;
-  colWidths: number[];
-  headerH: number;
-  rowHeights: number[];
-  wrappedRows: string[][][];
-  tableW: number;
-  tableH: number;
-} {
+): TableLayout {
   const padX = 44;
   const tableW = Math.max(160, width - padX * 2);
   const colCount = Math.max(headers.length, ...rows.map((r) => r.length), 0);
@@ -82,7 +87,6 @@ export function computeTableLayout(
   const wrappedRows: string[][][] = [];
   const rowHeights: number[] = [];
 
-  setFont(ctx, 14, 400, theme);
   for (const row of rows) {
     const rowWrapped: string[][] = [];
     let maxLines = 1;
@@ -106,13 +110,14 @@ export function renderTableMode(
   height: number,
   theme: ThemeTokens,
   args: Record<string, unknown>,
+  table?: PreparedTable,
 ): string | null {
-  const { headers, rows } = extractTableData(args);
+  const { headers, rows } = table ?? extractTableData(args);
   if (headers.length === 0 && rows.length === 0) {
     return 'Informe "headers" e "rows" para gerar a tabela.';
   }
 
-  const layout = computeTableLayout(ctx, width, theme, headers, rows);
+  const layout = table?.layout ?? computeTableLayout(ctx, width, theme, headers, rows);
   if (layout.colCount === 0) return 'A tabela precisa ter pelo menos 1 coluna.';
 
   const aligns: ('left' | 'center' | 'right')[] = Array.isArray(args.align)
@@ -133,14 +138,12 @@ export function renderTableMode(
 
   const padX = 44;
   const maxTableH = Math.max(80, height - topY - 32);
-  // Scale rows down proportionally if explicit height is tighter than natural table height
   const naturalBodyH = layout.tableH - layout.headerH;
   const availBodyH = Math.max(40, maxTableH - layout.headerH);
   const rowScale = naturalBodyH > availBodyH && naturalBodyH > 0 ? availBodyH / naturalBodyH : 1;
   const scaledRowHeights = layout.rowHeights.map((h) => Math.max(26, Math.floor(h * rowScale)));
   const tableH = layout.headerH + scaledRowHeights.reduce((acc, h) => acc + h, 0);
 
-  // Outer card with subtle elevation shadow
   ctx.save();
   ctx.shadowColor = theme.shadow;
   ctx.shadowBlur = 18;
@@ -199,9 +202,9 @@ export function renderTableMode(
       const align = aligns[c] ?? 'left';
       ctx.textAlign = align;
       const tx = align === 'center' ? cx + cw / 2 : align === 'right' ? cx + cw - 14 : cx + 14;
-      const lines = rh < 44
-        ? [wrapText(ctx, rows[r]![c] ?? '', cw - 24, 1)[0] ?? '']
-        : layout.wrappedRows[r]![c]!;
+      const wrapped = layout.wrappedRows[r]![c]!;
+      const canReuse = rh >= 44 || (rh >= 32 && !highlightSet.has(r) && wrapped.length === 1 && cw >= 54);
+      const lines = canReuse ? wrapped : wrapText(ctx, rows[r]![c] ?? '', cw - 24, 1);
       if (lines.length === 1) {
         ctx.fillText(lines[0] ?? '', tx, curY + rh / 2);
       } else {
@@ -225,7 +228,4 @@ export function renderTableMode(
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// 5. CARD / INFOGRAPHIC MODE
-// ---------------------------------------------------------------------------
 

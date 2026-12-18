@@ -46,11 +46,9 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
   });
 
   it('parseClefEnvelope, shouldUseClef e mergeRouteWithClef roteiam perfil, aplicam smart-skip e injetam render_canvas/web_search', () => {
-    // Saudações triviais -> skip
     assert.equal(shouldUseClef('oi', routeRequest('oi')), false);
     assert.equal(shouldUseClef('eai tudo bem?', routeRequest('eai tudo bem?')), false);
 
-    // Smart-skip: quando regex já detectou ferramenta ou perfil deep, pula Clef (0ms extra)
     assert.equal(
       shouldUseClef('como está o clima em São Paulo?', routeRequest('como está o clima em São Paulo?')),
       false,
@@ -75,7 +73,6 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
       false,
     );
 
-    // Prompts sem tool (ultra_fast não-saudação ou fast) -> Clef ATIVO
     assert.equal(
       shouldUseClef('me explica docker em poucas linhas', routeRequest('me explica docker em poucas linhas')),
       true,
@@ -103,14 +100,12 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
     assert.equal(parsed.tier, 'deep');
     assert.equal(parsed.canvasProb, 0.91);
 
-    // Sem regex de canvas, Clef detecta pedido visual implícito e injeta render_canvas no perfil agent
     const base = routeRequest('me mostra uma árvore binária de busca');
     assert.deepEqual(base.tools, []);
     const merged = mergeRouteWithClef(base, parsed);
     assert.ok(merged.tools.includes('render_canvas'));
     assert.equal(merged.profile, 'agent');
 
-    // Pedido profundo sem tools sobe para deep
     const deepClef = parseClefEnvelope(
       {
         answers: {
@@ -163,6 +158,30 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
     assert.equal(calls, 2);
   });
 
+  it('coalesce chamadas Clef concorrentes, não guarda erros e isola pools distintos', async () => {
+    const config = loadAiConfig({ CF_ACCOUNT_ID: 'acc', CF_API_TOKEN: 'tok' });
+    let calls = 0;
+    const pool = new AiPool(config, { fetchImpl: async () => {
+      calls++;
+      return jsonResponse(calls === 1 ? {} : { answers: { tier: { choice: 'fast' } } });
+    } });
+    const prompt = 'como melhorar meu código?';
+    const failed = await Promise.all([classifyWithClef(pool, config, prompt), classifyWithClef(pool, config, prompt)]);
+    assert.deepEqual(failed, [null, null]);
+    assert.equal(calls, 1);
+    const [first, second] = await Promise.all([
+      classifyWithClef(pool, config, prompt),
+      classifyWithClef(pool, config, prompt),
+    ]);
+    assert.equal(calls, 2);
+    assert.equal(first?.tier, 'fast');
+    assert.equal(second?.cached, true);
+    const other = new AiPool(config, {
+      fetchImpl: async () => jsonResponse({ answers: { tier: { choice: 'deep' } } }),
+    });
+    assert.equal((await classifyWithClef(other, config, prompt))?.tier, 'deep');
+  });
+
   it('handleAiMessage usa clef-flash + tool_choice forçado para render_canvas e bloqueia alucinação sem anexo', async () => {
     const capturedChoices: unknown[] = [];
     let llmCalls = 0;
@@ -186,14 +205,12 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
       capturedChoices.push(body.tool_choice);
       llmCalls += 1;
 
-      // Simula modelo alucinando texto no step 0 apesar do pedido de imagem -> agente força retry!
       if (llmCalls === 1) {
         return jsonResponse({
           choices: [{ message: { role: 'assistant', content: 'tá na mão' } }],
         });
       }
 
-      // No retry forçado o modelo chama render_canvas
       return jsonResponse({
         choices: [
           {
@@ -252,7 +269,6 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
 
     assert.equal(handled, true);
     assert.equal(llmCalls, 2);
-    // Ambas as chamadas exigiram render_canvas explicitamente
     assert.deepEqual(capturedChoices[0], { type: 'function', function: { name: 'render_canvas' } });
     assert.deepEqual(capturedChoices[1], { type: 'function', function: { name: 'render_canvas' } });
 
@@ -314,7 +330,6 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
       });
     };
 
-    // 1) Pedido explícito casado por regex -> 0 chamadas ao Clef!
     const explicitReplies: Array<unknown> = [];
     await handleAiMessage(
       {
@@ -339,7 +354,6 @@ describe('clef-flash classifier & anti-hallucination routing', () => {
     assert.equal(clefCalls, 0);
     assert.equal(explicitReplies.length, 1);
 
-    // 2) Pedido implícito sem regex ("me mostra uma árvore binária de busca") -> chama Clef e injeta render_canvas!
     const implicitReplies: Array<unknown> = [];
     await handleAiMessage(
       {

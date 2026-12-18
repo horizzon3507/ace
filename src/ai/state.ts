@@ -1,5 +1,4 @@
 import type { Store } from 'yuzuha';
-import { configSignature } from './config.js';
 import { AiPool } from './pool.js';
 import type { AiConfig, AiTurn, ToolExecutionContext } from './types.js';
 
@@ -31,11 +30,6 @@ type SharedPoolOptions = {
   readonly onWarn?: (msg: string) => void;
 };
 
-type UserRateEntry = {
-  readonly lastAt: number;
-  readonly hits: number[];
-};
-
 type ToolCacheEntry = {
   readonly promise: Promise<unknown>;
   expiresAt: number;
@@ -57,13 +51,11 @@ export type ConversationAdmission =
   | { readonly admitted: true; readonly release: () => void; readonly activeAuthors: number }
   | { readonly admitted: false; readonly reason: 'flood' | 'busy'; readonly activeAuthors: number };
 
-// Estado compartilhado fora de RUNTIME_FILES: sobrevive ao hot-reload em dev.
 let store: Store | undefined;
 let sharedPool: AiPool | undefined;
-let sharedPoolSignature: string | undefined;
 
 const seenMessages = new Map<string, number>();
-const userRateWindows = new Map<string, UserRateEntry>();
+const userRateWindows = new Map<string, number[]>();
 const guildRateWindows = new Map<string, number[]>();
 const activeChannelLocks = new Map<string, symbol>();
 const activeAuthors = new Map<string, symbol>();
@@ -99,12 +91,7 @@ export function getSharedPool(config: AiConfig, options?: SharedPoolOptions): Ai
   if (options?.fetchImpl) {
     return new AiPool(config, options);
   }
-  const signature = configSignature(config);
-  if (sharedPool && sharedPoolSignature === signature) {
-    return sharedPool;
-  }
-  sharedPool = options ? new AiPool(config, options) : new AiPool(config);
-  sharedPoolSignature = signature;
+  if (!sharedPool?.matchesConfig(config)) sharedPool = new AiPool(config, options);
   return sharedPool;
 }
 
@@ -119,65 +106,38 @@ export function isDuplicateMessage(messageId: string, now = Date.now()): boolean
   return false;
 }
 
+function retryDelay(hits: number[] | undefined, limit: number, now: number): number {
+  if (!hits || limit <= 0 || hits.length < limit) return 0;
+  return hits[hits.length - limit] + RATE_WINDOW_MS - now;
+}
+
+function recordHit(windows: Map<string, number[]>, key: string, maxKeys: number, now: number): void {
+  const hits = windows.get(key) ?? [];
+  let expired = 0;
+  while (expired < hits.length && now - hits[expired] >= RATE_WINDOW_MS) expired++;
+  if (expired) hits.splice(0, expired);
+  hits.push(now);
+  setLru(windows, key, hits, maxKeys);
+}
+
 export function checkAiRateLimit(params: AiRateLimitParams): AiRateLimitResult {
-  if (params.isOwner) {
-    return { allowed: true };
+  if (params.isOwner) return { allowed: true };
+
+  const { config, userId, guildId, now = Date.now() } = params;
+  const userHits = userRateWindows.get(userId);
+  if (userHits && config.userCooldownMs > 0) {
+    const cooldown = userHits[userHits.length - 1] + config.userCooldownMs - now;
+    if (cooldown > 0) return { allowed: false, retryAfterMs: cooldown, scope: 'user' };
   }
+  const userDelay = retryDelay(userHits, config.userMaxPerMinute, now);
+  if (userDelay > 0) return { allowed: false, retryAfterMs: userDelay, scope: 'user' };
 
-  const now = params.now ?? Date.now();
-  const { config, userId, guildId } = params;
-
-  const userEntry = userRateWindows.get(userId);
-  if (userEntry && config.userCooldownMs > 0) {
-    const elapsed = now - userEntry.lastAt;
-    if (elapsed < config.userCooldownMs) {
-      return {
-        allowed: false,
-        retryAfterMs: Math.max(1, config.userCooldownMs - elapsed),
-        scope: 'user',
-      };
-    }
-  }
-
-  const userHits = userEntry
-    ? userEntry.hits.filter((ts) => now - ts < RATE_WINDOW_MS)
-    : [];
-
-  if (config.userMaxPerMinute > 0 && userHits.length >= config.userMaxPerMinute) {
-    const oldestRelevant = userHits[userHits.length - config.userMaxPerMinute] ?? userHits[0]!;
-    return {
-      allowed: false,
-      retryAfterMs: Math.max(1, oldestRelevant + RATE_WINDOW_MS - now),
-      scope: 'user',
-    };
-  }
-
-  let guildHits: number[] | undefined;
   if (guildId !== null) {
-    const existingGuildHits = guildRateWindows.get(guildId);
-    guildHits = existingGuildHits
-      ? existingGuildHits.filter((ts) => now - ts < RATE_WINDOW_MS)
-      : [];
-
-    if (config.guildMaxPerMinute > 0 && guildHits.length >= config.guildMaxPerMinute) {
-      const oldestRelevant = guildHits[guildHits.length - config.guildMaxPerMinute] ?? guildHits[0]!;
-      return {
-        allowed: false,
-        retryAfterMs: Math.max(1, oldestRelevant + RATE_WINDOW_MS - now),
-        scope: 'guild',
-      };
-    }
+    const guildDelay = retryDelay(guildRateWindows.get(guildId), config.guildMaxPerMinute, now);
+    if (guildDelay > 0) return { allowed: false, retryAfterMs: guildDelay, scope: 'guild' };
+    recordHit(guildRateWindows, guildId, MAX_GUILD_RATE_KEYS, now);
   }
-
-  // Só consome cota depois de passar por todas as checagens.
-  userHits.push(now);
-  setLru(userRateWindows, userId, { lastAt: now, hits: userHits }, MAX_USER_RATE_KEYS);
-
-  if (guildId !== null && guildHits !== undefined) {
-    guildHits.push(now);
-    setLru(guildRateWindows, guildId, guildHits, MAX_GUILD_RATE_KEYS);
-  }
-
+  recordHit(userRateWindows, userId, MAX_USER_RATE_KEYS, now);
   return { allowed: true };
 }
 
@@ -283,20 +243,28 @@ export function cachedTool<T>(
   return entry.promise as Promise<T>;
 }
 
+function pruneExpiredTurns(turns: AiTurn[], ttlMs: number, now: number): void {
+  if (ttlMs <= 0) {
+    turns.length = 0;
+    return;
+  }
+  let kept = 0;
+  for (const turn of turns) {
+    if (now - turn.at < ttlMs) turns[kept++] = turn;
+  }
+  turns.length = kept;
+}
+
 export function getChannelTurns(channelId: string, ttlMs: number, now = Date.now()): readonly AiTurn[] {
   const existing = channelTurns.get(channelId);
-  if (!existing || existing.turns.length === 0) return [];
-  if (ttlMs <= 0) {
+  if (!existing) return [];
+  pruneExpiredTurns(existing.turns, ttlMs, now);
+  if (!existing.turns.length) {
     channelTurns.delete(channelId);
     return [];
   }
-  const fresh = existing.turns.filter((turn) => now - turn.at < ttlMs);
-  if (fresh.length === 0) {
-    channelTurns.delete(channelId);
-    return [];
-  }
-  setLru(channelTurns, channelId, { ...existing, turns: fresh }, MAX_CHANNELS);
-  return [...fresh];
+  setLru(channelTurns, channelId, existing, MAX_CHANNELS);
+  return existing.turns.slice();
 }
 
 export function appendChannelTurn(channelId: string, turn: AiTurn, maxTurns: number): readonly AiTurn[] {
@@ -305,13 +273,12 @@ export function appendChannelTurn(channelId: string, turn: AiTurn, maxTurns: num
     channelTurns.delete(channelId);
     return [];
   }
-  const existing = channelTurns.get(channelId);
-  const next = [...(existing?.turns ?? []), turn];
-  if (next.length > cap) {
-    next.splice(0, next.length - cap);
-  }
-  setLru(channelTurns, channelId, { turns: next, guildId: existing?.guildId }, MAX_CHANNELS);
-  return [...next];
+  const entry = channelTurns.get(channelId) ?? { turns: [] };
+  const turns: AiTurn[] = entry.turns;
+  turns.push(turn);
+  if (turns.length > cap) turns.splice(0, turns.length - cap);
+  setLru(channelTurns, channelId, entry, MAX_CHANNELS);
+  return turns.slice();
 }
 
 export function botChainDepth(channelId: string, authorId: string, now = Date.now()): number {
@@ -354,14 +321,9 @@ export function trimChannelTurns(channelId: string, keepLast: number): AiTurn[] 
   if (!existing || existing.turns.length === 0) return [];
   const keep = Math.max(0, Math.floor(keepLast));
   if (existing.turns.length <= keep) return [];
-  const cutCount = existing.turns.length - keep;
-  const removed = existing.turns.slice(0, cutCount);
-  const remaining = existing.turns.slice(cutCount);
-  if (remaining.length === 0) {
-    channelTurns.delete(channelId);
-  } else {
-    setLru(channelTurns, channelId, { ...existing, turns: remaining }, MAX_CHANNELS);
-  }
+  const removed = existing.turns.splice(0, existing.turns.length - keep);
+  if (keep === 0) channelTurns.delete(channelId);
+  else setLru(channelTurns, channelId, existing, MAX_CHANNELS);
   return removed;
 }
 
@@ -384,23 +346,31 @@ export function isAgentMessage(messageId: string): boolean {
 }
 
 
-export function rememberChannelGuild(channelId: string, guildId: string | null | undefined): void {
+export function rememberChannelGuild(
+  channelId: string,
+  guildId: string | null | undefined,
+  ttlMs?: number,
+  now = Date.now(),
+): void {
   if (!channelId) return;
-  const priorTurns = channelTurns.get(channelId)?.turns ?? [];
-  setLru(channelTurns, channelId, { turns: priorTurns, guildId }, MAX_CHANNELS);
+  const entry: ChannelTurnsEntry = channelTurns.get(channelId) ?? { turns: [] };
+  if (ttlMs !== undefined) pruneExpiredTurns(entry.turns, ttlMs, now);
+  entry.guildId = guildId;
+  setLru(channelTurns, channelId, entry, MAX_CHANNELS);
 }
 
 export function clearUserTurns(userId: string): number {
   if (!userId) return 0;
   let removed = 0;
-  const emptyChannels: string[] = [];
-  for (const [channelId, entry] of channelTurns) {
-    const remaining = entry.turns.filter((turn) => turn.authorId !== userId);
-    removed += entry.turns.length - remaining.length;
-    if (remaining.length === 0) emptyChannels.push(channelId);
-    else if (remaining.length !== entry.turns.length) entry.turns = remaining;
+  for (const [channelId, { turns }] of channelTurns) {
+    let kept = 0;
+    for (const turn of turns) {
+      if (turn.authorId !== userId) turns[kept++] = turn;
+    }
+    removed += turns.length - kept;
+    turns.length = kept;
+    if (kept === 0) channelTurns.delete(channelId);
   }
-  for (const channelId of emptyChannels) channelTurns.delete(channelId);
   return removed;
 }
 
@@ -423,7 +393,6 @@ export function clearChannelTurns(channelId: string): void {
 export function resetAiState(): void {
   store = undefined;
   sharedPool = undefined;
-  sharedPoolSignature = undefined;
   seenMessages.clear();
   userRateWindows.clear();
   guildRateWindows.clear();

@@ -1,5 +1,7 @@
 import {
   isRecord,
+  MAX_TABLE_COLS,
+  MAX_TABLE_ROWS,
   stripAccents,
   toOptNum,
   toStr,
@@ -9,8 +11,7 @@ import {
 
 export function normalizeChartType(raw: unknown): string | undefined {
   const key = stripAccents(toStr(raw)).toLowerCase().replace(/[\s-]+/g, '_');
-  if (!key) return undefined;
-  return CHART_TYPE_ALIASES[key];
+  return Object.hasOwn(CHART_TYPE_ALIASES, key) ? CHART_TYPE_ALIASES[key] : undefined;
 }
 
 export function normalizeDiagramDirection(raw: unknown): string {
@@ -30,7 +31,6 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
 } {
   const args: Record<string, unknown> = { ...rawArgs };
 
-  // Flatten nested mode container if LLM wrapped payload (e.g. { chart: { ... } })
   const nestedContainers: ReadonlyArray<readonly [string, string]> = [
     ['chart', 'chart'],
     ['diagram', 'diagram'],
@@ -57,7 +57,6 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     }
   }
 
-  // Common top-level aliases
   if (args.background === undefined && args.bg !== undefined) args.background = args.bg;
   if (args.background === undefined && args.backgroundColor !== undefined) args.background = args.backgroundColor;
   if (args.accentColor === undefined && args.borderColor !== undefined) args.accentColor = args.borderColor;
@@ -74,13 +73,11 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     args.yMax = args.y_max ?? args.ymax;
   }
 
-  // Normalize freeform op container aliases
   if (args.ops === undefined) {
     const opSource = args.commands ?? args.shapes ?? args.elements ?? args.draw;
     if (Array.isArray(opSource)) args.ops = opSource;
   }
 
-  // Normalize math_plot aliases
   if (args.functions === undefined) {
     if (Array.isArray(args.expressions)) {
       args.functions = args.expressions;
@@ -95,19 +92,18 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     }
   }
 
-  // Normalize table aliases
   if (args.headers === undefined && Array.isArray(args.columns)) {
     const colAligns: string[] = [];
     const colKeys: string[] = [];
     const colHeaders: string[] = [];
     let hasObjectCols = false;
-    for (const col of args.columns) {
+    for (const col of args.columns.slice(0, MAX_TABLE_COLS)) {
       if (isRecord(col)) {
         hasObjectCols = true;
         const lbl = toStr(col.label ?? col.title ?? col.name ?? col.header ?? col.key);
         colHeaders.push(lbl);
         colKeys.push(toStr(col.key ?? col.field ?? lbl));
-        if (typeof col.align === 'string') colAligns.push(col.align);
+        if (typeof col.align === 'string') colAligns[colHeaders.length - 1] = col.align;
       } else {
         const lbl = toStr(col);
         colHeaders.push(lbl);
@@ -117,13 +113,12 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     args.headers = colHeaders;
     if (args.align === undefined && colAligns.length > 0) args.align = colAligns;
     if (hasObjectCols && Array.isArray(args.rows)) {
-      args.rows = args.rows.map((r) =>
+      args.rows = args.rows.slice(0, MAX_TABLE_ROWS).map((r) =>
         isRecord(r) ? colKeys.map((k) => toStr(r[k])) : r,
       );
     }
   }
 
-  // Normalize card aliases
   if (args.stats === undefined) {
     const statSource = args.metrics ?? args.kpis;
     if (Array.isArray(statSource)) args.stats = statSource;
@@ -136,21 +131,19 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     if (typeof bodySource === 'string' && bodySource.trim()) args.body = bodySource;
   }
 
-  // Normalize chart aliases
   if (args.datasets === undefined && Array.isArray(args.series)) {
     args.datasets = args.series;
   }
 
-  // Determine mode from explicit mode / type / kind aliases
   const rawModeInput = toStr(args.mode ?? args.kind ?? args.type, '');
   const rawModeKey = stripAccents(rawModeInput).toLowerCase().replace(/[\s-]+/g, '_');
 
   let mode = '';
   if (rawModeKey) {
-    if (CHART_TYPE_ALIASES[rawModeKey]) {
+    if (Object.hasOwn(CHART_TYPE_ALIASES, rawModeKey)) {
       mode = 'chart';
       if (args.chartType === undefined) args.chartType = CHART_TYPE_ALIASES[rawModeKey];
-    } else if (MODE_ALIASES[rawModeKey]) {
+    } else if (Object.hasOwn(MODE_ALIASES, rawModeKey)) {
       mode = MODE_ALIASES[rawModeKey]!;
       if (
         (rawModeKey === 'timeline' ||
@@ -167,12 +160,10 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     } else if (rawModeKey === 'plot') {
       mode = args.functions ? 'math_plot' : 'chart';
     } else {
-      // Preserve unknown explicit `mode` if no inference hints override it
       if (args.mode !== undefined) mode = rawModeKey;
     }
   }
 
-  // Normalize chartType aliases if provided
   if (args.chartType !== undefined) {
     const normalizedCT = normalizeChartType(args.chartType);
     if (normalizedCT) args.chartType = normalizedCT;
@@ -181,7 +172,6 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     if (normalizedCT) args.chartType = normalizedCT;
   }
 
-  // Normalize diagram aliases (steps/milestones/edges/links)
   const hasDiagramNodes =
     Array.isArray(args.nodes) ||
     Array.isArray(args.steps) ||
@@ -208,7 +198,6 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     !itemsLookLikeDiagram &&
     args.items.some((it) => isRecord(it) && (toOptNum(it.value ?? it.y) !== undefined));
 
-  // Auto-infer mode if not yet determined
   if (!mode) {
     if (nestedModeHint) {
       mode = nestedModeHint;
@@ -255,7 +244,6 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
     }
   }
 
-  // Mode-specific final normalization
   if (mode === 'diagram') {
     if (args.nodes === undefined) {
       const src = args.steps ?? args.milestones ?? args.items;
@@ -290,7 +278,4 @@ export function normalizeCanvasArgs(rawArgs: Record<string, unknown>): {
   return { mode, args };
 }
 
-// ---------------------------------------------------------------------------
-// 1. CHART MODE
-// ---------------------------------------------------------------------------
 

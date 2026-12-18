@@ -99,12 +99,13 @@ function payloadForAccount(
   account: PreparedAccount,
   effectiveModel: string,
 ): ChatCompletionPayload {
-  const withModel = effectiveModel === payload.model ? payload : { ...payload, model: effectiveModel };
-  if (account.provider === 'cloudflare') return withModel;
+  if (account.provider === 'cloudflare') {
+    return effectiveModel === payload.model ? payload : { ...payload, model: effectiveModel };
+  }
 
   const portable: {
     -readonly [K in keyof ChatCompletionPayload]: ChatCompletionPayload[K];
-  } = { ...withModel, model: effectiveModel };
+  } = { ...payload, model: effectiveModel };
   delete portable.chat_template_kwargs;
 
   if (account.provider === 'nvidia') {
@@ -561,6 +562,26 @@ export class AiPool {
     return this.accounts.length;
   }
 
+  matchesConfig(config: AiConfig): boolean {
+    if (
+      this.gateway !== config.gateway ||
+      this.accountCooldownMs !== config.accountCooldownMs ||
+      this.accounts.length !== config.credentials.length
+    ) return false;
+
+    for (let i = 0; i < this.accounts.length; i++) {
+      const account = this.accounts[i];
+      const credential = config.credentials[i];
+      if (
+        account.apiToken !== credential.apiToken ||
+        account.accountId !== credential.accountId ||
+        account.provider !== credentialProvider(credential) ||
+        account.model !== credential.model
+      ) return false;
+    }
+    return true;
+  }
+
   safeDetail(text: string): string {
     return redactWithExpanded(text, this.expandedSecrets);
   }
@@ -609,7 +630,6 @@ export class AiPool {
       throw new Error(this.safeDetail(`nenhuma credencial configurada para ${model}`));
     }
 
-    const serializedBody = JSON.stringify(payload);
     const allOrder = this.selectAccountOrder(this.now());
     const order = kind === 'native'
       ? allOrder.filter((index) => this.accounts[index]!.provider === 'cloudflare')
@@ -619,15 +639,21 @@ export class AiPool {
     }
     const failures: string[] = [];
     let timeoutAttempts = 0;
+    let body: string | undefined;
+    let previousProvider: AiProvider | undefined;
+    let previousModel: string | undefined;
 
     for (const index of order) {
       const previousCooldown = this.cooldownUntil[index];
       const account = this.accounts[index]!;
       const effectiveModel = kind === 'chat' ? (account.model ?? model) : model;
-      const effectivePayload = kind === 'chat'
-        ? payloadForAccount(payload as ChatCompletionPayload, account, effectiveModel)
-        : payload;
-      const body = effectivePayload === payload ? serializedBody : JSON.stringify(effectivePayload);
+      if (body === undefined || account.provider !== previousProvider || effectiveModel !== previousModel) {
+        body = JSON.stringify(kind === 'chat'
+          ? payloadForAccount(payload as ChatCompletionPayload, account, effectiveModel)
+          : payload);
+        previousProvider = account.provider;
+        previousModel = effectiveModel;
+      }
       this.inFlight[index] = (this.inFlight[index] ?? 0) + 1;
       let outcome: AttemptOutcome;
       try {
@@ -741,24 +767,12 @@ export class AiPool {
         : circular.sort((a, b) => this.cooldownUntil[a] - this.cooldownUntil[b]);
     }
 
-    const position = new Map(circular.map((index, pos) => [index, pos]));
-    const comparePriority = (a: number, b: number): number => {
-      const rankDiff = this.providerRank(this.accounts[a]!.provider) - this.providerRank(this.accounts[b]!.provider);
-      if (rankDiff !== 0) return rankDiff;
-      const loadDiff = (this.inFlight[a] ?? 0) - (this.inFlight[b] ?? 0);
-      if (loadDiff !== 0) return loadDiff;
-      return (position.get(a) ?? 0) - (position.get(b) ?? 0);
-    };
-    if (ready.length > 0) {
-      return [...ready].sort(comparePriority);
-    }
-    return [...circular].sort((a, b) => {
-      const rankDiff = this.providerRank(this.accounts[a]!.provider) - this.providerRank(this.accounts[b]!.provider);
-      if (rankDiff !== 0) return rankDiff;
-      const cooldownDiff = (this.cooldownUntil[a] ?? 0) - (this.cooldownUntil[b] ?? 0);
-      if (cooldownDiff !== 0) return cooldownDiff;
-      return (position.get(a) ?? 0) - (position.get(b) ?? 0);
-    });
+    const order = ready.length ? ready : circular;
+    const priority = ready.length ? this.inFlight : this.cooldownUntil;
+    return order.sort((a, b) =>
+      this.providerRank(this.accounts[a].provider) - this.providerRank(this.accounts[b].provider) ||
+      priority[a] - priority[b],
+    );
   }
 
   private formatProviderError(

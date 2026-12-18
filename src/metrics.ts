@@ -191,7 +191,6 @@ export function payloadByteSize(payload: unknown): { bytes: number; chars: numbe
     try {
       text += JSON.stringify(obj.embeds);
     } catch {
-      // ignora estrutura não serializável
     }
   }
   let fileBytes = 0;
@@ -357,14 +356,14 @@ export function logAiTurn(stats: AiTurnLogStats): void {
     streamed: Boolean(stats.streamed),
   });
 
-  emitMetric('ia', formatAiTurnMetrics(stats));
+  if (shouldLogMetrics()) (sinkOverride ?? emit)('ia', formatAiTurnMetrics(stats));
 }
 
 export function logAiTool(stats: AiToolLogStats): void {
   toolsTotal += 1;
   if (stats.ok) toolsOk += 1;
   else toolsError += 1;
-  emitMetric('ia:tool', formatAiToolMetrics(stats));
+  if (shouldLogMetrics()) (sinkOverride ?? emit)('ia:tool', formatAiToolMetrics(stats));
 }
 
 export function logAiWarn(detail: string): void {
@@ -376,7 +375,7 @@ export function logInteraction(stats: InteractionLogStats): void {
   if (stats.label === 'comando') {
     commandsTotal += 1;
   }
-  emitMetric(stats.label, formatInteractionMetrics(stats));
+  if (shouldLogMetrics()) (sinkOverride ?? emit)(stats.label, formatInteractionMetrics(stats));
 }
 
 function recordMeasurement(messageId: string, entry: CommandMeasurement): void {
@@ -389,6 +388,7 @@ function recordMeasurement(messageId: string, entry: CommandMeasurement): void {
 
 export function createCommandMetricsMiddleware(): Middleware {
   return async (ctx: CommandContext, next: () => Promise<void>) => {
+    if (!shouldLogMetrics()) return next();
     const content = ctx.message.content ?? '';
     const entry: CommandMeasurement = {
       startedAt: performance.now(),
@@ -400,30 +400,26 @@ export function createCommandMetricsMiddleware(): Middleware {
     const key = ctx.message.id || `${ctx.channelID}:${Date.now()}`;
     recordMeasurement(key, entry);
 
-    const origReply = ctx.reply.bind(ctx);
-    const origSend = ctx.send.bind(ctx);
-    const wrapped = ctx as unknown as {
-      reply: (...args: unknown[]) => Promise<unknown>;
-      send: (...args: unknown[]) => Promise<unknown>;
-    };
-    wrapped.reply = async (...args: unknown[]) => {
-      const sized = payloadByteSize(args[0]);
+    const { reply, send } = ctx;
+    const measure = (payload: unknown) => {
+      const sized = payloadByteSize(payload);
       entry.outputBytes += sized.bytes;
       entry.outputChars += sized.chars;
-      return origReply(...(args as Parameters<typeof origReply>));
     };
-    wrapped.send = async (...args: unknown[]) => {
-      const sized = payloadByteSize(args[0]);
-      entry.outputBytes += sized.bytes;
-      entry.outputChars += sized.chars;
-      return origSend(...(args as Parameters<typeof origSend>));
+    ctx.reply = (...args) => {
+      measure(args[0]);
+      return reply.call(ctx, ...args);
+    };
+    ctx.send = (...args) => {
+      measure(args[0]);
+      return send.call(ctx, ...args);
     };
 
     try {
       await next();
     } finally {
-      wrapped.reply = origReply as (...args: unknown[]) => Promise<unknown>;
-      wrapped.send = origSend as (...args: unknown[]) => Promise<unknown>;
+      ctx.reply = reply;
+      ctx.send = send;
     }
   };
 }

@@ -149,7 +149,6 @@ export function ensureCanvasFonts(): void {
     const yuzuhaRoot = dirname(dirname(fileURLToPath(resolved)));
     registerFonts(join(yuzuhaRoot, 'assets', 'canvas'));
   } catch {
-    // Fallback para fontes do sistema caso o diretório não exista.
   }
 }
 
@@ -251,8 +250,8 @@ export function resolveColor(raw: unknown, fallback: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return fallback;
   if (CSS_COLOR_RE.test(trimmed)) return trimmed;
-  const named = NAMED_CSS_COLORS[trimmed.toLowerCase()];
-  if (named) return named;
+  const key = trimmed.toLowerCase();
+  if (Object.hasOwn(NAMED_CSS_COLORS, key)) return NAMED_CSS_COLORS[key];
   const resolved = resolveBrandColor(trimmed);
   if (resolved !== brand.primary || /^(?:primary|ace|azul|padrao|padrão|default|blue|info)$/i.test(trimmed)) {
     return hexIntToCss(resolved);
@@ -498,7 +497,6 @@ export function drawBackground(
     return;
   }
 
-  // Base gradient + subtle ambient radial glows for rich visual finish
   const grad = ctx.createLinearGradient(0, 0, width, height);
   grad.addColorStop(0, theme.bg);
   grad.addColorStop(1, theme.bgAccent);
@@ -611,9 +609,6 @@ export function drawArrowhead(
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------
-// 0. ULTRA-FORGIVING INPUT NORMALIZATION (FIRST-SHOT LLM SUCCESS)
-// ---------------------------------------------------------------------------
 
 export const CHART_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   bar: 'bar',

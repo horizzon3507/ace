@@ -230,7 +230,6 @@ test('anti-recusa de pesquisa substitui negação falsa pelas fontes coletadas e
   assert.match(replies[0]!, /Open-Meteo/);
   assert.equal(replies[0]!.includes('[[memo:'), false);
 
-  // Memo emitido na resposta foi salvo em background
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(await readUserMemos('u-1'), ['mora em Curitiba']);
 
@@ -295,13 +294,10 @@ test('sanitizeAssistantText remove openers de assistente, closers corporativos e
     );
   }
 
-  // Não destrói frases legítimas que começam com "claro que..." ou "aqui está frio"
   assert.equal(sanitizeAssistantText('claro que dá pra fazer isso'), 'claro que dá pra fazer isso');
   assert.equal(sanitizeAssistantText('aqui está frio pra caramba'), 'aqui está frio pra caramba');
-  // Nunca zera mensagem quando o texto inteiro é só o opener
   assert.equal(sanitizeAssistantText('Com certeza!'), 'Com certeza!');
 
-  // Remove closers corporativos mantendo o conteúdo e preservando rodapé "-# Fontes:"
   const withClosersAndFooter = [
     'em curitiba faz 22,3°C agora. Se precisar de mais alguma coisa, é só chamar!',
     '',
@@ -355,7 +351,6 @@ test('sanitizeAssistantText e polishAssistantVoice deformalizam markdown e ajust
   assert.ok(polished.includes('pronto! IA e AI com LLM em PNG/SVG usando TS/JS, CLI, SDK, HTML, CSS, TCP/UDP.'));
   assert.ok(polished.endsWith('-# Fontes: [Open-Meteo](https://open-meteo.com/)'));
 
-  // Fenced code block sem fechar também permanece intacto
   const unclosedFence = 'O exemplo:\n```bash\n# Heading no shell\nEcho Olá';
   assert.equal(
     polishAssistantVoice(unclosedFence),

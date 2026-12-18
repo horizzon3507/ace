@@ -197,37 +197,31 @@ describe('calc', () => {
   });
 
   it('converte unidades de temperatura, distância, massa, tempo e dados', () => {
-    // Temperatura
     assert.equal(convertUnit(0, 'C', 'F').value, 32);
     assert.equal(convertUnit(212, 'fahrenheit', 'celsius').value, 100);
     assert.equal(convertUnit(100, '°C', 'K').value, 373.15);
     assert.equal(convertUnit(0, 'K', 'C').value, -273.15);
 
-    // Distância / comprimento
     assert.equal(convertUnit(1, 'km', 'm').value, 1000);
     assert.equal(convertUnit(1, 'mi', 'km').value, 1.609344);
     assert.equal(convertUnit(12, 'polegadas', 'ft').value, 1);
     assert.equal(convertUnit(1, 'yd', 'ft').value, 3);
 
-    // Massa
     assert.equal(convertUnit(1, 'kg', 'g').value, 1000);
     assert.equal(convertUnit(1, 'tonelada', 'kg').value, 1000);
     assert.equal(convertUnit(1, 'lb', 'oz').value, 16);
     assert.equal(convertUnit(1500, 'mg', 'g').value, 1.5);
 
-    // Tempo
     assert.equal(convertUnit(1, 'dia', 'h').value, 24);
     assert.equal(convertUnit(1, 'hora', 's').value, 3600);
     assert.equal(convertUnit(1500, 'ms', 's').value, 1.5);
 
-    // Dados
     assert.equal(convertUnit(1, 'GB', 'MB').value, 1024);
     assert.equal(convertUnit(1, 'TB', 'GB').value, 1024);
     assert.equal(convertUnit(1e300, 'TB', 'GB').value, 1e300 * 1024);
     assert.throws(() => convertUnit(Number.MAX_VALUE, 'TB', 'GB'), /limite/);
     assert.equal(convertUnit(2, 'KB', 'B').value, 2048);
 
-    // Incompatibilidade e desconhecida
     assert.throws(() => convertUnit(10, 'km', 'kg'), /Não é possível converter/i);
     assert.throws(() => convertUnit(10, 'parsecs', 'km'), /desconhecida/i);
   });
@@ -267,7 +261,6 @@ describe('embed', () => {
     assert.equal(resolveBrandColor('primaryLight'), brand.primaryLight);
     assert.equal(resolveBrandColor('unstable'), brand.unstable);
 
-    // Apelidos pt-BR (com e sem acento/espaço)
     assert.equal(resolveBrandColor('laranja'), brand.canary);
     assert.equal(resolveBrandColor('verde'), brand.online);
     assert.equal(resolveBrandColor('vermelho'), brand.error);
@@ -275,13 +268,11 @@ describe('embed', () => {
     assert.equal(resolveBrandColor('padrão'), brand.primary);
     assert.equal(resolveBrandColor('azul escuro'), brand.primaryDeep);
 
-    // Hex e numérico
     assert.equal(resolveBrandColor('#f0a'), 0xff00aa);
     assert.equal(resolveBrandColor('#123456'), 0x123456);
     assert.equal(resolveBrandColor('0xabcdef'), 0xabcdef);
     assert.equal(resolveBrandColor(0x00ff00), 0x00ff00);
 
-    // Fallback seguro
     assert.equal(resolveBrandColor('desconhecida'), brand.primary);
     assert.equal(resolveBrandColor(0x1_000_000), brand.primary);
     assert.equal(resolveBrandColor(undefined), brand.primary);
@@ -466,13 +457,11 @@ describe('weather', () => {
     assert.equal(data.daily.length, 2);
     assert.equal(data.daily[1]?.condition, 'Chuva fraca');
 
-    // Segunda chamada dentro do TTL (600s): zero chamadas ao fetch
     nowMs += 300_000;
     const second = await weatherTool.execute({ location: 'São Paulo', days: 2 }, ctx);
     assert.equal(second.ok, true);
     assert.equal(calledUrls.length, 2);
 
-    // Após expirar TTL do forecast (600s), geocoding (24h) segue em cache -> apenas +1 fetch
     nowMs += 300_000;
     const third = await weatherTool.execute({ location: 'São Paulo', days: 2 }, ctx);
     assert.equal(third.ok, true);
@@ -574,13 +563,11 @@ describe('market', () => {
     assert.equal(data.bid, 5.125);
     assert.equal(data.pctChange, 0.45);
 
-    // Dentro de 60s -> servido do cache
     nowMs += 30_000;
     const cached = await marketTool.execute({ symbol: 'USD' }, ctx);
     assert.equal(cached.ok, true);
     assert.equal(fetchCount, 1);
 
-    // Após 60s -> novo fetch
     nowMs += 30_000;
     const refreshed = await marketTool.execute({ symbol: 'dólar' }, ctx);
     assert.equal(refreshed.ok, true);
@@ -623,7 +610,6 @@ describe('market', () => {
     const secretToken = 'SUPER_SECRET_BRAPI_TOKEN_999';
     const calledUrls: string[] = [];
 
-    // Caso 1: Brapi responde com sucesso
     const brapiSuccessFetch: typeof fetch = async (input) => {
       const url = requestUrl(input);
       calledUrls.push(url);
@@ -654,7 +640,6 @@ describe('market', () => {
 
     resetAiState();
 
-    // Caso 2: Brapi falha (HTTP 500) -> fallback automático para Yahoo Finance
     const fallbackUrls: string[] = [];
     const fallbackFetch: typeof fetch = async (input) => {
       const url = requestUrl(input);
@@ -787,7 +772,6 @@ describe('sports', () => {
     const allEvents = (allRes.data as { events: Array<{ id: string; status: string; score: string }> })
       .events;
     assert.equal(allEvents.length, 3);
-    // Jogo ao vivo é priorizado primeiro
     assert.equal(allEvents[0]?.id, 'evt-2');
     assert.equal(allEvents[0]?.status, "Ao vivo (65', 2º tempo)");
     assert.equal(allEvents[0]?.score, 'São Paulo 1 x 1 Atlético-MG');
@@ -795,7 +779,6 @@ describe('sports', () => {
     assert.equal(allEvents[2]?.status, 'Agendado');
     assert.equal(allEvents[2]?.score, 'Grêmio x Internacional');
 
-    // Filtro por time sem acento dentro dos 30s -> usa cache (0 fetch extra)
     nowMs += 15_000;
     const filtered = await sportsTool.execute({ league: 'brasileirao', team: 'sao paulo' }, ctx);
     assert.equal(filtered.ok, true);
@@ -804,7 +787,6 @@ describe('sports', () => {
     assert.equal(filteredEvents.length, 1);
     assert.equal(filteredEvents[0]?.id, 'evt-2');
 
-    // Após 30s -> cache expira e consulta ESPN novamente
     nowMs += 15_000;
     const refreshed = await sportsTool.execute({ league: 'brasileirão', team: 'atletico' }, ctx);
     assert.equal(refreshed.ok, true);
@@ -937,7 +919,6 @@ describe('web', () => {
   });
 
   it('fetchPage bloqueia DNS privado e redirect para IP privado, e extrai HTML limpo', async () => {
-    // 1. DNS resolve para IP privado -> bloqueado sem chamar fetch
     let fetchCalled = false;
     const privateLookup: LookupFn = async () => [{ address: '10.0.0.5', family: 4 }];
     await assert.rejects(
@@ -953,7 +934,6 @@ describe('web', () => {
     );
     assert.equal(fetchCalled, false);
 
-    // 2. Redirect para IP privado -> bloqueado
     let redirectHops = 0;
     const publicLookup: LookupFn = async () => [{ address: '1.1.1.1', family: 4 }];
     await assert.rejects(
@@ -972,7 +952,6 @@ describe('web', () => {
     );
     assert.equal(redirectHops, 1);
 
-    // 3. Extração limpa de HTML
     const sampleHtml = `
       <!doctype html>
       <html>
@@ -1009,6 +988,20 @@ describe('web', () => {
     assert.equal(fetched.title, 'Guia do Ace & Fluxer');
     assert.equal(fetched.contentType, 'text/html');
     assert.match(fetched.excerpt, /Texto principal "limpo"/);
+  });
+
+  it('fetchPage preserva UTF-8 entre blocos, limita bytes e ignora entidades herdadas', async () => {
+    const bytes = new TextEncoder().encode('ação &constructor;');
+    const fetchImpl = async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, 2));
+        controller.enqueue(bytes.subarray(2));
+        controller.close();
+      },
+    }), { headers: { 'content-type': 'text/html' } });
+    const url = 'https://1.1.1.1/';
+    assert.equal((await fetchPage(url, { fetchImpl, maxBytes: bytes.length })).excerpt, 'ação &constructor;');
+    await assert.rejects(fetchPage(url, { fetchImpl, maxBytes: bytes.length - 1 }), /limite de download/);
   });
 
   it('webSearchTool rotaciona chaves Tavily em 401 e 429', async () => {
@@ -1137,7 +1130,6 @@ describe('web', () => {
     assert.equal(ranked[0]?.url, 'https://c.example.org/rust-ownership');
     assert.equal(ranked[1]?.url, 'https://b.example.org/rust');
 
-    // Quando nenhum casa com os termos, não descarta tudo (fallback seguro)
     const fallback = rankAndFilterSearchResults(
       'termo-completamente-raro',
       [{ title: 'Outro', url: 'https://d.example.org/x', snippet: 'algo' }],
@@ -1188,7 +1180,6 @@ describe('web', () => {
     );
     assert.deepEqual(onlySocial, []);
 
-    // Fora do contexto de notícias recentes, um resultado social explícito ainda pode ser útil.
     const socialQuery = rankAndFilterSearchResults(
       'perfil do jornal o globo no instagram',
       [
@@ -1205,6 +1196,14 @@ describe('web', () => {
 });
 
 describe('tools/index', () => {
+  it('recupera vírgulas finais sem alterar pontuação nem aspas escapadas dentro dos argumentos', () => {
+    const title = 'exemplo \", } e ,] com barra \\\\';
+    const raw = `args: {\"title\":${JSON.stringify(title)},\"data\":[1,2,],} fim`;
+    assert.deepEqual(parseToolArguments(raw), { title, data: [1, 2] });
+    assert.deepEqual(parseToolArguments('{\"data\":[1,2,'), { data: [1, 2] });
+    assert.throws(() => parseToolArguments('{\"data\":[1,2}'), /JSON inválidos/);
+  });
+
   it('getToolSchemas devolve apenas o subconjunto pedido sem duplicatas', () => {
     const schemas = getToolSchemas(['calculate', 'create_embed', 'calculate']);
     assert.deepEqual(
@@ -1218,7 +1217,6 @@ describe('tools/index', () => {
   });
 
   it('executeToolCalls executa em paralelo, rejeita tool fora de allowedNames, limita embeds a 4 e envolve dados externos', async () => {
-    // 1. Prova execução paralela real com barreira entre duas chamadas simultâneas
     let inFlight = 0;
     let maxInFlight = 0;
     let releaseFirst!: () => void;
@@ -1272,10 +1270,8 @@ describe('tools/index', () => {
     assert.equal(parallelRes.messages.length, 2);
     assert.equal(parallelRes.messages[0]?.tool_call_id, 'c1');
     assert.equal(parallelRes.messages[1]?.tool_call_id, 'c2');
-    // Fontes com mesma URL da AwesomeAPI são deduplicadas
     assert.equal(parallelRes.sources.length, 1);
 
-    // 2. Verifica formatExternalToolData apenas para ferramentas externas e rejeição fora de allowedNames
     const firstMsgContent = parallelRes.messages[0]!.content!;
     const wrapped = JSON.parse(firstMsgContent) as {
       type: string;
@@ -1289,7 +1285,6 @@ describe('tools/index', () => {
     assert.equal(wrapped.data.ok, true);
     assert.equal(wrapped.data.data.bid, 5.1);
 
-    // Compara exatamente com formatExternalToolData
     assert.equal(
       firstMsgContent,
       formatExternalToolData('market_quote', wrapped.data),
@@ -1329,7 +1324,6 @@ describe('tools/index', () => {
     assert.equal(blockedPayload.ok, false);
     assert.equal(blockedPayload.error, 'ferramenta não permitida neste turno');
 
-    // 3. Limita embeds acumulados a 4 mesmo com 6 chamadas de create_embed
     const sixEmbedCalls = Array.from({ length: 6 }, (_, i) =>
       makeToolCall(`emb-${i + 1}`, 'create_embed', {
         title: `Card ${i + 1}`,
@@ -1351,6 +1345,7 @@ describe('prototype-safe tool lookups', () => {
     assert.throws(() => evaluateMath('constructor(1)'), /Função desconhecida/);
     assert.throws(() => evaluateMath('constructor'), /Identificador desconhecido/);
     assert.equal(resolveKnownCity('constructor'), null);
+    assert.equal(resolveBrandColor('constructor'), brand.primary);
     assert.equal(normalizeMarketSymbol('constructor').symbol, 'CONSTRUCTOR');
   });
 });

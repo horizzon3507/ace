@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate as nextTick } from 'node:timers/promises';
 import { MemoryStore, SQLiteStore, type Store } from 'yuzuha';
 import {
   buildConversationMessages,
@@ -383,6 +384,33 @@ test('falha na limpeza é registrada e propagada para não confirmar exclusão q
   t.after(() => resetAiState());
 
   await assert.rejects(clearUserMemory('user-delete-fails'), /limpeza indisponível/);
+});
+
+test('gravar sem ler antes não compacta conversas expiradas nem altera snapshots anteriores', async (t) => {
+  await useStore(t);
+  const config = loadAiConfig({
+    CF_ACCOUNT_ID: 'acc',
+    CF_API_TOKEN: 'tok',
+    ACE_AI_MEMORY_TTL_MS: '100',
+    ACE_AI_MAX_MEMORY_TURNS: '1',
+  });
+  let requests = 0;
+  const pool = new AiPool(config, { fetchImpl: async () => {
+    requests++;
+    return Response.json({ choices: [{ message: { content: '- resumo' } }] });
+  } });
+  const record = (now: number) => recordTurnAndMaybeCompact({
+    channelId: 'ch', guildId: 'guild', authorName: 'A', userText: `pergunta ${now}`,
+    assistantText: 'resposta', now, config, pool,
+  });
+  record(0);
+  const snapshot = getChannelTurns('ch', 100, 1);
+  record(1);
+  record(101);
+  await nextTick();
+  assert.equal(requests, 0);
+  assert.deepEqual(snapshot.map(turn => turn.content), ['pergunta 0', 'resposta']);
+  assert.deepEqual(getChannelTurns('ch', 100, 101).map(turn => turn.content), ['pergunta 101', 'resposta']);
 });
 
 test('metadados de guild compartilham a vida LRU dos turnos do canal', async (t) => {

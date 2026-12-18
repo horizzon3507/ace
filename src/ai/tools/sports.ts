@@ -701,6 +701,7 @@ async function fetchLeagueScoreboard(
     });
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error(`ESPN respondeu HTTP ${response.status} para ${league.label}.`);
     }
 

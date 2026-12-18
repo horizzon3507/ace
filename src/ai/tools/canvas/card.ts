@@ -168,7 +168,6 @@ export function renderCardMode(
   ctx.stroke();
   ctx.restore();
 
-  // Top accent strip
   drawRoundedRectPath(ctx, pad + 24, pad, width - pad * 2 - 48, 4, 2);
   ctx.fillStyle = accent;
   ctx.fill();
@@ -368,7 +367,6 @@ export function renderCardMode(
           y += 20;
         }
       }
-      // Left vertical accent rule for section
       drawRoundedRectPath(ctx, innerX, secStartY + 2, 3, Math.max(16, y - secStartY - 4), 1.5);
       ctx.fillStyle = withAlpha(accent, 0.7);
       ctx.fill();
@@ -399,7 +397,4 @@ export function renderCardMode(
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// 6. FREEFORM / OVERLAY OPS ENGINE (draw anything!)
-// ---------------------------------------------------------------------------
 

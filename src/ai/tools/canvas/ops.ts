@@ -27,7 +27,6 @@ function resolveOpFill(
 ): string | ReturnType<SKRSContext2D['createLinearGradient']> | undefined {
   const defaultColor = theme.palette[0]!;
 
-  // 1. Explicit `gradient` property (array of colors or gradient object)
   if (Array.isArray(op.gradient) && op.gradient.length >= 2) {
     return createLinearGradientFromColors(ctx, fallbackBox, op.gradient, toNum(op.angle ?? op.gradientAngle, 135), defaultColor);
   }
@@ -53,13 +52,11 @@ function resolveOpFill(
     return grad;
   }
 
-  // 2. `fill` as color array: `fill: ['#hex1', '#hex2']`
   const rawFill = op.fill ?? op.bg ?? op.backgroundColor;
   if (Array.isArray(rawFill) && rawFill.length >= 2) {
     return createLinearGradientFromColors(ctx, fallbackBox, rawFill, toNum(op.gradientAngle ?? op.angle, 135), defaultColor);
   }
 
-  // 3. `fill` as gradient object: `fill: { gradient: ['#hex1', '#hex2'], angle? }` or `fill: { from, to }`
   if (isRecord(rawFill)) {
     if (Array.isArray(rawFill.gradient) && rawFill.gradient.length >= 2) {
       return createLinearGradientFromColors(ctx, fallbackBox, rawFill.gradient, toNum(rawFill.angle ?? op.angle, 135), defaultColor);
@@ -697,7 +694,4 @@ export function executeDrawOps(
   return executed;
 }
 
-// ---------------------------------------------------------------------------
-// PUBLIC TOOL DEFINITION
-// ---------------------------------------------------------------------------
 

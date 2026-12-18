@@ -21,7 +21,6 @@ const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const WHITESPACE_RE = /\s/;
 
 const BRAND_COLOR_ALIASES: Readonly<Record<string, number>> = Object.freeze({
-  // Tokens oficiais de src/brand.ts
   primary: brand.primary,
   primarydeep: brand.primaryDeep,
   primarylight: brand.primaryLight,
@@ -33,7 +32,6 @@ const BRAND_COLOR_ALIASES: Readonly<Record<string, number>> = Object.freeze({
   unstable: brand.unstable,
   canary: brand.canary,
 
-  // Apelidos em pt-BR e sinônimos comuns
   ace: brand.primary,
   azul: brand.primary,
   padrao: brand.primary,
@@ -98,7 +96,6 @@ function normalizeColorKey(raw: string): string {
     .replace(/[\s_-]+/g, '');
 }
 
-/** Resolve um token da marca, apelido pt-BR, hex (#RRGGBB/#RGB/0xRRGGBB) ou inteiro 24-bit. */
 export function resolveBrandColor(input?: string | number): number {
   if (typeof input === 'number') {
     if (Number.isInteger(input) && input >= 0 && input <= MAX_COLOR_INT) {
@@ -117,10 +114,7 @@ export function resolveBrandColor(input?: string | number): number {
   }
 
   const normalizedKey = normalizeColorKey(trimmed);
-  const tokenColor = BRAND_COLOR_ALIASES[normalizedKey];
-  if (tokenColor !== undefined) {
-    return tokenColor;
-  }
+  if (Object.hasOwn(BRAND_COLOR_ALIASES, normalizedKey)) return BRAND_COLOR_ALIASES[normalizedKey];
 
   const hex6 = HEX_6_RE.exec(trimmed);
   if (hex6?.[1]) {
@@ -146,7 +140,6 @@ function sliceWithoutBrokenSurrogate(text: string, end: number): string {
   return text.slice(0, end);
 }
 
-/** Neutraliza menções em massa (@everyone/@here) e trunca com segurança no limite indicado. */
 export function sanitizeEmbedText(value: string, maxLen: number): string {
   if (maxLen <= 0) return '';
 

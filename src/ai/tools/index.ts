@@ -2,6 +2,7 @@ import type { Embed } from 'yuzuha';
 
 import { logAiTool } from '../../metrics.js';
 import { formatExternalToolData } from '../prompt.js';
+import { parseToolJson } from '../tool-json.js';
 import type {
   AiAttachment,
   AiToolName,
@@ -14,7 +15,7 @@ import type {
   ToolSchema,
 } from '../types.js';
 import { calcTool } from './calc.js';
-import { canvasTool } from './canvas.js';
+import { canvasTool } from './canvas-tool.js';
 import { embedTool } from './embed.js';
 import { marketTool } from './market.js';
 import { sportsTool } from './sports.js';
@@ -23,7 +24,11 @@ import { fetchPageTool, webSearchTool } from './web.js';
 
 const MAX_EMBEDS_PER_RESPONSE = 4;
 const MAX_FILES_PER_RESPONSE = 4;
-const MAX_JSON_REPAIR_CLOSERS = 3;
+const DUPLICATE_TOOL_NOTE = JSON.stringify({
+  ok: true,
+  cached: true,
+  note: 'resultado já retornado acima neste turno; use os dados anteriores para responder diretamente ao usuário.',
+});
 const DISALLOWED_TOOL_ERROR = 'ferramenta não permitida neste turno';
 
 const TOOL_NAME_ALIASES: Readonly<Record<string, AiToolName>> = Object.freeze({
@@ -85,9 +90,6 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, toolName: 
     }, timeoutMs);
     timer.unref?.();
   });
-
-  // Absorve eventual rejeição tardia caso o timeout vença a corrida.
-  promise.catch(() => undefined);
 
   try {
     return await Promise.race([promise, timeoutPromise]);
@@ -158,124 +160,6 @@ function buildToolErrorHint(
   return 'corrija os parâmetros informados e tente novamente, ou responda sem a ferramenta se o dado não existir';
 }
 
-function stripTrailingCommas(text: string): string {
-  return text.replace(/,\s*([}\]])/g, '$1');
-}
-
-function extractOutermostJsonObject(text: string): string | null {
-  const start = text.indexOf('{');
-  if (start === -1) return null;
-
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-
-  for (let i = start; i < text.length; i += 1) {
-    const ch = text[i]!;
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === '{') {
-      depth += 1;
-    } else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        return text.slice(start, i + 1);
-      }
-    }
-  }
-
-  return text.slice(start);
-}
-
-function repairTruncatedJson(text: string): string | null {
-  const stack: string[] = [];
-  let inString = false;
-  let escaped = false;
-
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]!;
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === '{') {
-      stack.push('}');
-    } else if (ch === '[') {
-      stack.push(']');
-    } else if (ch === '}' || ch === ']') {
-      if (stack.length === 0 || stack[stack.length - 1] !== ch) {
-        return null;
-      }
-      stack.pop();
-    }
-  }
-
-  if (inString || stack.length === 0 || stack.length > MAX_JSON_REPAIR_CLOSERS) {
-    return null;
-  }
-
-  const base = stripTrailingCommas(text).replace(/,\s*$/, '');
-  return `${base}${stack.reverse().join('')}`;
-}
-
-function tryParseJsonWithRecovery(input: string): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly err: unknown } {
-  const candidates: string[] = [input];
-  const noTrailing = stripTrailingCommas(input);
-  if (noTrailing !== input) {
-    candidates.push(noTrailing);
-  }
-
-  const extracted = extractOutermostJsonObject(input);
-  if (extracted && extracted !== input) {
-    candidates.push(extracted);
-    const extractedNoTrailing = stripTrailingCommas(extracted);
-    if (extractedNoTrailing !== extracted) {
-      candidates.push(extractedNoTrailing);
-    }
-  }
-
-  let firstErr: unknown;
-  for (const candidate of candidates) {
-    try {
-      return { ok: true, value: JSON.parse(candidate) };
-    } catch (err) {
-      if (firstErr === undefined) {
-        firstErr = err;
-      }
-    }
-  }
-
-  const repairTarget = extracted ?? input;
-  const repaired = repairTruncatedJson(repairTarget);
-  if (repaired) {
-    try {
-      return { ok: true, value: JSON.parse(repaired) };
-    } catch {
-      // Mantém erro original para diagnóstico
-    }
-  }
-
-  return { ok: false, err: firstErr };
-}
-
 export function parseToolArguments(raw: string): Record<string, unknown> {
   let current = raw.trim();
   if (current.length === 0) {
@@ -287,13 +171,13 @@ export function parseToolArguments(raw: string): Record<string, unknown> {
       current = current.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
     }
 
-    const attempt = tryParseJsonWithRecovery(current);
-    if (!attempt.ok) {
-      const detail = attempt.err instanceof Error ? attempt.err.message : String(attempt.err);
+    let parsed: unknown;
+    try {
+      parsed = parseToolJson(current, true);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`Argumentos JSON inválidos: ${detail}`);
     }
-
-    const parsed = attempt.value;
     if (typeof parsed === 'string') {
       const unwrapped = parsed.trim();
       if (unwrapped.length === 0) {
@@ -316,15 +200,18 @@ export function parseToolArguments(raw: string): Record<string, unknown> {
   return {};
 }
 
+type ToolHistory = {
+  readonly signature: (name: string, args: Record<string, unknown>) => string;
+  readonly succeeded: Set<string>;
+};
+
 async function executeSingleToolCall(
   call: ToolCall,
   allowedSet: ReadonlySet<string>,
   ctx: ToolExecutionContext,
-): Promise<{
-  message: ChatMessage;
-  result: ToolResult;
-  timing: { readonly name: string; readonly ms: number; readonly ok: boolean };
-}> {
+  history: ToolHistory | undefined,
+  pending: Map<string, Promise<ToolResult>> | undefined,
+) {
   const rawToolName = call.function.name;
   const resolvedToolName = resolveAllowedToolName(rawToolName, allowedSet);
   const startedAt = performance.now();
@@ -337,7 +224,20 @@ async function executeSingleToolCall(
   } else {
     try {
       const args = parseToolArguments(call.function.arguments);
-      result = await withTimeout(ALL_TOOLS[resolvedToolName].execute(args, ctx), ctx.config.toolTimeoutMs, toolName);
+      const key = history?.signature(resolvedToolName, args);
+      if (key && history?.succeeded.has(key)) return null;
+      const duplicate = key && pending?.get(key);
+      const execution = duplicate || withTimeout(
+        ALL_TOOLS[resolvedToolName].execute(args, ctx),
+        ctx.config.toolTimeoutMs,
+        toolName,
+      );
+      if (key && !duplicate) pending?.set(key, execution);
+      result = await execution;
+      if (result.ok && key) {
+        if (duplicate) return null;
+        history?.succeeded.add(key);
+      }
     } catch (err) {
       result = {
         ok: false,
@@ -346,7 +246,6 @@ async function executeSingleToolCall(
     }
   }
 
-  // Nunca serializa bytes crus de anexos (`files`) no histórico JSON enviado ao LLM.
   const llmPayload: Record<string, unknown> = {
     ok: result.ok,
     ...(result.data !== undefined ? { data: result.data } : {}),
@@ -375,7 +274,7 @@ async function executeSingleToolCall(
     result,
     timing: { name: toolName, ms, ok: result.ok },
     message: {
-      role: 'tool',
+      role: 'tool' as const,
       tool_call_id: call.id,
       name: toolName,
       content,
@@ -387,6 +286,7 @@ export async function executeToolCalls(
   calls: readonly ToolCall[],
   allowedNames: readonly AiToolName[],
   ctx: ToolExecutionContext,
+  history?: ToolHistory,
 ): Promise<{
   messages: ChatMessage[];
   embeds: Embed[];
@@ -396,8 +296,9 @@ export async function executeToolCalls(
 }> {
   const allowedSet = new Set<string>(allowedNames);
 
+  const pending = history && calls.length > 1 ? new Map<string, Promise<ToolResult>>() : undefined;
   const executions = await Promise.all(
-    calls.map((call) => executeSingleToolCall(call, allowedSet, ctx)),
+    calls.map((call) => executeSingleToolCall(call, allowedSet, ctx, history, pending)),
   );
 
   const messages: ChatMessage[] = [];
@@ -407,7 +308,18 @@ export async function executeToolCalls(
   const timings: { readonly name: string; readonly ms: number; readonly ok: boolean }[] = [];
   const seenSourceUrls = new Set<string>();
 
-  for (const { message, result, timing } of executions) {
+  for (const [index, execution] of executions.entries()) {
+    if (!execution) {
+      const call = calls[index];
+      messages.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        name: call.function.name,
+        content: DUPLICATE_TOOL_NOTE,
+      });
+      continue;
+    }
+    const { message, result, timing } = execution;
     messages.push(message);
     timings.push(timing);
 

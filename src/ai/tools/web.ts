@@ -5,7 +5,7 @@ import { cachedTool } from '../state.js';
 import type { SourceLink, ToolDefinition, ToolExecutionContext, ToolResult } from '../types.js';
 
 const CACHE_TTL_MS = 300_000;
-const MAX_DOWNLOAD_BYTES = Math.floor(1.5 * 1024 * 1024); // 1.5 MiB
+const MAX_DOWNLOAD_BYTES = Math.floor(1.5 * 1024 * 1024);
 const MAX_REDIRECTS = 5;
 const MAX_PAGE_TIMEOUT_MS = 6_000;
 const FALLBACK_SEARCH_TIMEOUT_MS = 4_500;
@@ -226,7 +226,6 @@ export function isPublicIp(ip: string): boolean {
     if (!segments) return false;
     const s0 = segments[0]!;
     const s1 = segments[1]!;
-    // Apenas global unicast nativo (2000::/3), excluindo transições, protocolo e documentação.
     return (
       (s0 & 0xe000) === 0x2000 &&
       !(s0 === 0x2001 && (s1 <= 0x01ff || s1 === 0x0db8)) &&
@@ -300,8 +299,8 @@ function decodeHtmlEntities(input: string): string {
         return match;
       }
       if (named !== undefined) {
-        const resolved = NAMED_HTML_ENTITIES[named.toLowerCase()];
-        if (resolved !== undefined) return resolved;
+        const key = named.toLowerCase();
+        if (Object.hasOwn(NAMED_HTML_ENTITIES, key)) return NAMED_HTML_ENTITIES[key];
       }
       return match;
     },
@@ -352,7 +351,6 @@ export function extractReadableText(
     body = next;
   }
 
-  // Remove blocos potencialmente não fechados de script/style/svg/noscript.
   body = body.replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*$/gi, ' ');
 
   const text = truncateSafe(stripTagsAndCollapse(body), maxChars);
@@ -389,7 +387,7 @@ async function readBodyLimited(
   response: Response,
   maxBytes: number,
   deadlineMs: number,
-): Promise<Uint8Array> {
+): Promise<string> {
   const contentLengthHeader = response.headers.get('content-length');
   if (contentLengthHeader !== null) {
     const declared = Number(contentLengthHeader.trim());
@@ -399,16 +397,11 @@ async function readBodyLimited(
     }
   }
 
-  if (!response.body) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > maxBytes) {
-      throw new Error('A página excede o limite de download (1,5 MiB).');
-    }
-    return bytes;
-  }
+  if (!response.body) return '';
 
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let text = '';
   let totalBytes = 0;
 
   try {
@@ -424,41 +417,27 @@ async function readBodyLimited(
         await reader.cancel().catch(() => undefined);
         throw new Error('A página excede o limite de download (1,5 MiB).');
       }
-      chunks.push(value);
+      text += decoder.decode(value, { stream: true });
       totalBytes += value.byteLength;
     }
   } finally {
     reader.releaseLock();
   }
 
-  const combined = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return combined;
+  return text + decoder.decode();
 }
 
 function extractBodyByMediaType(
   mediaType: string,
-  bytes: Uint8Array,
+  raw: string,
   maxChars: number,
 ): { title: string | null; excerpt: string } {
-  const raw = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-
-  if (mediaType === 'text/html' || mediaType === 'application/xhtml+xml') {
+  if (mediaType === 'text/html' || mediaType === 'application/xhtml+xml' || mediaType === 'application/xml') {
     const { title, text } = extractReadableText(raw, maxChars);
     if (!text) {
-      throw new Error('A página não retornou texto legível.');
-    }
-    return { title, excerpt: text };
-  }
-
-  if (mediaType === 'application/xml') {
-    const { title, text } = extractReadableText(raw, maxChars);
-    if (!text) {
-      throw new Error('O documento XML não contém texto legível.');
+      throw new Error(mediaType === 'application/xml'
+        ? 'O documento XML não contém texto legível.'
+        : 'A página não retornou texto legível.');
     }
     return { title, excerpt: text };
   }
@@ -477,7 +456,6 @@ function extractBodyByMediaType(
     return { title: null, excerpt: truncateSafe(normalized, maxChars) };
   }
 
-  // text/plain
   if (raw.includes('\0')) {
     throw new Error('A página não contém texto legível.');
   }
@@ -503,7 +481,6 @@ export async function fetchPage(
   const deadlineMs = Date.now() + timeoutMs;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    currentUrl = validatePublicUrl(currentUrl.toString());
     const bareHost = normalizeHostCandidate(currentUrl.hostname);
 
     if (isIP(bareHost) === 0) {
@@ -580,8 +557,8 @@ export async function fetchPage(
       );
     }
 
-    const bytes = await readBodyLimited(response, maxBytes, deadlineMs);
-    const { title, excerpt } = extractBodyByMediaType(mediaType, bytes, maxChars);
+    const body = await readBodyLimited(response, maxBytes, deadlineMs);
+    const { title, excerpt } = extractBodyByMediaType(mediaType, body, maxChars);
 
     return {
       url: currentUrl.toString(),
@@ -774,6 +751,7 @@ async function searchWithTavily(
     payload.country = 'Brazil';
   }
 
+  const body = JSON.stringify(payload);
   let totalRetryWaitSec = 0;
   let lastKeyError: string | undefined;
 
@@ -790,7 +768,7 @@ async function searchWithTavily(
           accept: 'application/json',
           'user-agent': USER_AGENT,
         },
-        body: JSON.stringify(payload),
+        body,
       });
     } catch (error) {
       if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {

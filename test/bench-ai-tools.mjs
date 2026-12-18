@@ -1,4 +1,3 @@
-// node --import tsx test/bench-ai-tools.mjs
 import assert from 'node:assert/strict';
 import { loadAiConfig } from '../src/ai/config.ts';
 import { resetAiState } from '../src/ai/state.ts';

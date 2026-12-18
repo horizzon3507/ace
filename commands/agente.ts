@@ -15,6 +15,7 @@ import {
   MAX_GUILD_AI_CHANNELS,
   MAX_GUILD_AI_COOLDOWN_SEC,
   MIN_GUILD_AI_COOLDOWN_SEC,
+  normalizeGuildAiConfig,
   setGuildAiCache,
   type GuildAiConfig,
   type GuildAiStyle,
@@ -32,19 +33,35 @@ const RESET_RE = /^(reset|padr[aã]o|default|limpar|todos|all)$/i;
 
 const STYLE_ALIASES: Readonly<Record<string, GuildAiStyle>> = Object.freeze({
   padrao: 'padrao',
-  padrão: 'padrao',
   default: 'padrao',
   normal: 'padrao',
   curto: 'curto',
   curta: 'curto',
   rapido: 'curto',
-  rápido: 'curto',
   direto: 'curto',
   tecnico: 'tecnico',
-  técnico: 'tecnico',
   dev: 'tecnico',
   profundo: 'tecnico',
 });
+
+type Toggle = 'canvas' | 'web' | 'memory' | 'bots';
+
+const TOGGLES: Readonly<Record<string, Toggle>> = {
+  canvas: 'canvas',
+  imagens: 'canvas',
+  imagem: 'canvas',
+  web: 'web',
+  pesquisa: 'web',
+  memoria: 'memory',
+  bots: 'bots',
+};
+
+const TOGGLE_LABELS: Record<Toggle, string> = {
+  canvas: 'Canvas (imagens e gráficos)',
+  web: 'Pesquisa web',
+  bots: 'Respostas a outros bots',
+  memory: 'Memória persistente',
+};
 
 const STYLE_LABELS: Readonly<Record<GuildAiStyle, string>> = Object.freeze({
   padrao: 'padrão',
@@ -92,9 +109,19 @@ function formatChannels(channels?: readonly string[]): string {
   return channels.map((id) => `<#${id}>`).join(' ');
 }
 
-function formatMemoList(items: readonly string[]): string {
-  if (items.length === 0) return '_nenhuma salva ainda._';
-  return items.slice(0, 10).map((item, idx) => `${idx + 1}. ${item}`).join('\n');
+function memoFields(name: string, items: readonly string[]) {
+  const fields: { name: string; value: string; inline: boolean }[] = [];
+  let value = '';
+  for (let i = 0; i < Math.min(items.length, 10); i++) {
+    const line = `${i + 1}. ${items[i]}`;
+    if (value.length + line.length + 1 > 1_024) {
+      fields.push({ name, value, inline: false });
+      value = '';
+    }
+    value = value ? `${value}\n${line}` : line;
+  }
+  fields.push({ name, value: value || '_nenhuma salva ainda._', inline: false });
+  return fields;
 }
 
 export default defineCommand({
@@ -122,23 +149,28 @@ export default defineCommand({
     'agente limpar eu',
   ]) as string[],
   async run(ctx) {
-    const p = (await guildPrefix(ctx.guildID)) ?? prefix();
-    const aiConfig = loadAiConfig();
     const guildID = ctx.guildID;
-    const current = (await guildAiConfig(guildID)) ?? {};
-
-    const actionRaw = ctx.tokens[0];
+    const p = (await guildPrefix(guildID)) ?? prefix();
+    const [actionRaw, ...rest] = ctx.tokens;
     const action = normalizeArg(actionRaw);
-    const rest = ctx.tokens.slice(1);
 
-    const saveGuildConfig = async (targetGuildID: string, next: GuildAiConfig | undefined): Promise<void> => {
-      if (!next || Object.keys(next).length === 0) {
-        await ctx.data.guild.delete('ai_config');
-        setGuildAiCache(targetGuildID, undefined);
-      } else {
-        await ctx.data.guild.set('ai_config', next);
-        setGuildAiCache(targetGuildID, next);
-      }
+    const readMemory = () => Promise.all([
+      readUserMemos(ctx.authorID),
+      readGuildMemos(guildID),
+      readChannelSummary(ctx.channelID),
+    ]);
+
+    const saveGuildConfig = async (targetGuildID: string, patch?: GuildAiConfig): Promise<void> => {
+      const next = await ctx.data.transaction(data => {
+        const updated = patch && normalizeGuildAiConfig({
+          ...normalizeGuildAiConfig(data.guild.get('ai_config')),
+          ...patch,
+        });
+        if (updated) data.guild.set('ai_config', updated);
+        else data.guild.delete('ai_config');
+        return updated;
+      });
+      setGuildAiCache(targetGuildID, next);
     };
 
     const requireGuildAdmin = async (): Promise<string | null> => {
@@ -155,14 +187,10 @@ export default defineCommand({
       return guildID;
     };
 
-    // 1. Painel principal: `a.agente` ou `a.agente info` / `status`
     if (!action || action === 'info' || action === 'status') {
-      const [userMemos, guildMemos, summary] = await Promise.all([
-        readUserMemos(ctx.authorID),
-        guildID ? readGuildMemos(guildID) : Promise.resolve<string[]>([]),
-        readChannelSummary(ctx.channelID),
-      ]);
-
+      const aiConfig = loadAiConfig();
+      const [settings, [userMemos, guildMemos, summary]] = await Promise.all([guildAiConfig(guildID), readMemory()]);
+      const current = settings ?? {};
       const globalOnline = aiConfig.enabled;
       const guildEnabled = current.enabled !== false;
       const isOnlineHere = globalOnline && guildEnabled;
@@ -203,7 +231,8 @@ export default defineCommand({
             name: `${ctx.emoji.commandline} Modelos ativos`,
             value: [
               `\`ultra_fast\`: \`${shortModelName(aiConfig.models.ultra_fast)}\``,
-              `\`fast\` / \`agent\`: \`${shortModelName(aiConfig.models.fast)}\``,
+              `\`fast\`: \`${shortModelName(aiConfig.models.fast)}\``,
+              `\`agent\`: \`${shortModelName(aiConfig.models.agent)}\``,
               `\`deep\`: \`${shortModelName(aiConfig.models.deep)}\``,
               `\`roteador\`: ${aiConfig.classifierEnabled ? `\`${shortModelName(aiConfig.classifierModel)}\`` : 'desligado'}`,
             ].join('\n'),
@@ -231,8 +260,8 @@ export default defineCommand({
       return;
     }
 
-    // 2. Detalhes dos modelos e limites: `a.agente modelos`
     if (action === 'modelos' || action === 'models' || action === 'modelo') {
+      const aiConfig = loadAiConfig();
       const card = embed({
         color: brand.primary,
         title: `${ctx.emoji.commandline} Modelos e roteamento do Agente`,
@@ -267,27 +296,12 @@ export default defineCommand({
       return;
     }
 
-    // 3. Ver memórias salvas: `a.agente memorias`
     if (action === 'memorias' || action === 'memos' || action === 'memo') {
-      const [userMemos, guildMemos, summary] = await Promise.all([
-        readUserMemos(ctx.authorID),
-        guildID ? readGuildMemos(guildID) : Promise.resolve<string[]>([]),
-        readChannelSummary(ctx.channelID),
-      ]);
+      const [userMemos, guildMemos, summary] = await readMemory();
 
-      const fields: { name: string; value: string; inline?: boolean }[] = [
-        {
-          name: `${ctx.emoji.accountCircle} Suas memórias (${userMemos.length})`,
-          value: formatMemoList(userMemos),
-          inline: false,
-        },
-      ];
+      const fields = memoFields(`${ctx.emoji.accountCircle} Suas memórias (${userMemos.length})`, userMemos);
       if (guildID) {
-        fields.push({
-          name: `${ctx.emoji.idCard} Memórias do servidor (${guildMemos.length})`,
-          value: formatMemoList(guildMemos),
-          inline: false,
-        });
+        fields.push(...memoFields(`${ctx.emoji.idCard} Memórias do servidor (${guildMemos.length})`, guildMemos));
       }
       if (summary?.summary) {
         fields.push({
@@ -309,14 +323,12 @@ export default defineCommand({
       return;
     }
 
-    // 4. Esquecer memórias pessoais (atalho livre para qualquer usuário)
     if (action === 'esquecer' || action === 'forget') {
       await clearUserMemory(ctx.authorID);
       await ctx.reply(`${ctx.emoji.happy} Prontinho — apaguei todas as suas memórias salvas!`);
       return;
     }
 
-    // 5. Limpar memórias/contexto: `a.agente limpar <eu|canal|servidor>`
     if (action === 'limpar' || action === 'clear') {
       const target = normalizeArg(rest[0]);
       if (!target) {
@@ -350,12 +362,10 @@ export default defineCommand({
       return;
     }
 
-    // 6. Liga / desliga no servidor: `a.agente on` | `a.agente off`
     if (ON_RE.test(actionRaw ?? '')) {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
-      const { enabled: _removed, ...withoutEnabled } = current;
-      await saveGuildConfig(targetGuild, withoutEnabled);
+      await saveGuildConfig(targetGuild, { enabled: undefined });
       await ctx.reply(`${ctx.emoji.happy} Agente de IA **ativado** neste servidor!`);
       return;
     }
@@ -363,26 +373,25 @@ export default defineCommand({
     if (OFF_RE.test(actionRaw ?? '')) {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
-      await saveGuildConfig(targetGuild, { ...current, enabled: false });
+      await saveGuildConfig(targetGuild, { enabled: false });
       await ctx.reply(`${ctx.emoji.happy} Agente de IA **desligado** neste servidor! Use \`${p}agente on\` quando quiser religar.`);
       return;
     }
 
-    // 7. Canais permitidos: `a.agente canais <#canal...> | todos`
     if (action === 'canais' || action === 'canal' || action === 'channels' || action === 'channel') {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
 
       if (rest.length === 0) {
+        const current = await guildAiConfig(targetGuild);
         await ctx.reply(
-          `${ctx.emoji.information} Canais liberados pro agente: ${formatChannels(current.channels)}\n-# ╰ Use \`${p}agente canais #canal1 #canal2\` ou \`${p}agente canais todos\``,
+          `${ctx.emoji.information} Canais liberados pro agente: ${formatChannels(current?.channels)}\n-# ╰ Use \`${p}agente canais #canal1 #canal2\` ou \`${p}agente canais todos\``,
         );
         return;
       }
 
       if (rest.length === 1 && RESET_RE.test(rest[0]!)) {
-        const { channels: _removed, ...withoutChannels } = current;
-        await saveGuildConfig(targetGuild, withoutChannels);
+        await saveGuildConfig(targetGuild, { channels: undefined });
         await ctx.reply(`${ctx.emoji.happy} Agente liberado em **todos os canais** deste servidor!`);
         return;
       }
@@ -394,7 +403,6 @@ export default defineCommand({
         return;
       }
 
-      const ids: string[] = [];
       const seen = new Set<string>();
       for (const token of rest) {
         const id = parseChannelRef(token);
@@ -404,24 +412,22 @@ export default defineCommand({
           );
           return;
         }
-        if (seen.has(id)) continue;
         seen.add(id);
-        ids.push(id);
       }
 
-      await saveGuildConfig(targetGuild, { ...current, channels: ids });
+      const ids = [...seen];
+      await saveGuildConfig(targetGuild, { channels: ids });
       await ctx.reply(`${ctx.emoji.happy} Agente restrito aos canais: ${formatChannels(ids)}!`);
       return;
     }
 
-    // 8. Cooldown por usuário: `a.agente cooldown <segundos|padrao>`
     if (action === 'cooldown' || action === 'cd') {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
 
       const value = rest[0];
       if (!value) {
-        const activeSec = current.cooldownSec ?? Math.round(aiConfig.userCooldownMs / 1_000);
+        const activeSec = (await guildAiConfig(targetGuild))?.cooldownSec ?? Math.round(loadAiConfig().userCooldownMs / 1_000);
         await ctx.reply(
           `${ctx.emoji.time} Cooldown atual por usuário: **\`${activeSec}s\`**.\n-# ╰ Altere com \`${p}agente cooldown <${MIN_GUILD_AI_COOLDOWN_SEC}-${MAX_GUILD_AI_COOLDOWN_SEC}>\` ou \`${p}agente cooldown padrao\``,
         );
@@ -429,10 +435,9 @@ export default defineCommand({
       }
 
       if (RESET_RE.test(value)) {
-        const { cooldownSec: _removed, ...withoutCooldown } = current;
-        await saveGuildConfig(targetGuild, withoutCooldown);
+        await saveGuildConfig(targetGuild, { cooldownSec: undefined });
         await ctx.reply(
-          `${ctx.emoji.happy} Cooldown do agente voltou para o padrão (**\`${Math.round(aiConfig.userCooldownMs / 1_000)}s\`**)!`,
+          `${ctx.emoji.happy} Cooldown do agente voltou para o padrão (**\`${Math.round(loadAiConfig().userCooldownMs / 1_000)}s\`**)!`,
         );
         return;
       }
@@ -446,26 +451,25 @@ export default defineCommand({
         return;
       }
 
-      await saveGuildConfig(targetGuild, { ...current, cooldownSec: parsed });
+      await saveGuildConfig(targetGuild, { cooldownSec: parsed });
       await ctx.reply(`${ctx.emoji.happy} Cooldown por usuário do agente definido para **\`${parsed}s\`**!`);
       return;
     }
 
-    // 9. Estilo de resposta: `a.agente estilo <padrao|curto|tecnico>`
     if (action === 'estilo' || action === 'style' || action === 'tom' || action === 'personalidade') {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
 
-      const rawStyle = rest[0]?.trim().toLowerCase();
+      const rawStyle = normalizeArg(rest[0]);
       if (!rawStyle) {
-        const activeStyle = current.style ?? 'padrao';
+        const activeStyle = (await guildAiConfig(targetGuild))?.style ?? 'padrao';
         await ctx.reply(
           `${ctx.emoji.information} Estilo atual neste servidor: **\`${STYLE_LABELS[activeStyle]}\`**.\n-# ╰ Opções: \`padrao\`, \`curto\` ou \`tecnico\` — Ex: \`${p}agente estilo curto\``,
         );
         return;
       }
 
-      const mapped = STYLE_ALIASES[rawStyle];
+      const mapped = Object.hasOwn(STYLE_ALIASES, rawStyle) ? STYLE_ALIASES[rawStyle] : undefined;
       if (!mapped) {
         await ctx.reply(
           `${ctx.emoji.unhappy} Estilo inválido! Escolha entre \`padrao\`, \`curto\` ou \`tecnico\`...\n-# ╰ Ex: \`${p}agente estilo tecnico\``,
@@ -473,66 +477,30 @@ export default defineCommand({
         return;
       }
 
-      if (mapped === 'padrao') {
-        const { style: _removed, ...withoutStyle } = current;
-        await saveGuildConfig(targetGuild, withoutStyle);
-      } else {
-        await saveGuildConfig(targetGuild, { ...current, style: mapped });
-      }
+      await saveGuildConfig(targetGuild, { style: mapped === 'padrao' ? undefined : mapped });
       await ctx.reply(`${ctx.emoji.happy} Estilo do agente neste servidor definido para **\`${STYLE_LABELS[mapped]}\`**!`);
       return;
     }
 
-    // 10. Toggles de recursos: `a.agente canvas|web|memoria|bots <on|off>`
-    if (
-      action === 'canvas' ||
-      action === 'imagens' ||
-      action === 'imagem' ||
-      action === 'web' ||
-      action === 'pesquisa' ||
-      action === 'memoria' ||
-      action === 'bots'
-    ) {
+    const fieldKey = Object.hasOwn(TOGGLES, action) ? TOGGLES[action] : undefined;
+    if (fieldKey) {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
 
-      const fieldKey: 'canvas' | 'web' | 'memory' | 'bots' =
-        action === 'canvas' || action === 'imagens' || action === 'imagem'
-          ? 'canvas'
-          : action === 'web' || action === 'pesquisa'
-            ? 'web'
-            : action === 'bots'
-              ? 'bots'
-              : 'memory';
-      const fieldLabel =
-        fieldKey === 'canvas'
-          ? 'Canvas (imagens e gráficos)'
-          : fieldKey === 'web'
-            ? 'Pesquisa web'
-            : fieldKey === 'bots'
-              ? 'Respostas a outros bots'
-              : 'Memória persistente';
-
+      const fieldLabel = TOGGLE_LABELS[fieldKey];
       const toggleArg = rest[0];
       if (!toggleArg) {
-        const state = current[fieldKey] !== false;
+        const state = (await guildAiConfig(targetGuild))?.[fieldKey] !== false;
         await ctx.reply(
           `${ctx.emoji.information} **${fieldLabel}** está **${formatToggle(state)}** neste servidor.\n-# ╰ Altere com \`${p}agente ${action} on\` ou \`${p}agente ${action} off\``,
         );
         return;
       }
 
-      if (ON_RE.test(toggleArg)) {
-        const next = { ...current };
-        delete (next as Record<string, unknown>)[fieldKey];
-        await saveGuildConfig(targetGuild, next);
-        await ctx.reply(`${ctx.emoji.happy} **${fieldLabel}** **ligado** neste servidor!`);
-        return;
-      }
-
-      if (OFF_RE.test(toggleArg)) {
-        await saveGuildConfig(targetGuild, { ...current, [fieldKey]: false });
-        await ctx.reply(`${ctx.emoji.happy} **${fieldLabel}** **desligado** neste servidor!`);
+      const enabled = ON_RE.test(toggleArg);
+      if (enabled || OFF_RE.test(toggleArg)) {
+        await saveGuildConfig(targetGuild, { [fieldKey]: enabled ? undefined : false });
+        await ctx.reply(`${ctx.emoji.happy} **${fieldLabel}** **${formatToggle(enabled)}** neste servidor!`);
         return;
       }
 
@@ -542,16 +510,14 @@ export default defineCommand({
       return;
     }
 
-    // 11. Reset total do servidor: `a.agente reset`
     if (action === 'reset' || action === 'padrao' || action === 'default') {
       const targetGuild = await requireGuildAdmin();
       if (!targetGuild) return;
-      await saveGuildConfig(targetGuild, undefined);
+      await saveGuildConfig(targetGuild);
       await ctx.reply(`${ctx.emoji.happy} Todas as configurações do agente neste servidor voltaram ao padrão!`);
       return;
     }
 
-    // Subcomando desconhecido
     await ctx.reply(
       `${ctx.emoji.unhappy} Não reconheci a opção \`${actionRaw}\`!\n-# ╰ Use \`${p}agente\` para ver o painel e os subcomandos disponíveis.`,
     );

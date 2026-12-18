@@ -43,8 +43,6 @@ const DEFAULTS = Object.freeze({
   maxCompletionTokens: 900,
   maxMemoryTurns: 12,
   memoryTtlMs: 1_800_000,
-  memorySummaryTtlMs: DEFAULT_MEMORY_SUMMARY_TTL_MS,
-  memoryMemoTtlMs: DEFAULT_MEMORY_MEMO_TTL_MS,
   accountCooldownMs: 30_000,
 });
 
@@ -233,6 +231,14 @@ export function credentialConfigError(env: Readonly<NodeJS.ProcessEnv> = process
   return undefined;
 }
 
+export function memorySummaryTtlMs(env: Readonly<NodeJS.ProcessEnv> = process.env): number {
+  return parsePositiveInt(env.ACE_AI_MEMORY_SUMMARY_TTL_MS, DEFAULT_MEMORY_SUMMARY_TTL_MS);
+}
+
+export function memoryMemoTtlMs(env: Readonly<NodeJS.ProcessEnv> = process.env): number {
+  return parsePositiveInt(env.ACE_AI_MEMORY_MEMO_TTL_MS, DEFAULT_MEMORY_MEMO_TTL_MS);
+}
+
 export function loadAiConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): AiConfig {
   const { credentials, cloudflareCredentials } = readProviderCredentials(env);
   const usesOpenAiProviders = credentials.some((credential) => credentialProvider(credential) !== 'cloudflare');
@@ -281,8 +287,8 @@ export function loadAiConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): Ai
     maxCompletionTokens: parsePositiveInt(env.ACE_AI_MAX_COMPLETION_TOKENS, DEFAULTS.maxCompletionTokens),
     maxMemoryTurns: parsePositiveInt(env.ACE_AI_MAX_MEMORY_TURNS, DEFAULTS.maxMemoryTurns),
     memoryTtlMs: parsePositiveInt(env.ACE_AI_MEMORY_TTL_MS, DEFAULTS.memoryTtlMs),
-    memorySummaryTtlMs: parsePositiveInt(env.ACE_AI_MEMORY_SUMMARY_TTL_MS, DEFAULTS.memorySummaryTtlMs),
-    memoryMemoTtlMs: parsePositiveInt(env.ACE_AI_MEMORY_MEMO_TTL_MS, DEFAULTS.memoryMemoTtlMs),
+    memorySummaryTtlMs: memorySummaryTtlMs(env),
+    memoryMemoTtlMs: memoryMemoTtlMs(env),
     accountCooldownMs: parsePositiveInt(env.ACE_AI_ACCOUNT_COOLDOWN_MS, DEFAULTS.accountCooldownMs),
   });
 }

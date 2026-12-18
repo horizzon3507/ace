@@ -81,18 +81,12 @@ const LEAKED_TOOL_CHATTER_START_RE =
 const LEAKED_TOOL_CHATTER_BODY_RE =
   /<\/?tool_call\b|"(?:tool_calls|arguments|mode|chartType|ops)"\s*:/i;
 
-const DUPLICATE_TOOL_NOTE = JSON.stringify({
-  ok: true,
-  cached: true,
-  note: 'resultado já retornado acima neste turno; use os dados anteriores para responder diretamente ao usuário.',
-});
-
 export function maxTokensForProfile(profile: string, cap: number, model = ''): number {
   if (profile === 'ultra_fast') return Math.min(cap, 160);
   if (profile === 'fast') return Math.min(cap, 420);
   if (profile === 'agent') return Math.min(cap, 520);
   if (profile === 'deep') {
-    // Modelos OpenAI GPT-OSS contam reasoning interno dentro de max_tokens.
+    // @external Modelos OpenAI GPT-OSS contam reasoning interno dentro de max_tokens.
     return model.startsWith('@cf/openai/gpt-oss-') ? Math.max(cap, 1_500) : Math.min(cap, 650);
   }
   return cap;
@@ -148,17 +142,14 @@ function canonicalizeJsonValue(value: unknown): unknown {
   return value;
 }
 
-export function buildToolCallSignature(name: string, rawArgs: string): string {
+export function buildToolCallSignature(name: string, args: string | Record<string, unknown>): string {
   const normalizedName = name.trim().toLowerCase();
-  const trimmedArgs = rawArgs.trim();
-  if (trimmedArgs.length === 0) {
-    return `${normalizedName}:{}`;
-  }
   try {
-    const parsed = parseToolArguments(trimmedArgs);
+    const parsed = typeof args === 'string' ? parseToolArguments(args) : args;
     return `${normalizedName}:${JSON.stringify(canonicalizeJsonValue(parsed))}`;
-  } catch {
-    return `${normalizedName}:${trimmedArgs}`;
+  } catch (error) {
+    if (typeof args !== 'string') throw error;
+    return `${normalizedName}:${args.trim()}`;
   }
 }
 
@@ -209,7 +200,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   let calledCreateEmbed = false;
   let calledRenderCanvas = false;
   let forcedCanvasRetry = false;
-  const succeededCallSignatures = new Set<string>();
+  const toolHistory = { signature: buildToolCallSignature, succeeded: new Set<string>() };
 
   for (let step = 0; step <= maxToolSteps; step += 1) {
     const canUseTools = allowToolsNextStep && step < maxToolSteps;
@@ -296,41 +287,14 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
         tool_calls: result.toolCalls,
       });
 
-      const callSignatures = result.toolCalls.map((call) =>
-        buildToolCallSignature(call.function.name, call.function.arguments),
-      );
-      const allDuplicateSucceeded =
-        succeededCallSignatures.size > 0 &&
-        callSignatures.every((sig) => succeededCallSignatures.has(sig));
-
-      // Quebra ciclos de tool calls idênticas já bem-sucedidas neste turno sem reexecutar I/O.
-      if (allDuplicateSucceeded) {
-        for (const call of result.toolCalls) {
-          messages.push({
-            role: 'tool',
-            tool_call_id: call.id,
-            name: call.function.name,
-            content: DUPLICATE_TOOL_NOTE,
-          });
-        }
+      const executed = await executeToolCalls(result.toolCalls, activeToolNames, toolCtx, toolHistory);
+      messages.push(...executed.messages);
+      if (!executed.timings.length) {
         allowToolsNextStep = false;
         continue;
       }
-
       hadToolExecution = true;
-      const executed = await executeToolCalls(result.toolCalls, activeToolNames, toolCtx);
-      messages.push(...executed.messages);
       toolTimings.push(...executed.timings);
-
-      for (let i = 0; i < result.toolCalls.length; i += 1) {
-        const timing = executed.timings[i];
-        if (!timing?.ok) continue;
-        const call = result.toolCalls[i]!;
-        succeededCallSignatures.add(callSignatures[i]!);
-        if (timing.name !== call.function.name) {
-          succeededCallSignatures.add(buildToolCallSignature(timing.name, call.function.arguments));
-        }
-      }
 
       for (const item of executed.embeds) {
         if (collectedEmbeds.length >= MAX_EMBEDS_PER_REPLY) break;
@@ -377,7 +341,6 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
         (calledWebSearch && activeToolNames.includes('fetch_page')) ||
         (calledSports && activeToolNames.includes('web_search') && !calledWebSearch);
 
-      // Cutoff de tempo decorrido: força síntese imediata para evitar estouro de latência.
       const elapsedMs = perfNow() - turnStartedAt;
       const needsPendingVisual =
         (pendingCanvas && collectedFiles.length === 0) ||
@@ -391,8 +354,6 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
       continue;
     }
 
-    // Anti-alucinação: se o turno pedia imagem via render_canvas e o modelo respondeu só texto
-    // sem chamar a ferramenta, força 1 retry exigindo render_canvas.
     if (
       canUseTools &&
       canvasEnabled &&

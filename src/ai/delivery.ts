@@ -161,7 +161,9 @@ export function toFluxerEmbed(item: Embed): SDK.EmbedBuilder {
 }
 
 export function toFluxerAttachment(file: AiAttachment): SDK.AttachmentBuilder {
-  return new SDK.AttachmentBuilder(Buffer.from(file.data), {
+  const { data } = file;
+  const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  return new SDK.AttachmentBuilder(bytes, {
     name: file.name,
     ...(file.description ? { description: file.description } : {}),
   });

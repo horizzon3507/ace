@@ -39,7 +39,7 @@ const adminResources: MockResourceOverrides = {
       };
     },
     async member(_g: string, userID: string) {
-      return member(userID, '32'); // ManageGuild (0x20)
+      return member(userID, '32');
     },
   },
 };
@@ -185,6 +185,31 @@ test('a.agente on/off, canais, cooldown, estilo, toggles e reset persistem no st
   assert.equal(await fixture.store.read((state) => state.variables[VAR]), undefined);
 });
 
+test('a.agente memorias divide listas extensas sem perder nenhuma das dez memórias exibidas', async (t) => {
+  const fixture = makeBot(nonAdminResources);
+  t.after(cleanup(fixture));
+  const facts = Array.from({ length: 10 }, (_, i) => `${i}${'x'.repeat(179)}`);
+  await saveParsedMemos('1', '100', facts.map(fact => ({ scope: 'user', fact })));
+  assert.equal(await fixture.send('a.agente memorias'), 'success');
+  const fields = fixture.messages.at(-1)?.payload.embeds?.[0]?.fields ?? [];
+  assert.ok(fields.every(field => field.value.length <= 1_024));
+  const text = fields.map(field => field.value).join('\n');
+  for (const fact of facts) assert.ok(text.includes(fact));
+});
+
+test('administradores alterando opções distintas preservam ambas no store e no cache', async (t) => {
+  const fixture = makeBot(adminResources);
+  t.after(cleanup(fixture));
+  const results = await Promise.all([
+    fixture.send('a.agente web off', { authorID: '3' }),
+    fixture.send('a.agente estilo técnico', { authorID: '4' }),
+  ]);
+  assert.deepEqual(results, ['success', 'success']);
+  const expected = { web: false, style: 'tecnico' };
+  assert.deepEqual(await fixture.store.read(state => state.variables[VAR]), expected);
+  assert.deepEqual(await guildAiConfig('100'), expected);
+});
+
 test('a.agente valida argumentos inválidos sem corromper o store', async (t) => {
   const fixture = makeBot(adminResources);
   t.after(cleanup(fixture));
@@ -194,6 +219,10 @@ test('a.agente valida argumentos inválidos sem corromper o store', async (t) =>
 
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.agente estilo formal'), 'success');
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Estilo inválido/);
+
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.agente estilo constructor'), 'success');
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Estilo inválido/);
 
   await fixture.tick(3_100);
@@ -213,7 +242,6 @@ test('membro sem Gerenciar Servidor pode consultar painel e apagar próprias mem
   ]);
   await writeChannelSummary('200', { summary: '- papo sobre typescript', updatedAt: Date.now(), compactedCount: 2 });
 
-  // Pode consultar painel e memórias
   assert.equal(await fixture.send('a.agente'), 'success');
   assert.ok(fixture.messages.at(-1)?.payload.embeds?.[0]);
 
@@ -223,13 +251,11 @@ test('membro sem Gerenciar Servidor pode consultar painel e apagar próprias mem
   assert.match(JSON.stringify(memoEmbed), /gosta de café/);
   assert.match(JSON.stringify(memoEmbed), /servidor de devs/);
 
-  // Pode apagar as próprias memórias
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.agente esquecer'), 'success');
   assert.deepEqual(await readUserMemos('1'), []);
   assert.deepEqual(await readGuildMemos('100'), ['servidor de devs']);
 
-  // Não pode alterar config do servidor nem limpar memórias da guild
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.agente off'), 'success');
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Gerenciar Servidor/);
@@ -285,13 +311,11 @@ test('handleAiMessage respeita enabled=false, lista de canais, estilo e toggles 
     };
   };
 
-  // 1) Desligado no servidor: ignora completamente
   setGuildAiCache('100', { enabled: false });
   const m1 = makeMsg('m-off', 'chan-1', '<@9999> oi ace');
   assert.equal(await handleAiMessage(m1.message, bot, { env, fetchImpl }), false);
   assert.equal(llmCalls, 0);
 
-  // 2) Restrito ao canal chan-ia: ignora chan-outro, responde em chan-ia com estilo curto e sem canvas
   setGuildAiCache('100', { channels: ['123456789012345678'], style: 'curto', canvas: false });
   const m2 = makeMsg('m-blocked-chan', '999999999999999999', '<@9999> oi ace');
   assert.equal(await handleAiMessage(m2.message, bot, { env, fetchImpl }), false);

@@ -27,11 +27,9 @@ export function normalizeGuildAiConfig(raw: unknown): GuildAiConfig | undefined 
   const src = raw as Record<string, unknown>;
   const out: GuildAiConfig = {};
 
-  if (typeof src.enabled === 'boolean') out.enabled = src.enabled;
-  if (typeof src.canvas === 'boolean') out.canvas = src.canvas;
-  if (typeof src.web === 'boolean') out.web = src.web;
-  if (typeof src.memory === 'boolean') out.memory = src.memory;
-  if (typeof src.bots === 'boolean') out.bots = src.bots;
+  for (const field of ['enabled', 'canvas', 'web', 'memory', 'bots'] as const) {
+    if (typeof src[field] === 'boolean') out[field] = src[field];
+  }
 
   if (
     typeof src.cooldownSec === 'number' &&
@@ -47,16 +45,15 @@ export function normalizeGuildAiConfig(raw: unknown): GuildAiConfig | undefined 
   }
 
   if (Array.isArray(src.channels)) {
-    const unique: string[] = [];
-    const seen = new Set<string>();
+    const channels = new Set<string>();
     for (const item of src.channels) {
-      if (typeof item !== 'string' || !ID_RE.test(item) || seen.has(item)) continue;
-      seen.add(item);
-      unique.push(item);
-      if (unique.length >= MAX_GUILD_AI_CHANNELS) break;
+      if (typeof item !== 'string' || !ID_RE.test(item)) continue;
+      channels.add(item);
+      if (channels.size === MAX_GUILD_AI_CHANNELS) break;
     }
-    if (unique.length > 0) {
-      out.channels = unique;
+    if (channels.size) {
+      out.channels = [...channels];
+      Object.freeze(out.channels);
     }
   }
 
@@ -72,7 +69,7 @@ export function bindGuildAi(next: Store | undefined): void {
   aiStore.bind(next);
 }
 
-export async function guildAiConfig(
+export function guildAiConfig(
   guildID: string | null | undefined,
 ): Promise<GuildAiConfig | undefined> {
   return aiStore.read(guildID);

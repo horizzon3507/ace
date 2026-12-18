@@ -180,7 +180,10 @@ async function fetchQuoteJson(
       headers: { Accept: 'application/json', ...(userAgent ? { 'User-Agent': userAgent } : {}) },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return { ok: false, notFound: res.status === 404 };
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return { ok: false, notFound: res.status === 404 };
+    }
     return { ok: true, body: await res.json() };
   } catch {
     return { ok: false };

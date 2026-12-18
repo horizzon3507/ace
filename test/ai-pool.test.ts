@@ -117,7 +117,6 @@ test('safeRedact remove segredos crus, JSON-escaped, percent-encoded, URLs, cont
   assert.ok(safe.includes('\\u001b'));
   assert.ok(safe.includes('\\u202e'));
 
-  // Truncamento em 512 chars com '…' e sem vazar segredo na borda
   const nearBoundary = `${'á'.repeat(508)}secret-zero`;
   const truncated = safeRedact(nearBoundary, ['secret-zero']);
   assert.ok(!truncated.includes('secret'));
@@ -179,14 +178,10 @@ test('cooldown por conta com Retry-After pula conta quente até expirar', async 
   const called: number[] = [];
 
   const responses: Array<() => Response> = [
-    // Request 1: conta 0 -> 429 Retry-After: 30; conta 1 -> 500 (ambas falham, next continua 0)
     () => jsonResponse({ errors: [{ code: 429, message: 'too many requests' }] }, 429, { 'retry-after': '30' }),
     () => jsonResponse({ errors: [{ code: 500, message: 'internal error' }] }, 500),
-    // Request 2 (em t=20s): conta 0 ainda quente (expira em 40s), pula direto para conta 1 -> 200
     () => jsonResponse(okContent('via-conta-1'), 200),
-    // Request 3 (em t=25s): conta 1 -> 502 (sem cooldown), mas conta 0 ainda quente -> não chama conta 0
     () => jsonResponse({ errors: [{ message: 'bad gateway' }] }, 502),
-    // Request 4 (em t=45s): cooldown de conta 0 expirou! conta 1 -> 502, gira para conta 0 -> 200
     () => jsonResponse({ errors: [{ message: 'bad gateway' }] }, 502),
     () => jsonResponse(okContent('via-conta-0'), 200),
   ];
@@ -215,18 +210,15 @@ test('cooldown por conta com Retry-After pula conta quente até expirar', async 
   await assert.rejects(() => pool.request(makePayload('req-1')));
   assert.deepEqual(called, [0, 1]);
 
-  // Ainda dentro dos 30s de Retry-After (10s + 30s = 40s)
   currentNow = 20_000;
   const res2 = await pool.request(makePayload('req-2'));
   assert.equal(res2.accountIndex, 1);
   assert.deepEqual(called, [0, 1, 1]);
 
-  // Ainda em t=25s: conta 0 continua em cooldown, só tenta conta 1
   currentNow = 25_000;
   await assert.rejects(() => pool.request(makePayload('req-3')));
   assert.deepEqual(called, [0, 1, 1, 1]);
 
-  // Após expirar cooldown (t=45s >= 40s): conta 1 falha e gira para conta 0
   currentNow = 45_000;
   const res4 = await pool.request(makePayload('req-4'));
   assert.equal(res4.accountIndex, 0);
@@ -238,11 +230,9 @@ test('tenta contas na ordem de expiração mais cedo quando todas estão em cool
   const called: number[] = [];
 
   const responses: Array<() => Response> = [
-    // Request 1: todas tomam 429 com Retry-After diferentes: 0 -> 60s, 1 -> 10s, 2 -> 30s
     () => jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '60' }),
     () => jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '10' }),
     () => jsonResponse({ error: 'rate limit' }, 429, { 'retry-after': '30' }),
-    // Request 2 (em t=2s, todas em cooldown): deve tentar ordem 1 (11s), 2 (31s), 0 (61s)
     () => jsonResponse({ error: 'still throttled' }, 429, { 'retry-after': '40' }),
     () => jsonResponse(okContent('recuperou-conta-2'), 200),
   ];
@@ -313,7 +303,6 @@ test('rejeita erro lógico mesmo em HTTP 200 e rotaciona para conta saudável', 
     assert.equal(calls, 2);
   }
 
-  // Resposta vazia sem erro de conta faz fail-fast sem girar todas as contas
   let emptyCalls = 0;
   const emptyPool = new AiPool(
     [
@@ -331,7 +320,6 @@ test('rejeita erro lógico mesmo em HTTP 200 e rotaciona para conta saudável', 
   await assert.rejects(() => emptyPool.request(makePayload()), /protocolo inválido/);
   assert.equal(emptyCalls, 1);
 
-  // Quando todas falham com erro lógico, o erro lançado é sanitizado
   const failingPool = new AiPool([{ accountId: 'acc-0', apiToken: 'super-secret-token' }], {
     fetchImpl: async () =>
       jsonResponse(
@@ -429,17 +417,13 @@ test('probeAll testa todas as contas, posiciona next na primeira saudável e ret
   let now = 1_000;
 
   const responses: Array<() => Response> = [
-    // probe conta 0 -> 429
     () =>
       jsonResponse({ errors: [{ code: 1015, message: 'rate limit' }] }, 429, {
         'retry-after': '15',
         'cf-ray': 'ray-0',
       }),
-    // probe conta 1 -> 200 ok
     () => jsonResponse(okContent('ok'), 200, { 'cf-ray': 'ray-1' }),
-    // probe conta 2 -> 401
     () => jsonResponse({ error: { message: 'unauthorized' } }, 401, { 'cf-ray': 'ray-2' }),
-    // request() seguinte deve começar pela conta 1 (primeira saudável), girar por 2 e 0
     () => jsonResponse({ error: 'rate limit' }, 429),
     () => jsonResponse({ error: 'unauthorized' }, 401),
     () => jsonResponse(okContent('conta-0-recuperada'), 200),
@@ -497,7 +481,6 @@ test('probeAll testa todas as contas, posiciona next na primeira saudável e ret
     });
   }
 
-  // Próximo request começa pela conta 1, depois tenta 2 e finalmente 0
   const result = await pool.request(makePayload('pos-probe'));
   assert.equal(result.accountIndex, 0);
   assert.deepEqual(
@@ -590,7 +573,6 @@ test('firstByteTimeoutMs aborta conta travada rápido e aplica cooldown curto na
   assert.ok(elapsed < 500, `esperava failover rápido via firstByteTimeoutMs, levou ${elapsed}ms`);
   assert.deepEqual(called, [0, 1]);
 
-  // Próximo request dentro dos 15s vai direto pra conta 1 sem bater na conta 0
   currentNow += 5_000;
   const res2 = await pool.request(makePayload('oi 2'), {
     timeoutMs: 2_000,
@@ -734,7 +716,6 @@ test('SSE termina em [DONE] dividido, preserva UTF-8 e cancela sem esperar EOF',
       controller.enqueue(encoder.encode('data: {"usage":{"prompt_tokens":2,"completion_tokens":3}}\n\n'));
       controller.enqueue(encoder.encode('data: [D'));
       controller.enqueue(encoder.encode('ONE]\n\ndata: junk-after-done\n\n'));
-      // Nunca fecha: a leitura precisa terminar pelo marcador [DONE].
     },
     cancel() {
       cancelled = true;

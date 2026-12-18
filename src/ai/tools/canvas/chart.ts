@@ -484,7 +484,6 @@ export function renderChartMode(
     return null;
   }
 
-  // Vertical bar / line / area
   const allValues = datasets.flatMap((d) => d.values);
   const minCandidate = chartType === 'bar' ? Math.min(0, ...allValues) : Math.min(...allValues);
   const maxCandidate = Math.max(0, ...allValues);
@@ -504,7 +503,6 @@ export function renderChartMode(
   const yOf = (v: number): number =>
     plotY + plotH - ((v - scale.min) / (scale.max - scale.min)) * plotH;
 
-  // Grid & Y ticks
   setFont(ctx, 12, 400, theme);
   for (const tick of scale.ticks) {
     const py = yOf(tick);
@@ -521,7 +519,6 @@ export function renderChartMode(
     ctx.fillText(formatCompactNumber(tick, unit), plotX - 10, py);
   }
 
-  // Axis labels
   if (yLabel) {
     ctx.save();
     ctx.translate(18, plotY + plotH / 2);
@@ -543,7 +540,6 @@ export function renderChartMode(
 
   const slotW = plotW / labels.length;
 
-  // X tick labels (wrapped up to 2 lines when long to prevent clipping/overlap)
   const skipStep = Math.max(1, Math.ceil(labels.length / Math.max(1, Math.floor(plotW / 68))));
   setFont(ctx, 12, 400, theme);
   ctx.fillStyle = theme.muted;
@@ -617,7 +613,6 @@ export function renderChartMode(
     return null;
   }
 
-  // Vertical Bar chart
   const groupW = slotW * 0.72;
   const barGap = 4;
   const barW = Math.max(6, (groupW - barGap * (datasets.length - 1)) / datasets.length);
@@ -652,7 +647,4 @@ export function renderChartMode(
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// 2. DIAGRAM MODE (flowcharts, architectures, mindmaps, graphs, timelines)
-// ---------------------------------------------------------------------------
 

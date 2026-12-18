@@ -61,6 +61,7 @@ export function renderMathPlotMode(
   if (xMax <= xMin) return 'xMax deve ser maior que xMin.';
 
   const samples = 240;
+  const validYs: number[] = [];
   const sampledSeries = funcs.map((fn) => {
     const pts: Array<{ x: number; y: number } | null> = [];
     let evaluate: (x: number) => number;
@@ -75,6 +76,7 @@ export function renderMathPlotMode(
         const y = evaluate(x);
         if (Number.isFinite(y) && Math.abs(y) < 1e7) {
           pts.push({ x, y });
+          validYs.push(y);
         } else {
           pts.push(null);
         }
@@ -85,21 +87,19 @@ export function renderMathPlotMode(
     return { fn, pts };
   });
 
-  const validYs = sampledSeries
-    .flatMap((s) => s.pts)
-    .filter((p): p is { x: number; y: number } => p !== null)
-    .map((p) => p.y);
   if (validYs.length === 0) {
     return 'Não consegui avaliar nenhuma função no intervalo informado.';
   }
 
-  const sortedYs = [...validYs].sort((a, b) => a - b);
-  const p05 = sortedYs[Math.floor(sortedYs.length * 0.02)]!;
-  const p95 = sortedYs[Math.floor(sortedYs.length * 0.98)]!;
-  const autoYMin = toOptNum(args.yMin) ?? p05;
-  const autoYMax = toOptNum(args.yMax) ?? p95;
+  const yMin = toOptNum(args.yMin);
+  const yMax = toOptNum(args.yMax);
+  if (yMin === undefined || yMax === undefined) validYs.sort((a, b) => a - b);
   const xScale = computeNiceScale(xMin, xMax, 6);
-  const yScale = computeNiceScale(autoYMin, autoYMax, 5);
+  const yScale = computeNiceScale(
+    yMin ?? validYs[Math.floor(validYs.length * 0.02)],
+    yMax ?? validYs[Math.floor(validYs.length * 0.98)],
+    5,
+  );
 
   const title = toStr(args.title, 'Gráfico de função');
   const subtitle = toStr(args.subtitle);
@@ -123,7 +123,6 @@ export function renderMathPlotMode(
   const xOf = (x: number): number => plotX + ((x - xMin) / (xMax - xMin)) * plotW;
   const yOf = (y: number): number => plotY + plotH - ((y - yScale.min) / (yScale.max - yScale.min)) * plotH;
 
-  // Grid & axes
   setFont(ctx, 12, 400, theme);
   for (const tick of yScale.ticks) {
     const py = yOf(tick);
@@ -190,7 +189,4 @@ export function renderMathPlotMode(
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// 4. TABLE MODE
-// ---------------------------------------------------------------------------
 

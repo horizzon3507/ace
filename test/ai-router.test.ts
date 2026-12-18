@@ -216,7 +216,6 @@ test('roteia render_canvas para gráficos, diagramas, fluxogramas, plotagem, log
     assert.equal(decision.profile, 'agent', prompt);
   }
 
-  // card visual deve rotear exclusivamente para render_canvas (sem colidir com create_embed)
   const cardVisual = routeRequest('monta um card visual de perfil gamer');
   assert.deepEqual(cardVisual.tools, ['render_canvas']);
 });
@@ -335,7 +334,6 @@ test('evita falsos positivos comuns em termos ambiguos', () => {
   const whatDayToday = routeRequest('que dia é hoje?');
   assert.deepEqual(whatDayToday.tools, []);
 
-  // Falsos positivos visuais comuns em português e código
   const nonVisualCases = [
     'fala logo o resultado',
     'penso, logo existo',
@@ -364,7 +362,6 @@ test('mantem latencia media sub-milissegundo por roteamento', () => {
     'qual a melhor arquitetura para um sistema distribuído?',
   ];
 
-  // Warm-up
   for (const s of samples) {
     routeRequest(s);
   }

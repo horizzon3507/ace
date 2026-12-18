@@ -1,4 +1,5 @@
 import { logAiWarn, shortModelName } from '../metrics.js';
+import { parseToolJson } from './tool-json.js';
 import type { AiPool } from './pool.js';
 import type {
   AiConfig,
@@ -145,13 +146,9 @@ function tryParseInlineJson(raw: string): unknown {
     trimmed = fenced[1].trim();
   }
   try {
-    return JSON.parse(trimmed);
+    return parseToolJson(trimmed);
   } catch {
-    try {
-      return JSON.parse(trimmed.replace(/,\s*([}\]])/g, '$1'));
-    } catch {
-      return undefined;
-    }
+    return undefined;
   }
 }
 
@@ -254,7 +251,6 @@ function extractInlineToolCalls(content: string): {
     return { content, toolCalls: [] };
   }
 
-  // 1) Blocos explícitos <tool_call>{...}</tool_call>
   if (trimmed.includes('<tool_call')) {
     const recovered: ToolCall[] = [];
     const strippedRanges: Array<{ readonly start: number; readonly end: number }> = [];
@@ -284,7 +280,6 @@ function extractInlineToolCalls(content: string): {
     }
   }
 
-  // 2) JSON puro ou único bloco fenced JSON sem prosa ao redor
   const fenced = STANDALONE_FENCE_RE.exec(trimmed);
   const candidate = fenced?.[1] ? fenced[1].trim() : trimmed;
   if (candidate.startsWith('{') || candidate.startsWith('[')) {

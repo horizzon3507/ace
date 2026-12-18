@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { canvasTool, renderCanvasImage } from '../src/ai/tools/canvas.js';
+import { canvasTool } from '../src/ai/tools/canvas-tool.js';
+import { renderCanvasImage } from '../src/ai/tools/canvas.js';
 import { evaluateMath, preparePlot } from '../src/ai/tools/calc.js';
 import { diagramLayers } from '../src/ai/tools/canvas/diagram.js';
-import { wrapText } from '../src/ai/tools/canvas/shared.js';
+import { normalizeCanvasArgs } from '../src/ai/tools/canvas/normalize.js';
+import { resolveColor, wrapText } from '../src/ai/tools/canvas/shared.js';
 import type { AiConfig, ToolExecutionContext } from '../src/ai/types.js';
 
 function readPngDimensions(bytes: Uint8Array): { width: number; height: number } {
@@ -17,7 +19,6 @@ function readPngDimensions(bytes: Uint8Array): { width: number; height: number }
 
 function assertValidPng(bytes: Uint8Array, expectedWidth?: number, expectedHeight?: number): void {
   assert.ok(bytes.byteLength > 100, `PNG muito pequeno: ${bytes.byteLength} bytes`);
-  // Assinatura PNG: 89 50 4E 47 0D 0A 1A 0A
   assert.deepEqual([...bytes.slice(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const { width: w, height: h } = readPngDimensions(bytes);
   if (expectedWidth !== undefined) assert.equal(w, expectedWidth);
@@ -60,6 +61,18 @@ const dummyCtx: ToolExecutionContext = {
 };
 
 describe('render_canvas (yuzuha/canvas)', () => {
+  it('mantém o alinhamento de colunas mistas e não confunde chaves herdadas com modos ou cores', () => {
+    const { args } = normalizeCanvasArgs({
+      mode: 'table',
+      columns: ['Nome', { label: 'Quantidade', key: 'qtd', align: 'right' }],
+      rows: [{ Nome: 'Vendas', qtd: 42 }],
+    });
+    assert.deepEqual(args.rows, [['Vendas', '42']]);
+    assert.equal((args.align as string[])[1], 'right');
+    assert.equal(resolveColor('constructor', '#123456'), '#123456');
+    assert.equal(normalizeCanvasArgs({ mode: 'constructor' }).mode, 'constructor');
+  });
+
   it('renderiza todos os tipos de gráfico (bar, horizontal_bar, line, area, pie, donut, radar, scatter)', async () => {
     const types = ['bar', 'horizontal_bar', 'line', 'area', 'pie', 'donut', 'radar'] as const;
     for (const chartType of types) {
@@ -138,7 +151,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
       assertValidPng(res.files![0]!.data, 1080, 620);
     }
 
-    // Timeline via layout alias + steps com muitos marcos
     const timelineRes = await renderCanvasImage({
       layout: 'timeline',
       title: 'História da Web',
@@ -208,7 +220,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal(cardRes.ok, true, cardRes.error);
     assertValidPng(cardRes.files![0]!.data, 860, 480);
 
-    // Card grande com metrics + pairs + bullets + sections deve auto-expandir acima de 480px
     const tallCard = await renderCanvasImage({
       title: 'Relatório Trimestral de Infraestrutura',
       subtitle: 'Resumo completo sem corte vertical',
@@ -243,7 +254,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal(tallDims.width, 860);
     assert.ok(tallDims.height > 480, `esperava auto-expansão > 480, recebeu ${tallDims.height}`);
 
-    // Tabela com muitas linhas deve auto-expandir
     const manyRows = Array.from({ length: 18 }, (_, i) => [
       `Serviço ${i + 1}`,
       `Descrição detalhada do componente ${i + 1} operando em alta disponibilidade`,
@@ -260,7 +270,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
   });
 
   it('normaliza aliases top-level, {label, value}, strings numéricas e infere mode automaticamente', async () => {
-    // 1. Chart inferido com labels + values + aliases pt-BR e strings numéricas
     const chartPtBr = await renderCanvasImage({
       type: 'barras',
       title: 'Receita Mensal',
@@ -273,7 +282,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal((chartPtBr.data as { mode: string }).mode, 'chart');
     assertValidPng(chartPtBr.files![0]!.data);
 
-    // 2. Chart pizza/rosca/linha/dispersao/horizontal/area aliases + {name, value}
     for (const alias of ['pizza', 'rosca', 'linha', 'linhas', 'area', 'horizontal'] as const) {
       const res = await renderCanvasImage({
         type: alias,
@@ -299,7 +307,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal(scatterAlias.ok, true, scatterAlias.error);
     assertValidPng(scatterAlias.files![0]!.data);
 
-    // 3. Chart via labels + series (com data interno ao invés de values)
     const seriesChart = await renderCanvasImage({
       labels: ['S1', 'S2', 'S3'],
       series: [
@@ -311,7 +318,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal((seriesChart.data as { mode: string }).mode, 'chart');
     assertValidPng(seriesChart.files![0]!.data);
 
-    // 4. Chart via nested container { chart: { ... } } e mapa objeto { A: 10, B: 20 }
     const nestedChart = await renderCanvasImage({
       chart: {
         chartType: 'rosca',
@@ -322,7 +328,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal(nestedChart.ok, true, nestedChart.error);
     assertValidPng(nestedChart.files![0]!.data);
 
-    // 5. Diagram inferido com steps em string simples
     const diagramSteps = await renderCanvasImage({
       title: 'Pipeline CI',
       steps: ['Lint', 'Build', 'Tests', 'Deploy'],
@@ -331,7 +336,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal((diagramSteps.data as { mode: string }).mode, 'diagram');
     assertValidPng(diagramSteps.files![0]!.data);
 
-    // 6. Table inferida via columns + object rows
     const tableObjRows = await renderCanvasImage({
       columns: ['Linguagem', 'Nota'],
       rows: [
@@ -343,7 +347,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal((tableObjRows.data as { mode: string }).mode, 'table');
     assertValidPng(tableObjRows.files![0]!.data);
 
-    // 7. Math plot inferido via fn string + snake_case bounds
     const mathFn = await renderCanvasImage({
       fn: 'x^2 - 2*x + 1',
       x_min: '-4',
@@ -353,7 +356,6 @@ describe('render_canvas (yuzuha/canvas)', () => {
     assert.equal((mathFn.data as { mode: string }).mode, 'math_plot');
     assertValidPng(mathFn.files![0]!.data);
 
-    // 8. Freeform inferido via shapes/commands/elements/draw
     const freeformAlias = await renderCanvasImage({
       shapes: [
         { type: 'roundRect', x: 40, y: 40, width: 200, height: 100, fill: ['#6366f1', '#ec4899'] },

@@ -16,6 +16,30 @@ const CLEF_CACHE_TTL_MS = 120_000;
 const CLEF_CACHE_MAX = 256;
 const CLEF_MAX_INPUT_CHARS = 800;
 
+const CLEF_QUESTIONS = {
+  tier: {
+    type: 'choice',
+    instructions: 'Classifique a complexidade e o tamanho ideal de resposta para a mensagem do usuário.',
+    criteria: {
+      ultra_fast: 'saudação, reação, papo casual curtíssimo, zoeira rápida ou fato simples de 1 frase',
+      fast: 'opinião, recomendação, comparação curta, dúvida técnica comum, explicação média ou conversa normal',
+      deep: 'análise profunda, arquitetura complexa, comparação detalhada com tradeoffs, código extenso ou pesquisa aprofundada',
+    },
+  },
+  canvas: {
+    type: 'noul',
+    instructions: 'O usuário pediu para gerar, criar ou desenhar uma imagem, gráfico, diagrama, fluxograma, ilustração, mapa visual, plotagem matemática ou mostrar algo visualmente em imagem?',
+  },
+  web: {
+    type: 'noul',
+    instructions: 'A mensagem exige pesquisa na web, notícias recentes, fatos atuais ou fontes externas?',
+  },
+  embed: {
+    type: 'noul',
+    instructions: 'O usuário pediu explicitamente um embed ou cartão formatado do Fluxer/Discord?',
+  },
+};
+
 const CANVAS_THRESHOLD = 0.65;
 const WEB_THRESHOLD = 0.72;
 const EMBED_THRESHOLD = 0.75;
@@ -26,11 +50,11 @@ const TRIVIAL_GREETING_RE =
   /^(?:oi+|ol[aá]+|e\s*ai|eai|salve|fala|opa|blz|beleza|bom\s+dia|boa\s+tarde|boa\s+noite|valeu|obrigad[oa]|tmj|suave|eae)[!?. ,\w]{0,14}$/i;
 
 type CacheEntry = {
-  readonly value: ClefClassification;
+  readonly value: Promise<ClefClassification | null>;
   readonly expiresAt: number;
 };
 
-const clefCache = new Map<string, CacheEntry>();
+let clefCaches = new WeakMap<AiPool, Map<string, CacheEntry>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -104,61 +128,33 @@ export async function classifyWithClef(
 
   const nowMs = options?.now?.() ?? Date.now();
   const cacheKey = `${config.classifierModel}:${trimmed.toLowerCase()}`;
-  const cached = clefCache.get(cacheKey);
+  let cache = clefCaches.get(pool);
+  if (!cache) {
+    cache = new Map();
+    clefCaches.set(pool, cache);
+  }
+  const cached = cache.get(cacheKey);
   if (cached && nowMs < cached.expiresAt) {
-    return { ...cached.value, latencyMs: 0, cached: true };
+    const value = await cached.value;
+    return value && { ...value, latencyMs: 0, cached: true };
   }
 
-  try {
-    const res = await pool.runNative(
-      config.classifierModel,
-      {
-        model: clefSelectorFromModel(config.classifierModel),
-        state: trimmed,
-        questions: {
-          tier: {
-            type: 'choice',
-            instructions:
-              'Classifique a complexidade e o tamanho ideal de resposta para a mensagem do usuário.',
-            criteria: {
-              ultra_fast:
-                'saudação, reação, papo casual curtíssimo, zoeira rápida ou fato simples de 1 frase',
-              fast: 'opinião, recomendação, comparação curta, dúvida técnica comum, explicação média ou conversa normal',
-              deep: 'análise profunda, arquitetura complexa, comparação detalhada com tradeoffs, código extenso ou pesquisa aprofundada',
-            },
-          },
-          canvas: {
-            type: 'noul',
-            instructions:
-              'O usuário pediu para gerar, criar ou desenhar uma imagem, gráfico, diagrama, fluxograma, ilustração, mapa visual, plotagem matemática ou mostrar algo visualmente em imagem?',
-          },
-          web: {
-            type: 'noul',
-            instructions:
-              'A mensagem exige pesquisa na web, notícias recentes, fatos atuais ou fontes externas?',
-          },
-          embed: {
-            type: 'noul',
-            instructions:
-              'O usuário pediu explicitamente um embed ou cartão formatado do Fluxer/Discord?',
-          },
-        },
-      },
-      { timeoutMs: options?.timeoutMs ?? CLEF_TIMEOUT_MS },
-    );
+  const value = pool.runNative(
+    config.classifierModel,
+    { model: clefSelectorFromModel(config.classifierModel), state: trimmed, questions: CLEF_QUESTIONS },
+    { timeoutMs: options?.timeoutMs ?? CLEF_TIMEOUT_MS },
+  ).then(res => parseClefEnvelope(res.raw, res.latencyMs), () => null);
 
-    const parsed = parseClefEnvelope(res.raw, res.latencyMs);
-    if (!parsed) return null;
-
-    if (clefCache.size >= CLEF_CACHE_MAX) {
-      const oldest = clefCache.keys().next().value;
-      if (oldest !== undefined) clefCache.delete(oldest);
-    }
-    clefCache.set(cacheKey, { value: parsed, expiresAt: nowMs + CLEF_CACHE_TTL_MS });
-    return parsed;
-  } catch {
-    return null;
+  if (cached) cache.delete(cacheKey);
+  if (cache.size >= CLEF_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
   }
+  const entry = { value, expiresAt: nowMs + CLEF_CACHE_TTL_MS };
+  cache.set(cacheKey, entry);
+  const result = await value;
+  if (!result && cache.get(cacheKey) === entry) cache.delete(cacheKey);
+  return result;
 }
 
 export function mergeRouteWithClef(
@@ -215,5 +211,5 @@ export function mergeRouteWithClef(
 }
 
 export function resetClefCache(): void {
-  clefCache.clear();
+  clefCaches = new WeakMap();
 }

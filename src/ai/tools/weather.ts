@@ -268,6 +268,7 @@ async function fetchJson<T>(url: string, ctx: ToolExecutionContext): Promise<T> 
     signal: AbortSignal.timeout(ctx.config.toolTimeoutMs),
   });
   if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
     throw new Error(`HTTP ${response.status}`);
   }
   return (await response.json()) as T;

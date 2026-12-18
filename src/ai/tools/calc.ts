@@ -621,7 +621,7 @@ class MathParser {
       throw new Error(`Função desconhecida: "${name}".`);
     }
 
-    this.consume(); // '('
+    this.consume();
     this.parenDepth += 1;
     if (this.parenDepth > MAX_PAREN_DEPTH) {
       throw new Error(`Profundidade máxima de parênteses (${MAX_PAREN_DEPTH}) excedida.`);
@@ -643,7 +643,7 @@ class MathParser {
     if (this.peek().type !== 'rparen') {
       throw new Error(`Parêntese não fechado na chamada de "${name}".`);
     }
-    this.consume(); // ')'
+    this.consume();
     this.parenDepth -= 1;
 
     if (args.length < spec.minArgs || args.length > spec.maxArgs) {
@@ -720,12 +720,10 @@ type TemperatureUnitSpec = {
 type UnitSpec = LinearUnitSpec | TemperatureUnitSpec;
 
 const UNIT_SPECS: readonly (UnitSpec & { readonly aliases: readonly string[] })[] = [
-  // Temperatura
   { code: 'c', label: '°C', category: 'temperature', aliases: ['c', '°c', 'ºc', 'celsius'] },
   { code: 'f', label: '°F', category: 'temperature', aliases: ['f', '°f', 'ºf', 'fahrenheit'] },
   { code: 'k', label: 'K', category: 'temperature', aliases: ['k', 'kelvin'] },
 
-  // Comprimento (base: m)
   { code: 'mm', label: 'mm', category: 'length', toBase: 0.001, aliases: ['mm', 'milimetro', 'milimetros'] },
   { code: 'cm', label: 'cm', category: 'length', toBase: 0.01, aliases: ['cm', 'centimetro', 'centimetros'] },
   { code: 'm', label: 'm', category: 'length', toBase: 1, aliases: ['m', 'metro', 'metros', 'meter', 'meters'] },
@@ -735,7 +733,6 @@ const UNIT_SPECS: readonly (UnitSpec & { readonly aliases: readonly string[] })[
   { code: 'yd', label: 'yd', category: 'length', toBase: 0.9144, aliases: ['yd', 'yard', 'yards', 'jarda', 'jardas'] },
   { code: 'mi', label: 'mi', category: 'length', toBase: 1609.344, aliases: ['mi', 'mile', 'miles', 'milha', 'milhas'] },
 
-  // Massa (base: g)
   { code: 'mg', label: 'mg', category: 'mass', toBase: 0.001, aliases: ['mg', 'miligrama', 'miligramas'] },
   { code: 'g', label: 'g', category: 'mass', toBase: 1, aliases: ['g', 'grama', 'gramas', 'gram', 'grams'] },
   { code: 'kg', label: 'kg', category: 'mass', toBase: 1000, aliases: ['kg', 'quilo', 'quilos', 'quilograma', 'quilogramas', 'kilogram', 'kilograms'] },
@@ -743,14 +740,12 @@ const UNIT_SPECS: readonly (UnitSpec & { readonly aliases: readonly string[] })[
   { code: 'oz', label: 'oz', category: 'mass', toBase: 28.349523125, aliases: ['oz', 'ounce', 'ounces', 'onca', 'oncas'] },
   { code: 'lb', label: 'lb', category: 'mass', toBase: 453.59237, aliases: ['lb', 'lbs', 'pound', 'pounds', 'libra', 'libras'] },
 
-  // Tempo (base: s)
   { code: 'ms', label: 'ms', category: 'time', toBase: 0.001, aliases: ['ms', 'milissegundo', 'milissegundos'] },
   { code: 's', label: 's', category: 'time', toBase: 1, aliases: ['s', 'sec', 'secs', 'seg', 'segundo', 'segundos', 'second', 'seconds'] },
   { code: 'min', label: 'min', category: 'time', toBase: 60, aliases: ['min', 'mins', 'minuto', 'minutos', 'minute', 'minutes'] },
   { code: 'h', label: 'h', category: 'time', toBase: 3600, aliases: ['h', 'hr', 'hrs', 'hora', 'horas', 'hour', 'hours'] },
   { code: 'd', label: 'd', category: 'time', toBase: 86400, aliases: ['d', 'dia', 'dias', 'day', 'days'] },
 
-  // Dados (base: b, potência de 1024)
   { code: 'b', label: 'B', category: 'data', toBase: 1, aliases: ['b', 'byte', 'bytes'] },
   { code: 'kb', label: 'KB', category: 'data', toBase: 1024, aliases: ['kb', 'kilobyte', 'kilobytes'] },
   { code: 'mb', label: 'MB', category: 'data', toBase: 1024 ** 2, aliases: ['mb', 'megabyte', 'megabytes'] },

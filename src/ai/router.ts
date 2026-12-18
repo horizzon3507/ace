@@ -9,7 +9,6 @@ const URL_RE = /\bhttps?:\/\/[a-z0-9.-]+[^\s<>]*/i;
 const URL_GLOBAL_RE = /\bhttps?:\/\/[a-z0-9.-]+[^\s<>]*/gi;
 const FULL_DATE_RE = /\b(?:\d{4}-\d{1,2}-\d{1,2}|(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])\/\d{2,4}|24\/7)\b/g;
 
-// --- Tool detection regexes (pre-compiled, deterministic, 0ms) ---
 
 const CREATE_EMBED_RE =
   /\b(?:embeds?|(?:cartao|card)\s+(?:formatado|rico)|(?:cria|criar|crie|faz|faca|fazer|monta|montar|monte)\s+(?:um\s+)?(?:embed|cartao\s+formatado|card\s+formatado))\b/;
@@ -76,7 +75,6 @@ const DATE_TIME_NOW_RE =
 const WEB_SEARCH_NOVO_RE = /\bnov[oa]s?\b/;
 const NON_SEARCH_NOVO_RE = /\b(?:sou\s+novo|novo\s+(?:aqui|por\s+aqui|embed)|de\s+novo)\b/;
 
-// --- Profile classification regexes ---
 
 const DEEP_TOOL_RE =
   /\b(?:compare|comparar|comparacao|comparativo|analis[ae]r?\s+(?:detalhadamente|profundamente|a\s+fundo)|analise\s+(?:detalhada|profunda|completa|comparativa)|pesquisa\s+(?:completa|aprofundada|detalhada|profunda)|relatorio)\b/;

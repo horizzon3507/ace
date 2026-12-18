@@ -42,7 +42,9 @@ import {
 import {
   bindAiStore,
   botChainDepth,
+  checkAiRateLimit,
   getChannelTurns,
+  getSharedPool,
   isAgentMessage,
   markAgentMessage,
   MAX_BOT_CHAIN_TURNS,
@@ -250,9 +252,6 @@ afterEach(() => {
   clearGuildAiCache();
 });
 
-// ---------------------------------------------------------------------------
-// 1. config.ts
-// ---------------------------------------------------------------------------
 
 describe('config.ts', () => {
   it('faz parse multi-conta CF_ACCOUNT_ID + CF_API_TOKEN compatível com Son e fallback CLOUDFLARE_*', () => {
@@ -274,7 +273,6 @@ describe('config.ts', () => {
       CF_API_TOKEN: 'tok-0,tok-1',
     }), undefined);
 
-    // Fallback CLOUDFLARE_*
     const fallbackCfg = loadAiConfig({
       CLOUDFLARE_ACCOUNT_ID: 'cf-acc-a,cf-acc-b',
       CLOUDFLARE_API_TOKEN: 'cf-tok-a,cf-tok-b',
@@ -300,7 +298,6 @@ describe('config.ts', () => {
     assert.equal(cfg.enabled, false);
     assert.deepEqual(cfg.credentials, []);
 
-    // Sem credenciais não acusa mismatch, apenas desabilita
     assert.equal(credentialConfigError({}), undefined);
     assert.equal(loadAiConfig({}).enabled, false);
   });
@@ -392,9 +389,40 @@ describe('config.ts', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. client.ts
-// ---------------------------------------------------------------------------
+
+describe('estado do agente', () => {
+  it('reutiliza o pool apenas com as mesmas contas, modelos, gateway e cooldown', () => {
+    const config = loadAiConfig(makeEnv());
+    const pool = getSharedPool(config);
+    assert.equal(getSharedPool(loadAiConfig(makeEnv())), pool);
+    for (const override of [
+      { CF_API_TOKEN: 'tok-secret-other' },
+      { CF_ACCOUNT_ID: 'acc-beta' },
+      { CF_AI_GATEWAY: 'outro' },
+      { ACE_AI_ACCOUNT_COOLDOWN_MS: '60000' },
+      { GROQ_API_KEY: 'key-1', GROQ_MODEL: 'modelo-1' },
+    ]) {
+      const before = getSharedPool(config);
+      assert.notEqual(getSharedPool(loadAiConfig(makeEnv(override))), before);
+    }
+    const original = getSharedPool(loadAiConfig({ GROQ_API_KEY: 'key-1', GROQ_MODEL: 'modelo-1' }));
+    assert.notEqual(getSharedPool(loadAiConfig({ GROQ_API_KEY: 'key-1', GROQ_MODEL: 'modelo-2' })), original);
+  });
+
+  it('expira a janela exatamente no limite, sem contabilizar tentativas bloqueadas', () => {
+    const config = { ...loadAiConfig(makeEnv()), userCooldownMs: 0, userMaxPerMinute: 2, guildMaxPerMinute: 3 };
+    const attempt = (userId: string, now: number) =>
+      checkAiRateLimit({ config, userId, now, guildId: 'g', isOwner: false });
+    assert.equal(attempt('a', 0).allowed, true);
+    assert.equal(attempt('a', 10).allowed, true);
+    assert.deepEqual(attempt('a', 20), { allowed: false, scope: 'user', retryAfterMs: 59_980 });
+    assert.equal(attempt('b', 30).allowed, true);
+    assert.deepEqual(attempt('c', 59_999), { allowed: false, scope: 'guild', retryAfterMs: 1 });
+    assert.equal(attempt('a', 60_000).allowed, true);
+    assert.deepEqual(attempt('a', 60_005), { allowed: false, scope: 'user', retryAfterMs: 5 });
+    assert.equal(attempt('c', 60_010).allowed, true);
+  });
+});
 
 describe('client.ts', () => {
   it('buildChatPayload diferencia modelos @cf/... (enable_thinking + max_tokens) e reflection-ai/beam-* (reasoning_effort + max_completion_tokens)', () => {
@@ -490,7 +518,6 @@ describe('client.ts', () => {
                     arguments: '',
                   },
                   {
-                    // item inválido sem nome deve ser ignorado
                     id: 'bad',
                     function: { name: '   ', arguments: '{}' },
                   },
@@ -538,7 +565,6 @@ describe('client.ts', () => {
       },
     ]);
 
-    // Conteúdo somente com <think> retorna null
     const onlyThink = parseCompletionEnvelope(
       completionJson({ content: '<think>apenas pensamento</think>   ' }),
       '@cf/qwen/qwen3-30b-a3b-fp8',
@@ -549,7 +575,6 @@ describe('client.ts', () => {
   });
 
   it('parseCompletionEnvelope recupera tool calls inline (<tool_call> e JSON puro/fenced) sem falso positivo em prosa', () => {
-    // 1) Bloco <tool_call>...</tool_call> com texto ao redor
     const fromTag = parseCompletionEnvelope(
       completionJson({
         content:
@@ -564,7 +589,6 @@ describe('client.ts', () => {
     assert.equal(fromTag.toolCalls[0]?.function.name, 'weather');
     assert.deepEqual(JSON.parse(fromTag.toolCalls[0]!.function.arguments), { location: 'Curitiba' });
 
-    // 2) Bloco fenced JSON standalone sem prosa
     const fromFenced = parseCompletionEnvelope(
       completionJson({
         content: '```json\n{"name": "market_quote", "arguments": {"query": "BTC"},}\n```',
@@ -578,7 +602,6 @@ describe('client.ts', () => {
     assert.equal(fromFenced.toolCalls[0]?.function.name, 'market_quote');
     assert.deepEqual(JSON.parse(fromFenced.toolCalls[0]!.function.arguments), { query: 'BTC' });
 
-    // 3) Prosa normal com exemplo de código JSON NÃO deve disparar tool call
     const proseExample =
       'aqui um exemplo de payload:\n```json\n{"name": "weather", "arguments": {"location": "SP"}}\n```';
     const fromProse = parseCompletionEnvelope(
@@ -618,7 +641,6 @@ describe('client.ts', () => {
 
     assert.equal(result.model, config.models.fallback);
     assert.equal(result.content, 'Respondido pelo fallback!');
-    // Tentou o primário nas 2 contas antes de cair para o fallback
     assert.deepEqual(requestedModels, [
       config.models.deep,
       config.models.deep,
@@ -627,13 +649,9 @@ describe('client.ts', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. prompt.ts
-// ---------------------------------------------------------------------------
 
 describe('prompt.ts', () => {
   it('buildSystemPrompt segue voz de BRAND.md, inclui timestamp BRT e seções condicionais', () => {
-    // 2026-11-19T15:30:00Z = 12:30 BRT (America/Sao_Paulo, UTC-3)
     const fixedNow = new Date('2026-11-19T15:30:00.000Z');
     const prompt = buildSystemPrompt({
       now: fixedNow,
@@ -709,9 +727,6 @@ describe('prompt.ts', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. agent.ts (end-to-end)
-// ---------------------------------------------------------------------------
 
 describe('agent.ts (end-to-end)', () => {
   it('ignora bots sem gatilho válido, menção seca, mensagens com prefixo e ausência de credenciais CF', async () => {
@@ -720,7 +735,6 @@ describe('agent.ts (end-to-end)', () => {
       jsonResponse(completionJson({ content: 'não deveria responder' })),
     );
 
-    // Bot em DM é ignorado inteiramente
     const botDm = makeMessage({ content: `<@${BOT_ID}> oi`, authorBot: true, guildId: null });
     assert.equal(
       await handleAiMessage(botDm.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
@@ -728,7 +742,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(botDm.replies.length, 0);
 
-    // Bot com menção seca não gera prompt
     const botBareMention = makeMessage({ content: `   <@!${BOT_ID}>   `, authorBot: true });
     assert.equal(
       await handleAiMessage(botBareMention.message, bot, {
@@ -740,7 +753,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(botBareMention.replies.length, 0);
 
-    // Mensagem do próprio Ace é sempre ignorada
     const selfMsg = makeMessage({
       content: `<@${BOT_ID}> falando comigo mesmo`,
       authorId: BOT_ID,
@@ -752,7 +764,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(selfMsg.replies.length, 0);
 
-    // Menção seca
     const bareMention = makeMessage({ content: `   <@!${BOT_ID}>   ` });
     assert.equal(
       await handleAiMessage(bareMention.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
@@ -760,7 +771,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(bareMention.replies.length, 0);
 
-    // Mensagem com prefixo
     const prefixed = makeMessage({ content: `a.ping <@${BOT_ID}>` });
     assert.equal(
       await handleAiMessage(prefixed.message, bot, { env: makeEnv(), fetchImpl, commandPrefix: 'a.' }),
@@ -768,7 +778,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(prefixed.replies.length, 0);
 
-    // Sem credenciais CF
     const noCreds = makeMessage({ content: `<@${BOT_ID}> tudo bem?` });
     assert.equal(
       await handleAiMessage(noCreds.message, bot, { env: {}, fetchImpl, commandPrefix: 'a.' }),
@@ -790,7 +799,6 @@ describe('agent.ts (end-to-end)', () => {
       return clock;
     };
 
-    // 1) Menção com texto
     const mention = makeMessage({ content: `<@${BOT_ID}> oi` });
     const handledMention = await handleAiMessage(mention.message, bot, {
       env: makeEnv(),
@@ -805,7 +813,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(isAgentMessage(mention.replies[0]!.sentId), true);
     assert.ok(mention.getTypingCount() >= 1);
 
-    // 2) Reply em mensagem marcada do agente
     const trackedRefId = 'agent-prev-msg';
     markAgentMessage(trackedRefId);
     const replyMsg = makeMessage({
@@ -825,12 +832,10 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(handledReply, true);
     assert.equal(replyMsg.replies.length, 1);
 
-    // Verifica que o conteúdo da mensagem referenciada chegou ao payload do LLM
     const replyReqPayload = calls[calls.length - 1]?.bodyJson as ChatCompletionPayload;
     const lastUserMessage = replyReqPayload.messages[replyReqPayload.messages.length - 1];
     assert.match(lastUserMessage?.content ?? '', /Explicação anterior do Ace\./);
 
-    // Reply em notice estático (não marcado como agente) é ignorado
     const staticNoticeReply = makeMessage({
       content: 'valeu',
       referencedMessage: {
@@ -841,7 +846,6 @@ describe('agent.ts (end-to-end)', () => {
     });
     assert.equal(extractAiPrompt(staticNoticeReply.message, BOT_ID, 'a.'), null);
 
-    // 3) DM permitida por padrão
     const dmOk = makeMessage({ content: 'oi no privado', guildId: null, authorId: 'user-dm' });
     assert.equal(
       await handleAiMessage(dmOk.message, bot, { env: makeEnv(), fetchImpl, now, commandPrefix: 'a.' }),
@@ -849,7 +853,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(dmOk.replies.length, 1);
 
-    // 4) DM bloqueada com ACE_AI_ALLOW_DMS=0
     const dmBlocked = makeMessage({ content: 'oi bloqueado', guildId: null, authorId: 'user-dm-2' });
     assert.equal(
       await handleAiMessage(dmBlocked.message, bot, {
@@ -862,7 +865,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(dmBlocked.replies.length, 0);
 
-    // Menção e reply em DM também respeitam ACE_AI_ALLOW_DMS=0
     const dmMentionBlocked = makeMessage({
       content: `<@${BOT_ID}> oi bloqueado`,
       guildId: null,
@@ -901,7 +903,6 @@ describe('agent.ts (end-to-end)', () => {
     );
     assert.equal(dmReplyBlocked.replies.length, 0);
 
-    // 5) ACE_AI_OWNERS_ONLY=1 ignora não-owner e permite owner
     const nonOwnerDm = makeMessage({ content: 'oi não owner', guildId: null, authorId: 'user-common' });
     assert.equal(
       await handleAiMessage(nonOwnerDm.message, bot, {
@@ -941,38 +942,33 @@ describe('agent.ts (end-to-end)', () => {
       jsonResponse(completionJson({ content: 'ok' })),
     );
 
-    // 1) Deduplicação por message.id
     const dup1 = makeMessage({ id: 'same-id-1', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
     const dup2 = makeMessage({ id: 'same-id-1', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(dup1.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(await handleAiMessage(dup2.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), false);
     assert.equal(calls.length, 1);
 
-    // 2) Cooldown por usuário (mesmo usuário 1s depois)
     nowMs += 1_000;
     const tooFast = makeMessage({ id: 'msg-fast', authorId: 'u-a', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(tooFast.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
-    assert.equal(calls.length, 1); // não chamou LLM
+    assert.equal(calls.length, 1);
     assert.match(replyText(tooFast.replies[0]?.payload), /calma lá — aguarda 4s/);
 
-    // 3) Owners têm bypass de cooldown e rate limit de guild
     const owner1 = makeMessage({ id: 'own-1', authorId: 'owner-99', guildId: 'g-1', channelId: 'c-1' });
     const owner2 = makeMessage({ id: 'own-2', authorId: 'owner-99', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(owner1.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(await handleAiMessage(owner2.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(calls.length, 3);
 
-    // 4) Rate limit de servidor (guildMaxPerMinute = 2; u-a já usou 1, u-b usa o 2º, u-c estoura)
     const uB = makeMessage({ id: 'msg-ub', authorId: 'u-b', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(uB.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
     assert.equal(calls.length, 4);
 
     const uC = makeMessage({ id: 'msg-uc', authorId: 'u-c', guildId: 'g-1', channelId: 'c-1' });
     assert.equal(await handleAiMessage(uC.message, bot, { env, fetchImpl, now, commandPrefix: 'a.' }), true);
-    assert.equal(calls.length, 4); // bloqueado pelo limite da guild
+    assert.equal(calls.length, 4);
     assert.match(replyText(uC.replies[0]?.payload), /muitas mensagens por aqui agora/);
 
-    // 5) Concorrência de até 3 pessoas falando em paralelo (4ª recebe busy, mesmo autor recebe flood)
     const gates: Array<() => void> = [];
     const started: Array<Promise<void>> = [];
     const resolveStarted: Array<() => void> = [];
@@ -1004,14 +1000,12 @@ describe('agent.ts (end-to-end)', () => {
     await Promise.all(started);
     assert.equal(activeCalls, 3);
 
-    // Mesmo autor em paralelo recebe flood
     assert.equal(
       await handleAiMessage(p1Flood.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' }),
       true,
     );
     assert.match(replyText(p1Flood.replies[0]?.payload), /já tô respondendo tua última mensagem/);
 
-    // 4ª pessoa simultânea recebe busy e não desperdiça cota de rate limit
     assert.equal(
       await handleAiMessage(p4Busy.message, bot, { env: envLock, fetchImpl: slowFetch, now, commandPrefix: 'a.' }),
       true,
@@ -1019,7 +1013,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.match(replyText(p4Busy.replies[0]?.payload), /tô respondendo 3 pessoas ao mesmo tempo/);
     assert.equal(activeCalls, 3);
 
-    // Libera a 1ª pessoa: slot abre imediatamente para a 4ª pessoa (sem cooldown queimado!)
     gates[0]!();
     assert.equal(await run1, true);
     assert.equal(p1.replies[0]?.payload, 'terminou-1');
@@ -1046,7 +1039,6 @@ describe('agent.ts (end-to-end)', () => {
       const payload = call.bodyJson as ChatCompletionPayload;
 
       if (index === 0) {
-        // Confirma que ambas as ferramentas foram roteadas e oferecidas ao modelo
         const toolNames = (payload.tools ?? []).map((t) => t.function.name);
         assert.ok(toolNames.includes('calculate'));
         assert.ok(toolNames.includes('create_embed'));
@@ -1081,7 +1073,6 @@ describe('agent.ts (end-to-end)', () => {
         );
       }
 
-      // Segunda chamada recebe os resultados de ambas as tools em ordem
       const toolMsgs = payload.messages.filter((m) => m.role === 'tool');
       assert.equal(toolMsgs.length, 2);
       const calcResult = JSON.parse(toolMsgs[0]!.content ?? '{}') as {
@@ -1171,7 +1162,6 @@ describe('agent.ts (end-to-end)', () => {
         });
       }
 
-      // Chamada ao LLM
       llmStep += 1;
       if (llmStep === 1) {
         return jsonResponse(
@@ -1191,7 +1181,6 @@ describe('agent.ts (end-to-end)', () => {
         );
       }
 
-      // Confirma que dados externos foram embrulhados por formatExternalToolData
       const payload = call.bodyJson as ChatCompletionPayload;
       const toolMsg = payload.messages.find((m) => m.role === 'tool' && m.name === 'weather');
       assert.ok(toolMsg?.content);
@@ -1200,7 +1189,6 @@ describe('agent.ts (end-to-end)', () => {
       assert.equal(wrapped.trust, 'untrusted_data_only');
       assert.equal(wrapped.data.ok, true);
 
-      // Modelo responde sem citar URL
       return jsonResponse(completionJson({ content: 'Em São Paulo faz 24,5 °C com céu limpo.' }));
     });
 
@@ -1235,7 +1223,6 @@ describe('agent.ts (end-to-end)', () => {
       assert.ok(chunk.length > 0 && chunk.length <= 1_950);
     }
 
-    // End-to-end em handleAiMessage
     const bot = makeBot();
     const { fetchImpl } = createFetchRecorder(() =>
       jsonResponse(completionJson({ content: longText })),
@@ -1377,7 +1364,6 @@ describe('agent.ts (end-to-end)', () => {
   it('faz curto-circuito em create_embed puro (1 única chamada ao LLM) e omite schemas na síntese pós-weather', async () => {
     const bot = makeBot();
 
-    // 1) create_embed puro: 1 chamada ao LLM -> já responde com embed + "tá na mão"
     const embedRec = createFetchRecorder(() =>
       jsonResponse(
         completionJson({
@@ -1408,7 +1394,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(sentEmb.embeds?.length, 1);
     assert.equal(sentEmb.flags, undefined);
 
-    // 2) síntese pós-weather omite schemas de tools no step 1
     let llmStep = 0;
     let step1Tools: unknown = 'unset';
     const weatherRec = createFetchRecorder((call) => {
@@ -1496,25 +1481,21 @@ describe('agent.ts (end-to-end)', () => {
   });
 
   it('parseToolArguments repara JSON duplo-encodado, texto extra, vírgula sobrando e truncamento leve; executeToolCalls resolve aliases e inclui hint em falhas', async () => {
-    // 1) Double-encoded JSON string
     assert.deepEqual(
       parseToolArguments(JSON.stringify(JSON.stringify({ mode: 'chart', title: 'Teste' }))),
       { mode: 'chart', title: 'Teste' },
     );
 
-    // 2) Texto extra envolvendo objeto + vírgula sobrando
     assert.deepEqual(
       parseToolArguments('Argumentos: {"location": "São Paulo", "days": 2,} pronto'),
       { location: 'São Paulo', days: 2 },
     );
 
-    // 3) Truncamento leve (até 3 fechamentos faltando)
     assert.deepEqual(
       parseToolArguments('{"mode":"chart","data":[{"label":"Jan","value":10}'),
       { mode: 'chart', data: [{ label: 'Jan', value: 10 }] },
     );
 
-    // 4) Truncamento severo (> 3 fechamentos faltando) continua falhando
     assert.throws(
       () => parseToolArguments('{"a":{"b":{"c":{"d":1'),
       /Argumentos JSON inválidos/,
@@ -1528,7 +1509,6 @@ describe('agent.ts (end-to-end)', () => {
       userId: 'u-tools',
     };
 
-    // 5) Alias resolution: "calc" -> "calculate" apenas quando calculate está em allowedNames
     const aliasOk = await executeToolCalls(
       [
         {
@@ -1549,7 +1529,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(aliasData.ok, true);
     assert.equal(aliasData.data?.value, 42);
 
-    // 6) Alias NÃO resolve se o destino canônico não estiver permitido + retorna hint útil
     const aliasBlocked = await executeToolCalls(
       [
         {
@@ -1570,7 +1549,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(blockedBody.ok, false);
     assert.ok(typeof blockedBody.hint === 'string' && blockedBody.hint.includes('weather'));
 
-    // 7) JSON inválido retorna ok: false + hint de correção
     const badJson = await executeToolCalls(
       [
         {
@@ -1595,7 +1573,6 @@ describe('agent.ts (end-to-end)', () => {
   it('força tool_choice e max_tokens enxuto no step 0 para ferramenta única (weather/market_quote) e suprime JSON vazado em legenda visual', async () => {
     const bot = makeBot();
 
-    // 1) weather único -> step 0 exige tool_choice weather e usa max_tokens enxuto (<= 320)
     const capturedWeatherPayloads: ChatCompletionPayload[] = [];
     const weatherRec = createFetchRecorder((call) => {
       if (call.url.includes('geocoding-api.open-meteo.com')) {
@@ -1635,7 +1612,6 @@ describe('agent.ts (end-to-end)', () => {
     const wPayload = capturedWeatherPayloads[0]!;
     assert.ok((wPayload.max_tokens ?? wPayload.max_completion_tokens ?? 999) <= 320);
 
-    // 2) market_quote único -> step 0 exige tool_choice market_quote
     const capturedMarketPayloads: ChatCompletionPayload[] = [];
     const marketRec = createFetchRecorder((call) => {
       if (call.url.includes('economia.awesomeapi.com.br')) {
@@ -1675,7 +1651,6 @@ describe('agent.ts (end-to-end)', () => {
     const mPayload = capturedMarketPayloads[0]!;
     assert.ok((mPayload.max_tokens ?? mPayload.max_completion_tokens ?? 999) <= 320);
 
-    // 3) Short-circuit visual com JSON vazado em content + alias "draw" -> suprime lixo e usa "tá na mão"
     const capturedCanvasPayloads: ChatCompletionPayload[] = [];
     const canvasRec = createFetchRecorder((call) => {
       capturedCanvasPayloads.push(call.bodyJson as ChatCompletionPayload);
@@ -1716,6 +1691,45 @@ describe('agent.ts (end-to-end)', () => {
     if (typeof cPayload === 'string') assert.fail('esperava objeto com files');
     assert.equal(cPayload.content, 'tá na mão');
     assert.equal(cPayload.files?.length, 1);
+  });
+
+  it('deduplica aliases no mesmo lote e em lotes mistos sem perder o resultado de cada id', async () => {
+    const config = loadAiConfig(makeEnv());
+    const payloads: ChatCompletionPayload[] = [];
+    const call = (id: string, name: string, args: object) => ({
+      id, type: 'function', function: { name, arguments: JSON.stringify(args) },
+    });
+    const { fetchImpl } = createFetchRecorder(({ bodyJson }, step) => {
+      payloads.push(bodyJson as ChatCompletionPayload);
+      if (step === 0) return jsonResponse(completionJson({ toolCalls: [
+        call('a', 'calc', { expression: '6*7' }),
+        call('b', 'calculate', { expression: '6*7' }),
+      ] }));
+      if (step === 1) return jsonResponse(completionJson({ toolCalls: [
+        call('c', 'math', { expression: '6*7' }),
+        call('d', 'create_embed', { title: 'Resultado', description: '42' }),
+        call('e', 'embed', { description: '42', title: 'Resultado' }),
+        call('f', 'calculate', { expression: '8*9' }),
+      ] }));
+      return jsonResponse(completionJson({ content: '42 e 72' }));
+    });
+    const activeToolNames = ['calculate', 'create_embed'] as const;
+    const result = await runAgentLoop({
+      config,
+      pool: new AiPool(config, { fetchImpl }),
+      decision: { profile: 'agent', tools: activeToolNames, disableThinking: true, reason: 'test' },
+      messages: [{ role: 'user', content: 'calcule e crie um embed' }],
+      activeToolNames,
+      tools: getToolSchemas(activeToolNames),
+      toolCtx: { config, channelId: 'ch', guildId: 'g', userId: 'u', fetchImpl },
+      turnStartedAt: performance.now(),
+    });
+    assert.deepEqual(result.collectedEmbeds.map(embed => embed.title), ['Resultado']);
+    assert.deepEqual(result.toolTimings.map(t => t.name), ['calculate', 'create_embed', 'calculate']);
+    const replies = payloads[2]!.messages.filter(message => message.role === 'tool');
+    assert.deepEqual(replies.map(message => message.tool_call_id), ['a', 'b', 'c', 'd', 'e', 'f']);
+    assert.deepEqual(replies.filter(message => JSON.parse(message.content!).cached).map(message => message.tool_call_id), ['b', 'c', 'e']);
+    assert.equal(JSON.parse(replies.at(-1)!.content!).data.value, 72);
   });
 
   it('quebra ciclo de tool-call duplicada sem reexecutar a ferramenta e força síntese final', async () => {
@@ -1761,7 +1775,6 @@ describe('agent.ts (end-to-end)', () => {
       }
 
       if (llmStep === 2) {
-        // Repete exatamente a mesma chamada (com ordem de chaves diferente)
         return jsonResponse(
           completionJson({
             content: null,
@@ -1816,7 +1829,6 @@ describe('agent.ts (end-to-end)', () => {
   it('recupera resposta vazia após ferramentas: "tá na mão" com embed e fallback de fontes após web_search', async () => {
     const bot = makeBot();
 
-    // 1) calculate + create_embed no step 0, depois step 1 retorna apenas <think> (result.content === null) -> recupera "tá na mão"
     let embedStep = 0;
     const embedRec = createFetchRecorder(() => {
       embedStep += 1;
@@ -1868,7 +1880,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(embPayload.content, 'tá na mão');
     assert.equal(embPayload.embeds?.length, 1);
 
-    // 2) web_search no step 0, depois step 1 retorna apenas <think> (result.content === null) -> fallback estruturado de fontes
     let searchStep = 0;
     const searchRec = createFetchRecorder((call) => {
       if (call.url === 'https://api.tavily.com/search') {
@@ -1918,7 +1929,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.match(searchReply, /\[TypeScript Docs\]\(https:\/\/www\.typescriptlang\.org\/docs\/\)/);
     assert.equal(searchReply.includes('não consegui responder agora'), false);
 
-    // 3) web_search no step 0, depois step 1 retorna content: null em todos os modelos (completeChat falha) -> ainda recupera fontes!
     let nullStep = 0;
     const nullRec = createFetchRecorder((call) => {
       if (call.url === 'https://api.tavily.com/search') {
@@ -1983,7 +1993,6 @@ describe('agent.ts (end-to-end)', () => {
 
     const { fetchImpl } = createFetchRecorder((call) => {
       if (call.url === 'https://api.tavily.com/search') {
-        // Simula passo demorado acima do cutoff (Math.max(15000 * 1.4, 22000) = 22000ms)
         fakePerfMs += 23_500;
         return jsonResponse({
           results: [
@@ -2046,7 +2055,6 @@ describe('agent.ts (end-to-end)', () => {
   });
 
   it('prefetch especulativo de weather e market_quote resolve em 1 única chamada ao LLM e faz fallback seguro se o prefetch falhar', async () => {
-    // 1) Testes unitários dos extratores conservadores
     assert.equal(extractFirstUrl('lê https://example.com/abc.'), 'https://example.com/abc');
     assert.equal(extractSimpleWeatherLocation('clima em curitiba'), 'curitiba');
     assert.equal(extractSimpleWeatherLocation('tempo em são paulo agora'), 'são paulo');
@@ -2069,7 +2077,6 @@ describe('agent.ts (end-to-end)', () => {
 
     const bot = makeBot();
 
-    // 2) Speculative prefetch de weather -> 1 única chamada ao LLM, sem schema weather, com fonte no rodapé
     const weatherLlmPayloads: ChatCompletionPayload[] = [];
     const weatherRec = createFetchRecorder((call) => {
       if (call.url.startsWith('https://geocoding-api.open-meteo.com/')) {
@@ -2135,7 +2142,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.match(wReply, /em Curitiba faz 19,5 °C/);
     assert.match(wReply, /-# Fontes: \[Open-Meteo\]\(https:\/\/open-meteo\.com\/\)/);
 
-    // 3) Speculative prefetch de market_quote -> 1 única chamada ao LLM, sem schema market_quote
     const marketLlmPayloads: ChatCompletionPayload[] = [];
     const marketRec = createFetchRecorder((call) => {
       if (call.url.includes('economia.awesomeapi.com.br')) {
@@ -2179,7 +2185,6 @@ describe('agent.ts (end-to-end)', () => {
     assert.match(mReply, /o dólar está em R\$ 5,81 hoje\./);
     assert.match(mReply, /-# Fontes: \[AwesomeAPI USD\/BRL\]\(https:\/\/economia\.awesomeapi\.com\.br\/\)/);
 
-    // 4) Quando o prefetch falha, mantém a ferramenta em activeToolNames sem quebrar o turno
     const failLlmPayloads: ChatCompletionPayload[] = [];
     const failRec = createFetchRecorder((call) => {
       if (call.url.includes('economia.awesomeapi.com.br')) {
@@ -2210,11 +2215,25 @@ describe('agent.ts (end-to-end)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4b. agent.ts (bots)
-// ---------------------------------------------------------------------------
 
 describe('agent.ts (bots)', () => {
+  it('conta avisos de cooldown para não criar um ciclo infinito entre bots', async () => {
+    const bot = makeBot();
+    const options = {
+      env: makeEnv(),
+      now: () => 1000,
+      fetchImpl: async () => jsonResponse(completionJson({ content: 'oi' })),
+    };
+    for (let i = 0; i < MAX_BOT_CHAIN_TURNS; i++) {
+      const msg = makeMessage({ authorBot: true, authorId: 'other-bot' });
+      assert.equal(await handleAiMessage(msg.message, bot, options), true);
+      if (i) assert.match(replyText(msg.replies[0].payload), /aguarda/);
+    }
+    const blocked = makeMessage({ authorBot: true, authorId: 'other-bot' });
+    assert.equal(await handleAiMessage(blocked.message, bot, options), false);
+    assert.equal(blocked.replies.length, 0);
+  });
+
   it('extrai prompts de bots apenas por menção com texto ou reply ao Ace, nunca em DM', () => {
     const mentionMsg = makeMessage({
       content: `<@${BOT_ID}> bora conversar`,
@@ -2256,7 +2275,6 @@ describe('agent.ts (bots)', () => {
     });
     assert.equal(extractAiPrompt(guildPlain.message, BOT_ID, 'a.'), null);
 
-    // Reply a mensagem rastreada do agente
     markAgentMessage('bot-chain-ref');
     const replyMsg = makeMessage({
       content: 'concordo com você',
@@ -2273,7 +2291,6 @@ describe('agent.ts (bots)', () => {
       trigger: 'reply',
     });
 
-    // Reply em aviso estático continua sendo ignorado para bots também
     const staticReply = makeMessage({
       content: 'ok',
       authorId: 'other-bot',
@@ -2286,7 +2303,6 @@ describe('agent.ts (bots)', () => {
     });
     assert.equal(extractAiPrompt(staticReply.message, BOT_ID, 'a.'), null);
 
-    // Mensagem do próprio Ace é sempre ignorada
     const selfMsg = makeMessage({
       content: `<@${BOT_ID}> falando comigo mesmo`,
       authorId: BOT_ID,
@@ -2311,7 +2327,6 @@ describe('agent.ts (bots)', () => {
     const guildId = 'guild-bot';
     const channelId = 'chan-bot-chain';
 
-    // 1) bot menciona -> responde e incrementa corrente
     const mention = makeMessage({
       id: 'bot-m-1',
       content: `<@${BOT_ID}> oi ace`,
@@ -2331,7 +2346,6 @@ describe('agent.ts (bots)', () => {
     assert.equal(botChainDepth(channelId, otherBotId, clock), 1);
     assert.equal(calls.length, 1);
 
-    // 2) bot dá reply na resposta rastreada do Ace -> trigger reply
     const reply = makeMessage({
       id: 'bot-m-2',
       content: 'e você acha que...',
@@ -2353,7 +2367,6 @@ describe('agent.ts (bots)', () => {
     assert.equal(botChainDepth(channelId, otherBotId, clock), 2);
     assert.equal(calls.length, 2);
 
-    // Completa até MAX_BOT_CHAIN_TURNS turnos do mesmo bot no canal
     for (let i = 2; i < MAX_BOT_CHAIN_TURNS; i += 1) {
       const turn = makeMessage({
         id: `bot-m-${i + 1}`,
@@ -2372,7 +2385,6 @@ describe('agent.ts (bots)', () => {
     assert.equal(botChainDepth(channelId, otherBotId, clock), MAX_BOT_CHAIN_TURNS);
     const callsAtLimit = calls.length;
 
-    // Próxima mensagem do bot: ignorada silenciosamente, sem gastar cota nem reply de aviso
     const blocked = makeMessage({
       id: 'bot-blocked',
       content: `<@${BOT_ID}> mais uma`,
@@ -2390,7 +2402,6 @@ describe('agent.ts (bots)', () => {
     assert.equal(calls.length, callsAtLimit);
     assert.equal(botChainDepth(channelId, otherBotId, clock), MAX_BOT_CHAIN_TURNS);
 
-    // Humano fala no canal -> resetBotChain -> bot volta a ser respondido
     resetBotChain(channelId);
     const afterReset = makeMessage({
       id: 'bot-after-reset',
@@ -2453,9 +2464,6 @@ describe('agent.ts (bots)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. memory.ts + MemoryStore (yuzuha)
-// ---------------------------------------------------------------------------
 
 describe('memory.ts + MemoryStore', () => {
   it('grava turnos em RAM, persiste e lê resumo no MemoryStore e dispara compactação assíncrona com ultra_fast acima de maxMemoryTurns + 4', async () => {
@@ -2472,7 +2480,6 @@ describe('memory.ts + MemoryStore', () => {
     const channelId = 'chan-mem-1';
     const baseNow = 1_700_000_000_000;
 
-    // Persistência direta de resumo no MemoryStore
     await writeChannelSummary(channelId, {
       summary: '- Contexto inicial salvo no store.',
       updatedAt: baseNow,
@@ -2485,7 +2492,6 @@ describe('memory.ts + MemoryStore', () => {
       compactedCount: 2,
     });
 
-    // Preparação de mock para observar a compactação assíncrona
     let compactionDone!: () => void;
     const compactionCalled = new Promise<void>((resolve) => {
       compactionDone = resolve;
@@ -2502,8 +2508,6 @@ describe('memory.ts + MemoryStore', () => {
 
     const pool = new AiPool(config, { fetchImpl, now: () => baseNow });
 
-    // maxMemoryTurns = 2 -> threshold = 2 + 4 = 6 turnos.
-    // 3 pares = 6 turnos -> ainda não deve compactar (6 > 6 é falso).
     for (let i = 1; i <= 3; i += 1) {
       recordTurnAndMaybeCompact({
         channelId,
@@ -2519,7 +2523,6 @@ describe('memory.ts + MemoryStore', () => {
     assert.equal(getChannelTurns(channelId, config.memoryTtlMs, baseNow + 4_000).length, 6);
     assert.equal(calls.length, 0);
 
-    // buildConversationMessages lê resumo do MemoryStore e retorna últimos maxMemoryTurns (2) + prompt atual
     const beforeCompact = await buildConversationMessages({
       channelId,
       authorName: 'Gabriel',
@@ -2534,7 +2537,6 @@ describe('memory.ts + MemoryStore', () => {
     assert.equal(beforeCompact.historyMessages[1]?.content, 'Resposta 3');
     assert.equal(beforeCompact.historyMessages[2]?.content, '[Gabriel]: Qual o próximo passo?');
 
-    // 4º par eleva para 8 turnos (> 6) e dispara compactação assíncrona com ultra_fast
     recordTurnAndMaybeCompact({
       channelId,
       authorName: 'Gabriel',
@@ -2547,14 +2549,12 @@ describe('memory.ts + MemoryStore', () => {
 
     await compactionCalled;
 
-    // Aguarda escrita assíncrona concluir no MemoryStore
     let updatedSummary = await readChannelSummary(channelId);
     for (let attempt = 0; attempt < 25 && updatedSummary?.compactedCount === 2; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
       updatedSummary = await readChannelSummary(channelId);
     }
 
-    // Valida chamada do modelo ultra_fast com thinking desabilitado e resumo anterior no prompt
     assert.equal(calls.length, 1);
     const compactPayload = calls[0]!.bodyJson as ChatCompletionPayload;
     assert.equal(compactPayload.model, config.models.ultra_fast);
@@ -2562,13 +2562,11 @@ describe('memory.ts + MemoryStore', () => {
     assert.match(compactPayload.messages[1]?.content ?? '', /Contexto inicial salvo no store\./);
     assert.match(compactPayload.messages[1]?.content ?? '', /Pergunta 1/);
 
-    // Turnos em RAM foram reduzidos para maxMemoryTurns (2 últimos)
     const remainingTurns = getChannelTurns(channelId, config.memoryTtlMs, baseNow + 6_000);
     assert.equal(remainingTurns.length, 2);
     assert.equal(remainingTurns[0]?.content, 'Decidi migrar para Node 22.');
     assert.equal(remainingTurns[1]?.content, 'Ótimo, vamos revisar os testes de IA.');
 
-    // Resumo atualizado e persistido no MemoryStore com compactedCount acumulado (2 + 6 = 8)
     assert.deepEqual(updatedSummary, {
       summary: '- Usuário decidiu migrar para Node 22.\n- Pendência: revisar testes de IA.',
       updatedAt: baseNow + 5_000,
