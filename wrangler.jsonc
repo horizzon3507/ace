@@ -9,8 +9,8 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [
-    { "pattern": "ace.hory.one", "custom_domain": true },
-    { "pattern": "ace.is-a.bot", "custom_domain": true }
+    { "pattern": "ace.hory.one", "custom_domain": true }
+    // { "pattern": "ace.is-a.bot", "custom_domain": true }
   ],
   "vars": {
     "ACE_API_ORIGIN": "https://ace-api.hory.one"
