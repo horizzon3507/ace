@@ -23,7 +23,9 @@
     "test:node": "tsx --test test/*.test.ts",
     "brand:check": "node brand/scripts/check.mjs",
     "build:estudio": "npm --prefix website run build:estudio",
-    "build:manual": "node brand/scripts/build-manual.mjs"
+    "build:manual": "node brand/scripts/build-manual.mjs",
+    "worker:dev": "npx wrangler dev",
+    "worker:deploy": "npx wrangler deploy"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.1",

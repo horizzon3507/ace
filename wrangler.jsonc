@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ace-website",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./website/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "ACE_API_ORIGIN": "https://ace-api.seudominio"
+  }
+}
