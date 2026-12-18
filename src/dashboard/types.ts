@@ -74,6 +74,8 @@ export type BotBridge = {
   readonly listChannels?: (guildID: string) => Promise<readonly DashboardChannel[]>;
   readonly listRoles?: (guildID: string) => Promise<readonly DashboardRole[]>;
   readonly sendMessage?: (channelID: string, payload: Payload) => Promise<unknown>;
+  readonly react?: (channelID: string, messageID: string, emoji: string) => Promise<unknown>;
+  readonly removeReaction?: (channelID: string, messageID: string, emoji: string) => Promise<unknown>;
   readonly getStatus?: () => DashboardBotStatus;
 };
 

@@ -1,5 +1,4 @@
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { getClientSecret } from './dashboard/env.js';
 import { sendJson } from './dashboard/http.js';
@@ -22,14 +21,15 @@ export type {
 let activeServer: Server | undefined;
 let activePort: number | undefined;
 
+function configuredPort(): number {
+  return Number.parseInt(process.env.ACE_DASHBOARD_PORT ?? '', 10) || DEFAULT_PORT;
+}
+
 export function createDashboardRequestHandler(
   bridge: BotBridge,
   options?: DashboardHandlerOptions,
 ): (req: IncomingMessage, res: ServerResponse) => void {
-  const staticDir =
-    options?.staticDir === null
-      ? null
-      : path.resolve(options?.staticDir ?? path.resolve(process.cwd(), 'website/dist'));
+  const staticDir = options?.staticDir === null ? null : path.resolve(options?.staticDir ?? 'website/dist');
   return (req, res) => {
     void handleDashboardRequest(req, res, bridge, staticDir).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'Erro interno na API do painel.' });
@@ -38,19 +38,11 @@ export function createDashboardRequestHandler(
 }
 
 export function getDashboardStatus(): DashboardApiStatus {
-  const enabled = process.env.ACE_DASHBOARD_ENABLED !== '0';
-  const envPort = Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
-  let port = activePort ?? envPort;
-  if (activeServer?.listening) {
-    const addr = activeServer.address();
-    if (addr && typeof addr === 'object') {
-      port = (addr as AddressInfo).port;
-    }
-  }
+  const addr = activeServer?.address();
   return {
-    enabled,
-    running: Boolean(activeServer && activeServer.listening),
-    port,
+    enabled: process.env.ACE_DASHBOARD_ENABLED !== '0',
+    running: activeServer?.listening ?? false,
+    port: addr && typeof addr === 'object' ? addr.port : activePort ?? configuredPort(),
     oauthConfigured: Boolean(getClientSecret()),
   };
 }
@@ -62,37 +54,17 @@ export function startDashboardApi(
   if (activeServer) return activeServer;
   if (process.env.ACE_DASHBOARD_ENABLED === '0') return undefined;
 
-  const port =
-    options?.port !== undefined
-      ? options.port
-      : Number.parseInt(process.env.ACE_DASHBOARD_PORT || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
-  const host = options?.host ?? '127.0.0.1';
-  const server = http.createServer(
-    createDashboardRequestHandler(
-      bridge,
-      options?.staticDir !== undefined ? { staticDir: options.staticDir } : undefined,
-    ),
-  );
-
-  server.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EADDRINUSE' && activeServer === server) {
+  const port = options?.port ?? configuredPort();
+  const server = http.createServer(createDashboardRequestHandler(bridge, options));
+  function release(): void {
+    if (activeServer === server && !server.listening) {
       activeServer = undefined;
       activePort = undefined;
     }
-  });
-  server.on('listening', () => {
-    const addr = server.address();
-    if (addr && typeof addr === 'object') {
-      activePort = (addr as AddressInfo).port;
-    }
-  });
-  server.on('close', () => {
-    if (activeServer === server) {
-      activeServer = undefined;
-      activePort = undefined;
-    }
-  });
-  server.listen(port, host);
+  }
+  server.on('error', release);
+  server.once('close', release);
+  server.listen(port, options?.host ?? '127.0.0.1');
   activeServer = server;
   activePort = port;
   return server;

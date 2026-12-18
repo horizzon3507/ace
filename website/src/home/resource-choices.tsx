@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Hash, Search, X } from "./ui-icons";
+import { Check, ChevronDown, Hash, Search, Volume2, X } from "./ui-icons";
 import "./resource-choices.css";
 
 type Resource = {
   name: string;
   position: number;
+  type?: number;
   category?: string;
   categoryPosition?: number;
   parentID?: string;
@@ -23,6 +24,7 @@ type Props = {
   toggle: (id: string) => void;
   limit?: number;
   clearLabel?: string;
+  placeholder?: string;
 };
 
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -30,7 +32,7 @@ const collator = new Intl.Collator("pt-BR", { numeric: true });
 const POPUP_GAP = 6;
 const VIEWPORT_PAD = 12;
 
-export function ResourceChoices({ ids, selected, label, roles, channels, toggle, limit, clearLabel }: Props) {
+export function ResourceChoices({ ids, selected, label, roles, channels, toggle, limit, clearLabel, placeholder }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -178,7 +180,10 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
   }
 
   function marker(id: string) {
-    if (!roles) return <Hash size={16} />;
+    if (!roles) {
+      const type = channels?.get(id)?.type;
+      return type === 2 || type === 13 ? <Volume2 size={16} /> : <Hash size={16} />;
+    }
     const color = roles.get(id)?.color;
     return <i style={{ backgroundColor: color ? `#${color.toString(16).padStart(6, "0")}` : undefined }} />;
   }
@@ -204,7 +209,7 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
         {chosen.length === 1 && marker(chosen[0])}
         <span>{chosen.length === 1 ? name(chosen[0]) : chosen.length
           ? `${chosen.length} ${roles ? "cargos" : "canais"} selecionados`
-          : clearLabel ?? (roles ? "Selecionar cargo" : "Selecionar canal")}</span>
+          : placeholder ?? clearLabel ?? (roles ? "Selecionar cargo" : "Selecionar canal")}</span>
         {limit && <small>{chosen.length}/{limit}</small>}
         <ChevronDown size={16} />
       </button>

@@ -26,9 +26,15 @@ import { bindLogTransport, resetGuildLogsRuntime } from '../src/guild-logs-engin
 import { bindGuildLogs, clearGuildLogsCache, guildLogsConfig } from '../src/guild-logs.js';
 import { bindGuildNewbie, clearGuildNewbieCache, guildNewbieRole } from '../src/guild-newbie.js';
 import { bindGuildPrefixes, clearGuildPrefixCache, guildPrefix } from '../src/guild-prefix.js';
+import {
+  bindGuildReactionRoles,
+  clearGuildReactionRolesCache,
+  guildReactionRoles,
+} from '../src/guild-reaction-roles.js';
 import { logAiTurn, logInteraction, resetMetricsSnapshot } from '../src/metrics.js';
 import { bindNewbieStore, grantNewbieRole } from '../src/newbie-role.js';
 import { fetchGuildResources } from '../src/dashboard/resources.js';
+import { createSession } from '../src/dashboard/sessions.js';
 import { readPackageVersion } from '../src/version.js';
 
 const ENV_KEYS = [
@@ -177,6 +183,7 @@ function bindAllStores(fixture: ReturnType<typeof createTestBot>): () => Promise
   bindGuildAutoroles(fixture.store);
   bindGuildNewbie(fixture.store);
   bindGuildLogs(fixture.store);
+  bindGuildReactionRoles(fixture.store);
   bindNewbieStore(fixture.store);
   bindAiStore(fixture.store);
   return async () => {
@@ -185,9 +192,11 @@ function bindAllStores(fixture: ReturnType<typeof createTestBot>): () => Promise
     clearGuildAutoroleCache();
     clearGuildNewbieCache();
     clearGuildLogsCache();
+    clearGuildReactionRolesCache();
     bindGuildAi(undefined);
     bindGuildNewbie(undefined);
     bindGuildLogs(undefined);
+    bindGuildReactionRoles(undefined);
     bindNewbieStore(undefined);
     bindAiStore(undefined);
     await fixture.destroy();
@@ -217,8 +226,6 @@ test('GET /api/status retorna métricas públicas e nunca vaza segredos', async 
     await unbind();
   });
 
-  // Sem sessão, /api/status reduz o payload ao mínimo: nada de contagens,
-  // versão, modelos de IA ou métricas para um painel potencialmente público.
   const anonRes = await fetch(`${server.baseUrl}/api/status`);
   assert.equal(anonRes.status, 200);
   const anonText = await anonRes.text();
@@ -238,7 +245,6 @@ test('GET /api/status retorna métricas públicas e nunca vaza segredos', async 
     assert.equal(anonText.includes(secret), false, `anonymous status payload must not leak ${secret}`);
   }
 
-  // Autenticado, o payload completo volta a circular.
   const cookie = await createAuthenticatedCookie({
     baseUrl: server.baseUrl,
     userId: '777000000000000009',
@@ -311,7 +317,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
     await unbind();
   });
 
-  // Unauthenticated /api/me
   const unauthMe = await fetch(`${server.baseUrl}/api/me`);
   assert.equal(unauthMe.status, 200);
   const unauthBody = (await unauthMe.json()) as Record<string, unknown> & {
@@ -326,7 +331,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
     assert.equal(hidden in unauthBody, false, `anonymous /api/me must not expose ${hidden}`);
   }
 
-  // Unauthenticated protected endpoints -> 401
   assert.equal((await fetch(`${server.baseUrl}/api/guilds/${guildAllowed}/config`)).status, 401);
   assert.equal((await fetch(`${server.baseUrl}/api/guilds/${guildAllowed}/resources`)).status, 401);
   assert.equal(
@@ -338,7 +342,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
     401,
   );
 
-  // Authenticate via real OAuth2 login + callback flow
   const cookie = await createAuthenticatedCookie({
     baseUrl: server.baseUrl,
     userId: '777000000000000001',
@@ -347,7 +350,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
     unmanageableGuildIds: [guildForbidden],
   });
 
-  // Authenticated /api/me
   const authMe = await fetch(`${server.baseUrl}/api/me`, { headers: { cookie } });
   assert.equal(authMe.status, 200);
   const authBody = (await authMe.json()) as {
@@ -369,7 +371,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
   assert.equal(persistedSessions.includes(rawSessionId), false);
   assert.equal(persistedSessions.includes(sessionHash), true);
 
-  // Forbidden guild -> 403
   assert.equal(
     (await fetch(`${server.baseUrl}/api/guilds/${guildForbidden}/config`, { headers: { cookie } })).status,
     403,
@@ -397,7 +398,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
     403,
   );
 
-  // Missing Origin on mutations -> 403
   assert.equal(
     (
       await fetch(`${server.baseUrl}/api/guilds/${guildAllowed}/config`, {
@@ -427,7 +427,6 @@ test('GET /api/me e checagens de autenticação 401/403 (incluindo CSRF Origin)'
     403,
   );
 
-  // Sensitive writes revalidate current bot presence instead of trusting the 24h session snapshot.
   botPresentInGuild = false;
   assert.equal(
     (
@@ -454,9 +453,6 @@ test('X-Forwarded-* só influencia URLs da dashboard quando ACE_DASHBOARD_TRUST_
     await unbind();
   });
 
-  // O redirectUri só circula para sessões autenticadas, então a checagem de
-  // X-Forwarded-* também precisa de login — e reforça que o valor sensível
-  // não vaza sem cookie.
   const cookie = await createAuthenticatedCookie({
     baseUrl: server.baseUrl,
     userId: '777000000000000010',
@@ -521,7 +517,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
     manageableGuildIds: [guildId],
   });
 
-  // Seed memos before GET
   await saveParsedMemos('777000000000000002', guildId, [
     { scope: 'guild', fact: 'reunião às sextas 20h' },
     { scope: 'guild', fact: 'canal de dúvidas é o #ajuda' },
@@ -533,7 +528,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
     'content-type': 'application/json',
   };
 
-  // Full config PUT
   const putRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
     method: 'PUT',
     headers: putHeaders,
@@ -581,7 +575,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
     ignoreBots: false,
   });
 
-  // Verify live bot caches match immediately
   assert.equal(await guildPrefix(guildId), '!');
   assert.equal((await guildAiConfig(guildId))?.style, 'tecnico');
   assert.deepEqual(await guildAutorole(guildId), { user: ['222222222222222222'], app: 'off' });
@@ -593,7 +586,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
   });
   assert.deepEqual(await guildLogsConfig(guildId), saved.logs);
 
-  // Grant newbie role to create a live pending expiration
   const granted = await grantNewbieRole(
     {
       id: '888000000000000001',
@@ -605,7 +597,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
   );
   assert.equal(granted.granted, true);
 
-  // GET returns full config + pendingNewbies + guildMemos + aiRuntime
   const getRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
     headers: { cookie },
   });
@@ -621,7 +612,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
   assert.equal(fetched.guildMemos.length, 2);
   assert.ok(fetched.aiRuntime.models.fast);
 
-  // Newbie disabled preserves roleId/durationMs/target (does NOT erase)
   const disableNewbieRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
     method: 'PUT',
     headers: putHeaders,
@@ -642,7 +632,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
     target: 'user',
   });
 
-  // Newbie null clears it
   const clearNewbieRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
     method: 'PUT',
     headers: putHeaders,
@@ -651,7 +640,6 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
   assert.equal(clearNewbieRes.status, 200);
   assert.equal(await guildNewbieRole(guildId), undefined);
 
-  // DELETE /memos clears guild memos
   const delMemosRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/memos`, {
     method: 'DELETE',
     headers: { cookie, origin: server.baseUrl },
@@ -659,6 +647,112 @@ test('GET/PUT /api/guilds/:id/config (prefix, ai, autorole, newbie enabled/disab
   assert.equal(delMemosRes.status, 200);
   assert.deepEqual(await delMemosRes.json(), { ok: true });
   assert.deepEqual(await readGuildMemos(guildId), []);
+});
+
+test('PUT config de reactionRoles salva, reage na mensagem e remove reações desfeitas', async (t) => {
+  const envSnap = snapshotEnv();
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  const guildId = '540000000000000001';
+  const channelId = '540000000000000010';
+  const messageId = '540000000000000020';
+  const roleA = '540000000000000030';
+  const roleB = '540000000000000031';
+  const reacted: string[] = [];
+  const removed: string[] = [];
+
+  const server = await startEphemeralServer({
+    store: fixture.store,
+    hasGuild: (id) => id === guildId,
+    listChannels: async () => [{ id: channelId, name: 'cargos', type: 0, position: 0 }],
+    listRoles: async () => [
+      { id: roleA, name: 'Verificado', color: 0, position: 1, managed: false },
+      { id: roleB, name: 'VIP', color: 0, position: 2, managed: false },
+    ],
+    react: async (channel, message, emoji) => {
+      reacted.push(`${channel}:${message}:${emoji}`);
+    },
+    removeReaction: async (channel, message, emoji) => {
+      removed.push(`${channel}:${message}:${emoji}`);
+    },
+  });
+  process.env.ACE_DASHBOARD_WEB_ORIGIN = server.baseUrl;
+
+  t.after(async () => {
+    await server.close();
+    restoreEnv(envSnap);
+    await unbind();
+  });
+
+  const cookie = await createAuthenticatedCookie({
+    baseUrl: server.baseUrl,
+    userId: '777000000000000002',
+    username: 'admin',
+    manageableGuildIds: [guildId],
+  });
+  const headers = { cookie, origin: server.baseUrl, 'content-type': 'application/json' };
+
+  const createRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      reactionRoles: {
+        messages: {
+          [messageId]: {
+            channelId,
+            entries: [
+              { emoji: '🔥', roleId: roleA },
+              { emoji: '<:vip:123456789012345678>', roleId: roleB },
+            ],
+          },
+        },
+      },
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  assert.deepEqual(await guildReactionRoles(guildId), {
+    messages: {
+      [messageId]: {
+        channelId,
+        entries: [
+          { emoji: '🔥', roleId: roleA },
+          { emoji: 'vip:123456789012345678', roleId: roleB },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(reacted, [
+    `${channelId}:${messageId}:🔥`,
+    `${channelId}:${messageId}:<:vip:123456789012345678>`,
+  ]);
+
+  reacted.length = 0;
+  const updateRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      reactionRoles: {
+        messages: {
+          [messageId]: { channelId, entries: [{ emoji: '🔥', roleId: roleA }] },
+        },
+      },
+    }),
+  });
+  assert.equal(updateRes.status, 200);
+  assert.deepEqual(reacted, [`${channelId}:${messageId}:🔥`]);
+  assert.deepEqual(removed, [`${channelId}:${messageId}:<:vip:123456789012345678>`]);
+
+  reacted.length = 0;
+  removed.length = 0;
+  const clearRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ reactionRoles: null }),
+  });
+  assert.equal(clearRes.status, 200);
+  assert.equal(await guildReactionRoles(guildId), undefined);
+  assert.deepEqual(reacted, []);
+  assert.deepEqual(removed, [`${channelId}:${messageId}:🔥`]);
 });
 
 test('GET /api/guilds/:id/resources filtra, ordena, faz cache e usa fallback REST', async (t) => {
@@ -681,6 +775,7 @@ test('GET /api/guilds/:id/resources filtra, ordena, faz cache e usa fallback RES
         { id: '100000000000000003', name: 'voz-geral', type: 2, position: 0 },
         { id: '100000000000000002', name: 'logs', type: 0, position: 5 },
         { id: '100000000000000001', name: 'avisos', type: 5, position: 1 },
+        { id: '100000000000000005', name: 'fórum', type: 15, position: 2 },
         { id: '100000000000000004', name: 'categoria', type: 4, position: 0 },
       ];
     },
@@ -709,18 +804,22 @@ test('GET /api/guilds/:id/resources filtra, ordena, faz cache e usa fallback RES
     manageableGuildIds: [guildLive, guildFallback],
   });
 
-  // First call hits bridge and filters/sorts cleanly
   const res1 = await fetch(`${server.baseUrl}/api/guilds/${guildLive}/resources`, {
     headers: { cookie },
   });
   assert.equal(res1.status, 200);
   const body1 = (await res1.json()) as {
     channels: { id: string; name: string; type: number; position: number }[];
+    unavailableChannels: { id: string; name: string }[];
     roles: { id: string; name: string; position: number; managed: boolean }[];
   };
   assert.deepEqual(
     body1.channels.map((c) => c.name),
-    ['avisos', 'logs'],
+    ['voz-geral', 'avisos', 'logs'],
+  );
+  assert.deepEqual(
+    body1.unavailableChannels.map((c) => c.name),
+    ['fórum'],
   );
   assert.deepEqual(
     body1.roles.map((r) => r.name),
@@ -729,7 +828,6 @@ test('GET /api/guilds/:id/resources filtra, ordena, faz cache e usa fallback RES
   assert.equal(channelCalls, 1);
   assert.equal(roleCalls, 1);
 
-  // Second call hits 45s cache
   const res2 = await fetch(`${server.baseUrl}/api/guilds/${guildLive}/resources`, {
     headers: { cookie },
   });
@@ -737,7 +835,6 @@ test('GET /api/guilds/:id/resources filtra, ordena, faz cache e usa fallback RES
   assert.equal(channelCalls, 1);
   assert.equal(roleCalls, 1);
 
-  // Fallback to Fluxer REST when bridge throws
   process.env.FLUXER_BOT_TOKEN = 'test-bot-token-for-rest-fallback';
   const prevFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -819,7 +916,6 @@ test('POST /api/guilds/:id/logs/test resolve canal, valida canal externo e trata
     'content-type': 'application/json',
   };
 
-  // Without configured channel -> 400
   const emptyRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/logs/test`, {
     method: 'POST',
     headers,
@@ -827,7 +923,6 @@ test('POST /api/guilds/:id/logs/test resolve canal, valida canal externo e trata
   });
   assert.equal(emptyRes.status, 400);
 
-  // Configure logs via PUT
   await fetch(`${server.baseUrl}/api/guilds/${guildId}/config`, {
     method: 'PUT',
     headers,
@@ -840,7 +935,6 @@ test('POST /api/guilds/:id/logs/test resolve canal, valida canal externo e trata
     }),
   });
 
-  // Resolves moderation log channel automatically
   const testRes1 = await fetch(`${server.baseUrl}/api/guilds/${guildId}/logs/test`, {
     method: 'POST',
     headers,
@@ -852,7 +946,6 @@ test('POST /api/guilds/:id/logs/test resolve canal, valida canal externo e trata
   assert.equal(sentMessages[0]?.channelId, '444444444444444442');
   assert.equal(sentMessages[0]?.payload.embeds?.length, 1);
 
-  // Explicit valid channelId from the same guild works
   const testRes2 = await fetch(`${server.baseUrl}/api/guilds/${guildId}/logs/test`, {
     method: 'POST',
     headers,
@@ -861,7 +954,6 @@ test('POST /api/guilds/:id/logs/test resolve canal, valida canal externo e trata
   assert.equal(testRes2.status, 200);
   assert.deepEqual(await testRes2.json(), { ok: true, channelId: '444444444444444443' });
 
-  // Foreign channelId not belonging to this guild -> 400
   const foreignRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/logs/test`, {
     method: 'POST',
     headers,
@@ -869,7 +961,6 @@ test('POST /api/guilds/:id/logs/test resolve canal, valida canal externo e trata
   });
   assert.equal(foreignRes.status, 400);
 
-  // Transport error -> 502
   shouldFailSend = true;
   const failRes = await fetch(`${server.baseUrl}/api/guilds/${guildId}/logs/test`, {
     method: 'POST',
@@ -936,7 +1027,6 @@ test('sessões OAuth2 persistem no Store após limpar cache em RAM e logout remo
     manageableGuildIds: [guildId],
   });
 
-  // Simula reinício do processo: limpa cache de sessões em RAM e sobe novo handler com o mesmo Store
   clearDashboardSessionsCache();
   server2 = await startEphemeralServer({
     store: fixture.store,
@@ -956,7 +1046,6 @@ test('sessões OAuth2 persistem no Store após limpar cache em RAM e logout remo
   assert.equal(meBody.user?.username, 'persisted-user');
   assert.equal(meBody.guilds[0]?.id, guildId);
 
-  // Logout apaga da RAM e do Store
   const logoutRes = await fetch(`${server2.baseUrl}/api/auth/logout`, {
     method: 'POST',
     headers: { cookie, origin: server2.baseUrl },
@@ -1013,10 +1102,8 @@ test('GET /api/metrics exige autenticação e /api/status expõe resumo compacto
     streamed: true,
   });
 
-  // /api/metrics sem sessão -> 401
   assert.equal((await fetch(`${server.baseUrl}/api/metrics`)).status, 401);
 
-  // /api/status anônimo é reduzido ao mínimo e não expõe métricas nem PII
   const anonStatusRes = await fetch(`${server.baseUrl}/api/status`);
   assert.equal(anonStatusRes.status, 200);
   const anonStatusRaw = await anonStatusRes.text();
@@ -1025,7 +1112,6 @@ test('GET /api/metrics exige autenticação e /api/status expõe resumo compacto
   assert.equal(anonStatusJson.online, true);
   assert.equal('metrics' in anonStatusJson, false);
 
-  // /api/metrics autenticado -> 200 com snapshot completo
   const cookie = await createAuthenticatedCookie({
     baseUrl: server.baseUrl,
     userId: '777000000000000007',
@@ -1033,7 +1119,6 @@ test('GET /api/metrics exige autenticação e /api/status expõe resumo compacto
     manageableGuildIds: ['560000000000000007'],
   });
 
-  // /api/status autenticado inclui resumo compacto e zero PII
   const statusRes = await fetch(`${server.baseUrl}/api/status`, { headers: { cookie } });
   assert.equal(statusRes.status, 200);
   const statusRaw = await statusRes.text();
@@ -1124,7 +1209,6 @@ test('PUT /api/guilds/:id/config dispara audit log no canal de moderação com s
   });
   assert.equal(res.status, 200);
 
-  // Aguarda microtasks/promises do disparo assíncrono fire-and-forget
   await new Promise((resolve) => setTimeout(resolve, 30));
 
   assert.equal(dispatched.length, 1);
@@ -1359,7 +1443,6 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
       body: JSON.stringify(payload),
     });
 
-  // Prefixo acima de 10 caracteres -> 400 e nada persistido
   const longPrefix = await put({ prefix: 'abcdefghijk' });
   assert.equal(longPrefix.status, 400);
   assert.deepEqual(await longPrefix.json(), { error: 'O prefixo pode ter no máximo 10 caracteres.' });
@@ -1369,18 +1452,15 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
     undefined,
   );
 
-  // Prefixo com espaço interno -> 400
   const spacedPrefix = await put({ prefix: 'a b' });
   assert.equal(spacedPrefix.status, 400);
   assert.deepEqual(await spacedPrefix.json(), { error: 'O prefixo não pode conter espaços.' });
   assert.equal(await guildPrefix(guildId), undefined);
 
-  // Prefixo válido no limite de 10 caracteres -> 200
   const validPrefix = await put({ prefix: 'abcdefghij' });
   assert.equal(validPrefix.status, 200);
   assert.equal(await guildPrefix(guildId), 'abcdefghij');
 
-  // Canal de IA inválido (outro servidor / voz) -> 400 e nada aplicado
   const invalidAi = await put({ ai: { enabled: true, channels: [foreignId] } });
   assert.equal(invalidAi.status, 400);
   assert.deepEqual(await invalidAi.json(), {
@@ -1391,12 +1471,10 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
   assert.equal(voiceAi.status, 400);
   assert.equal(await guildAiConfig(guildId), undefined);
 
-  // Canal de IA válido -> 200
   const validAi = await put({ ai: { enabled: true, channels: [validAiChannel] } });
   assert.equal(validAi.status, 200);
   assert.deepEqual((await guildAiConfig(guildId))?.channels, [validAiChannel]);
 
-  // Autorole com cargo de outro servidor ou managed -> 400 e nada aplicado
   const invalidAutorole = await put({ autorole: { user: [foreignId] } });
   assert.equal(invalidAutorole.status, 400);
   assert.deepEqual(await invalidAutorole.json(), {
@@ -1407,12 +1485,10 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
   assert.equal(managedAutorole.status, 400);
   assert.equal(await guildAutorole(guildId), undefined);
 
-  // Autorole válido -> 200
   const validAutorole = await put({ autorole: { user: [validRole] } });
   assert.equal(validAutorole.status, 200);
   assert.deepEqual(await guildAutorole(guildId), { user: [validRole] });
 
-  // Newbie com cargo inválido -> 400 e nada aplicado
   const invalidNewbie = await put({
     newbie: { enabled: true, roleId: foreignId, durationMs: 60_000, target: 'user' },
   });
@@ -1422,7 +1498,6 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
   });
   assert.equal(await guildNewbieRole(guildId), undefined);
 
-  // Newbie válido -> 200
   const validNewbie = await put({
     newbie: { enabled: true, roleId: validNewbieRole, durationMs: 60_000, target: 'user' },
   });
@@ -1434,7 +1509,6 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
     target: 'user',
   });
 
-  // Combinação com uma seção válida e outra inválida não aplica nenhuma mudança
   const mixed = await put({
     prefix: 'x',
     autorole: { user: [validRole] },
@@ -1482,6 +1556,29 @@ test('POST logs/test com lista de canais vazia rejeita sem enviar mensagem', asy
   });
   assert.equal(res.status, 400);
   assert.equal(sends, 0);
+});
+
+test('um login concorrente não persiste a sessão de outro login cuja gravação falhou', async (t) => {
+  const fixture = createTestBot({ prefix: 'a.' });
+  const server = await startEphemeralServer({ store: fixture.store, getBotUser: () => ({ id: '1', username: 'Ace' }) });
+  t.after(async () => {
+    await server.close();
+    await fixture.destroy();
+  });
+
+  t.mock.method(fixture.store, 'update', async () => { throw new Error('writer unavailable'); }, { times: 1 });
+  const login = (id: string) => createSession(fixture.store, id, {
+    id, username: id, discriminator: null, globalName: null, avatarUrl: null,
+  }, [], Date.now() + 60_000);
+  await Promise.all([assert.rejects(login('first'), /writer unavailable/), login('second')]);
+
+  clearDashboardSessionsCache();
+  const authenticated = async (id: string) => {
+    const res = await fetch(`${server.baseUrl}/api/me`, { headers: { cookie: `ace_session=${id}` } });
+    return (await res.json() as { authenticated: boolean }).authenticated;
+  };
+  assert.equal(await authenticated('first'), false);
+  assert.equal(await authenticated('second'), true);
 });
 
 test('sessões são isoladas por Store, leituras iniciais concorrentes coalesce e falha de hidratação pode ser repetida', async (t) => {
@@ -1568,37 +1665,31 @@ test('serviço estático serve index.html, assets com cache immutable, SPA fallb
     await unbind();
   });
 
-  // GET / -> index.html
   const indexRes = await fetch(`${server.baseUrl}/`);
   assert.equal(indexRes.status, 200);
   assert.equal(indexRes.headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal(indexRes.headers.get('cache-control'), 'no-cache');
   assert.match(await indexRes.text(), /Ace Panel/);
 
-  // HEAD / -> 200 sem corpo
   const headRes = await fetch(`${server.baseUrl}/`, { method: 'HEAD' });
   assert.equal(headRes.status, 200);
   assert.equal(headRes.headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal(await headRes.text(), '');
 
-  // GET /assets/app.js -> JS com cache immutable
   const assetRes = await fetch(`${server.baseUrl}/assets/app.js`);
   assert.equal(assetRes.status, 200);
   assert.equal(assetRes.headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.equal(assetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.equal(await assetRes.text(), 'console.log("ace");');
 
-  // SPA fallback em rota sem extensão
   const spaRes = await fetch(`${server.baseUrl}/dashboard/servers/123`);
   assert.equal(spaRes.status, 200);
   assert.equal(spaRes.headers.get('content-type'), 'text/html; charset=utf-8');
   assert.match(await spaRes.text(), /Ace Panel/);
 
-  // Asset inexistente -> 404 (não retorna HTML)
   const missingAssetRes = await fetch(`${server.baseUrl}/assets/missing.js`);
   assert.equal(missingAssetRes.status, 404);
 
-  // Path traversal via raw HTTP request (sem normalização do fetch) -> 403
   const rawGet = (rawPath: string) =>
     new Promise<number>((resolve, reject) => {
       const req = http.request(
@@ -1626,6 +1717,9 @@ test('fetchGuildResources mantém categorias e separa opções incompatíveis', 
       { id: '12', name: 'Voz', type: 2, parentID: '10', position: 1 },
       { id: '10', name: 'Equipe', type: 4, position: 3 },
       { id: '13', name: 'Geral', type: 0, position: 8 },
+      { id: '14', name: 'Sala 10', type: 0, parentID: '10', position: 1 },
+      { id: '15', name: 'Sala 2', type: 0, parentID: '10', position: 1 },
+      { id: '15', name: 'Duplicado', type: 2, parentID: '10', position: 2 },
     ],
     listRoles: async () => [
       { id: '20', name: 'Bot', managed: true, color: 0, position: 3 },
@@ -1633,9 +1727,10 @@ test('fetchGuildResources mantém categorias e separa opções incompatíveis', 
       { id: '22', name: 'Membro', category: 'Entrada', managed: false, color: 0, position: 1 },
     ],
   }, '99');
-  assert.deepEqual(result.channels.map((item) => item.id), ['13', '11']);
+  assert.deepEqual(result.channels.map((item) => item.id), ['13', '11', '15', '14', '12']);
+  assert.deepEqual(result.unavailableChannels.map((item) => item.id), []);
   assert.equal(result.channels[1]?.category, 'Equipe');
-  assert.equal(result.unavailableChannels[0]?.category, 'Equipe');
+  assert.equal(result.channels[4]?.category, 'Equipe');
   assert.equal(result.unavailableRoles[0]?.name, 'Bot');
   assert.equal(result.roles[0]?.hoist, true);
   assert.equal(result.roles[1]?.category, 'Entrada');

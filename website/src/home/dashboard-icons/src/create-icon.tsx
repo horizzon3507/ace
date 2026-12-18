@@ -1,9 +1,7 @@
 import * as React from "react"
 
 export interface IconProps extends Omit<React.SVGProps<SVGSVGElement>, "ref"> {
-  /** Width and height. Default 24. */
   size?: number | string
-  /** Accessible name. Without it (or aria-label) the icon is decorative and hidden from assistive tech. */
   title?: string
 }
 

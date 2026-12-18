@@ -104,42 +104,40 @@ function normalizePersistedSession(raw: unknown, now: number): SessionRecord | n
   return { id, user, guilds, expiresAt };
 }
 
-async function persistSessions(store: Store, sessions: Sessions): Promise<void> {
-  pruneSessions(sessions);
-  const payload = [...sessions.values()];
-  try {
+const writes = new WeakMap<Store, Promise<void>>();
+
+function persistSession(store: Store, id: string, record?: SessionRecord): Promise<void> {
+  async function save(): Promise<void> {
+    const sessions = new Map(await loadSessions(store));
+    if (record) sessions.set(id, record);
+    else sessions.delete(id);
+    pruneSessions(sessions);
     await updateVariables(store, (vars) => {
-      if (payload.length) vars.set(SESSIONS_STORE_KEY, payload, null);
+      if (sessions.size) vars.set(SESSIONS_STORE_KEY, [...sessions.values()], null);
       else vars.delete(SESSIONS_STORE_KEY);
     });
-  } catch (error) {
-    loads.delete(store);
-    throw error;
+    loads.set(store, Promise.resolve(sessions));
   }
+
+  const previous = writes.get(store);
+  const write = previous ? previous.then(save, save) : save();
+  writes.set(store, write);
+  return write;
 }
 
-export async function createSession(
+export function createSession(
   store: Store,
   rawId: string,
   user: DashboardUser,
   guilds: readonly DashboardGuildSummary[],
   expiresAt: number,
 ): Promise<void> {
-  const sessions = await loadSessions(store);
   const id = hashSessionId(rawId);
-  sessions.set(id, {
-    id,
-    user,
-    guilds: [...guilds],
-    expiresAt,
-  });
-  await persistSessions(store, sessions);
+  return persistSession(store, id, { id, user, guilds: [...guilds], expiresAt });
 }
 
-export async function deleteSession(store: Store, id: string): Promise<void> {
-  const sessions = await loadSessions(store);
-  sessions.delete(id);
-  await persistSessions(store, sessions);
+export function deleteSession(store: Store, id: string): Promise<void> {
+  return persistSession(store, id);
 }
 
 export async function readSession(req: IncomingMessage, store: Store): Promise<SessionRecord | null> {

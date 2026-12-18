@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { embed, type JsonValue } from 'yuzuha';
 import { clearGuildMemory } from '../ai/memory.js';
 import { brand } from '../brand.js';
+import { isVoiceChannelType } from '../channel-types.js';
 import { emoji } from '../emoji.js';
 import {
   normalizeGuildAiConfig,
@@ -26,6 +27,13 @@ import {
   setGuildNewbieCache,
 } from '../guild-newbie.js';
 import { setGuildPrefixCache } from '../guild-prefix.js';
+import {
+  guildReactionRoles,
+  normalizeReactionRoleConfig,
+  setGuildReactionRolesCache,
+  type ReactionRoleConfig,
+} from '../guild-reaction-roles.js';
+import { reactionEmojiTag, sameReactionEmoji } from '../reaction-emoji.js';
 import { prefix } from '../prefix.js';
 import { getMetricsSnapshot } from '../metrics.js';
 import { version as APP_VERSION } from '../version.js';
@@ -55,6 +63,7 @@ import {
   buildAiRuntimeSummary,
   fetchBotInfo,
   fetchGuildResources,
+  hasLiveBotPresence,
   readGuildConfigPayload,
   resolveBotPresence,
   sendTestLogMessage,
@@ -102,20 +111,8 @@ function canManageGuild(
   }
 }
 
-
-async function hasLiveBotPresence(
-  bridge: BotBridge,
-  session: { readonly guilds: readonly DashboardGuildSummary[] },
-  guildId: string,
-): Promise<boolean> {
-  const guild = session.guilds.find((item) => item.id === guildId);
-  if (!guild) return false;
-  try {
-    const [fresh] = await resolveBotPresence(bridge, [{ ...guild, botPresent: false }]);
-    return Boolean(fresh?.botPresent);
-  } catch {
-    return false;
-  }
+function count(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
 }
 
 function normalizeAutoroleInput(raw: unknown): AutoroleConfig | undefined {
@@ -132,6 +129,45 @@ function normalizeAutoroleInput(raw: unknown): AutoroleConfig | undefined {
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+async function syncReactionRoleReactions(
+  bridge: BotBridge,
+  previous: ReactionRoleConfig | undefined,
+  next: ReactionRoleConfig | undefined,
+): Promise<void> {
+  if (!bridge.react && !bridge.removeReaction) return;
+  const previousMessages = previous?.messages ?? {};
+  const nextMessages = next?.messages ?? {};
+  const pending: Promise<unknown>[] = [];
+  const react = (channelId: string, messageId: string, emoji: string) => {
+    if (!bridge.react) return;
+    pending.push(
+      Promise.resolve(bridge.react(channelId, messageId, reactionEmojiTag(emoji))).catch(() => undefined),
+    );
+  };
+  const remove = (channelId: string, messageId: string, emoji: string) => {
+    if (!bridge.removeReaction) return;
+    pending.push(
+      Promise.resolve(bridge.removeReaction(channelId, messageId, reactionEmojiTag(emoji))).catch(() => undefined),
+    );
+  };
+  for (const messageId of new Set([...Object.keys(previousMessages), ...Object.keys(nextMessages)])) {
+    const before = previousMessages[messageId];
+    const after = nextMessages[messageId];
+    if (before && (!after || after.channelId !== before.channelId)) {
+      for (const entry of before.entries) remove(before.channelId, messageId, entry.emoji);
+    }
+    if (!after) continue;
+    const kept = before && before.channelId === after.channelId ? before.entries : [];
+    for (const entry of after.entries) react(after.channelId, messageId, entry.emoji);
+    for (const entry of kept) {
+      if (!after.entries.some((item) => sameReactionEmoji(item.emoji, entry.emoji))) {
+        remove(after.channelId, messageId, entry.emoji);
+      }
+    }
+  }
+  await Promise.all(pending);
 }
 
 async function readObjectJsonBody(
@@ -164,46 +200,24 @@ export async function handleDashboardRequest(
   const method = (req.method || 'GET').toUpperCase();
 
   if (method === 'GET' && pathname === '/api/status') {
-    let status: DashboardBotStatus = { guilds: 0, ping: null, commandsCount: 0 };
-    try {
-      const live = bridge.getStatus?.();
-      if (live) {
-        status = {
-          guilds:
-            typeof live.guilds === 'number' && Number.isFinite(live.guilds)
-              ? Math.max(0, Math.trunc(live.guilds))
-              : 0,
-          ping:
-            typeof live.ping === 'number' && Number.isFinite(live.ping) && live.ping >= 0
-              ? Math.round(live.ping)
-              : null,
-          commandsCount:
-            typeof live.commandsCount === 'number' && Number.isFinite(live.commandsCount)
-              ? Math.max(0, Math.trunc(live.commandsCount))
-              : 0,
-        };
-      }
-    } catch {
-      // Keep zeroed fallback on unexpected hook failure.
-    }
-
-    // Sem sessão o painel pode ficar exposto na internet: só sinalizamos que o
-    // bot está online. Contagens, versão, modelos de IA e métricas identificam
-    // a instalação e ficam restritas a quem está autenticado.
-    const session = await readSession(req, bridge.store);
-    if (!session) {
+    if (!(await readSession(req, bridge.store))) {
       sendJson(res, 200, { online: true });
       return;
     }
-
+    let status: DashboardBotStatus | undefined;
+    try {
+      status = bridge.getStatus?.();
+    } catch {
+    }
+    const ping = status?.ping;
     const snap = getMetricsSnapshot();
     sendJson(res, 200, {
       online: true,
       version: APP_VERSION,
       uptimeSec: Math.floor(process.uptime()),
-      guilds: status.guilds,
-      ping: status.ping,
-      commandsCount: status.commandsCount,
+      guilds: count(status?.guilds),
+      ping: typeof ping === 'number' && Number.isFinite(ping) && ping >= 0 ? Math.round(ping) : null,
+      commandsCount: count(status?.commandsCount),
       ai: buildAiRuntimeSummary(),
       metrics: {
         turnsTotal: snap.turnsTotal,
@@ -228,9 +242,6 @@ export async function handleDashboardRequest(
   if (method === 'GET' && pathname === '/api/me') {
     const configured = Boolean(getClientSecret());
     const session = await readSession(req, bridge.store);
-    // Anônimo recebe só o suficiente para a tela de login: identidade do bot,
-    // clientId e redirectUri identificam a instalação e não precisam circular
-    // sem sessão — o fluxo OAuth reconstrói esses valores no próprio redirect.
     if (!session) {
       sendJson(res, 200, {
         configured,
@@ -253,13 +264,14 @@ export async function handleDashboardRequest(
     return;
   }
 
+  if (method === 'GET' && (pathname === '/api/auth/login' || pathname === '/api/auth/callback') &&
+      !checkRateLimit(req, 'auth')) {
+    sendJson(res, 429, { error: 'Muitas tentativas. Tente novamente em instantes.' });
+    return;
+  }
+
   if (method === 'GET' && pathname === '/api/auth/login') {
-    if (!checkRateLimit(req, 'auth')) {
-      sendJson(res, 429, { error: 'Muitas tentativas. Tente novamente em instantes.' });
-      return;
-    }
-    const secret = getClientSecret();
-    if (!secret) {
+    if (!getClientSecret()) {
       sendRedirect(res, `${getWebOrigin(req)}/#/dashboard?auth_error=missing_secret`);
       return;
     }
@@ -278,26 +290,25 @@ export async function handleDashboardRequest(
   }
 
   if (method === 'GET' && pathname === '/api/auth/callback') {
-    if (!checkRateLimit(req, 'auth')) {
-      sendJson(res, 429, { error: 'Muitas tentativas. Tente novamente em instantes.' });
-      return;
-    }
     const secret = getClientSecret();
-    const webOrigin = getWebOrigin(req);
-    const fluxerApiBase = getFluxerApiBase();
+    const dashboard = `${getWebOrigin(req)}/#/dashboard`;
     const secure = isSecureRequest(req);
+    const clearState = cookieHeader(STATE_COOKIE, '', 0, secure);
+    function fail(reason: string, detail?: string): void {
+      const params = new URLSearchParams({ auth_error: reason });
+      if (detail) params.set('auth_detail', detail.slice(0, 180));
+      sendRedirect(res, `${dashboard}?${params}`, [clearState]);
+    }
+
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
-    const cookies = parseCookies(req);
-    const savedState = cookies[STATE_COOKIE] || '';
+    const savedState = parseCookies(req)[STATE_COOKIE];
     if (!secret || !code || !state || !savedState || !timingSafeStringEqual(savedState, state)) {
-      sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=invalid_state`, [
-        cookieHeader(STATE_COOKIE, '', 0, secure),
-      ]);
-      return;
+      return fail('invalid_state');
     }
 
     try {
+      const fluxerApiBase = getFluxerApiBase();
       const tokenBody = new URLSearchParams({
         client_id: getClientId(),
         client_secret: secret,
@@ -315,25 +326,15 @@ export async function handleDashboardRequest(
         let detail = `HTTP ${tokenRes.status}`;
         try {
           const errBody = (await tokenRes.json()) as { error?: string; error_description?: string; code?: string; message?: string };
-          detail = errBody.error_description || errBody.message || errBody.error || errBody.code || detail;
+          detail = String(errBody.error_description || errBody.message || errBody.error || errBody.code || detail);
         } catch {
-          // Keep HTTP status fallback.
         }
         console.error('[dashboard-oauth] token_exchange failed:', tokenRes.status, detail);
-        const errParams = new URLSearchParams({ auth_error: 'token_exchange', auth_detail: detail.slice(0, 180) });
-        sendRedirect(res, `${webOrigin}/#/dashboard?${errParams.toString()}`, [
-          cookieHeader(STATE_COOKIE, '', 0, secure),
-        ]);
-        return;
+        return fail('token_exchange', detail);
       }
       const tokenData = (await tokenRes.json()) as { access_token?: string };
       const accessToken = tokenData.access_token;
-      if (!accessToken) {
-        sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=no_token`, [
-          cookieHeader(STATE_COOKIE, '', 0, secure),
-        ]);
-        return;
-      }
+      if (!accessToken) return fail('no_token');
 
       const authHeaders = { authorization: `Bearer ${accessToken}` };
       const [userRes, guildsRes] = await Promise.all([
@@ -343,11 +344,7 @@ export async function handleDashboardRequest(
       if (!userRes.ok || !guildsRes.ok) {
         const detail = `user=${userRes.status} guilds=${guildsRes.status}`;
         console.error('[dashboard-oauth] profile_fetch failed:', detail);
-        const errParams = new URLSearchParams({ auth_error: 'profile_fetch', auth_detail: detail });
-        sendRedirect(res, `${webOrigin}/#/dashboard?${errParams.toString()}`, [
-          cookieHeader(STATE_COOKIE, '', 0, secure),
-        ]);
-        return;
+        return fail('profile_fetch', detail);
       }
 
       const rawUser = (await userRes.json()) as {
@@ -388,17 +385,14 @@ export async function handleDashboardRequest(
       const sid = crypto.randomBytes(32).toString('base64url');
       await createSession(bridge.store, sid, user, guilds, Date.now() + SESSION_TTL_MS);
 
-      sendRedirect(res, `${webOrigin}/#/dashboard`, [
-        cookieHeader(STATE_COOKIE, '', 0, secure),
+      sendRedirect(res, dashboard, [
+        clearState,
         cookieHeader(SESSION_COOKIE, sid, Math.floor(SESSION_TTL_MS / 1000), secure),
       ]);
-      return;
     } catch {
-      sendRedirect(res, `${webOrigin}/#/dashboard?auth_error=oauth_failed`, [
-        cookieHeader(STATE_COOKIE, '', 0, secure),
-      ]);
-      return;
+      fail('oauth_failed');
     }
+    return;
   }
 
   if (method === 'POST' && pathname === '/api/auth/logout') {
@@ -451,7 +445,7 @@ export async function handleDashboardRequest(
       return;
     }
 
-    if (!(await hasLiveBotPresence(bridge, session, guildId))) {
+    if (!(await hasLiveBotPresence(bridge, guildId))) {
       sendJson(res, 403, {
         error: endpoint === 'config'
           ? 'O Ace precisa estar presente neste servidor para alterar a configuração.'
@@ -483,19 +477,17 @@ export async function handleDashboardRequest(
     if (!body) return;
 
     if (endpoint === 'logs/test') {
-      const cfg = await guildLogsConfig(guildId);
-      const requestedChannel =
-        typeof body.channelId === 'string' && ID_RE.test(body.channelId.trim())
-          ? body.channelId.trim()
-          : undefined;
-      const targetChannel =
-        requestedChannel ??
-        resolveLogChannel(cfg, 'moderation') ??
-        resolveLogChannel(cfg, 'messages') ??
-        resolveLogChannel(cfg, 'members') ??
-        resolveLogChannel(cfg, 'server') ??
-        resolveLogChannel(cfg, 'voice') ??
-        cfg?.channelId;
+      let targetChannel = typeof body.channelId === 'string' ? body.channelId.trim() : undefined;
+      if (!targetChannel || !ID_RE.test(targetChannel)) {
+        const cfg = await guildLogsConfig(guildId);
+        targetChannel =
+          resolveLogChannel(cfg, 'moderation') ??
+          resolveLogChannel(cfg, 'messages') ??
+          resolveLogChannel(cfg, 'members') ??
+          resolveLogChannel(cfg, 'server') ??
+          resolveLogChannel(cfg, 'voice') ??
+          cfg?.channelId;
+      }
 
       if (!targetChannel) {
         sendJson(res, 400, { error: 'Nenhum canal de logs configurado para testar.' });
@@ -571,6 +563,11 @@ export async function handleDashboardRequest(
     const hasLogs = 'logs' in body;
     const nextLogs: GuildLogsConfig | undefined =
       hasLogs && body.logs !== null ? normalizeGuildLogsConfig(body.logs) : undefined;
+    const hasReactionRoles = 'reactionRoles' in body;
+    const nextReactionRoles: ReactionRoleConfig | undefined =
+      hasReactionRoles && body.reactionRoles !== null
+        ? normalizeReactionRoleConfig(body.reactionRoles)
+        : undefined;
 
     const aiChannelIds = nextAi?.channels ?? [];
     const autoroleRoleIds = nextAutorole
@@ -579,12 +576,17 @@ export async function handleDashboardRequest(
     const newbieRoleId = nextNewbie?.roleId;
     const logDestinations = [nextLogs?.channelId, ...Object.values(nextLogs?.channels ?? {})]
       .filter((id): id is string => Boolean(id));
+    const reactionPanels = Object.values(nextReactionRoles?.messages ?? {});
+    const reactionChannelIds = reactionPanels.map((panel) => panel.channelId);
+    const reactionRoleIds = reactionPanels.flatMap((panel) => panel.entries.map((entry) => entry.roleId));
 
     if (
       aiChannelIds.length > 0 ||
       autoroleRoleIds.length > 0 ||
       Boolean(newbieRoleId) ||
-      logDestinations.length > 0
+      logDestinations.length > 0 ||
+      reactionChannelIds.length > 0 ||
+      reactionRoleIds.length > 0
     ) {
       let resources;
       try {
@@ -596,8 +598,11 @@ export async function handleDashboardRequest(
         return;
       }
       const channelIds = new Set(resources.channels.map((channel) => channel.id));
+      const aiChannelIdsAllowed = new Set(
+        resources.channels.filter((channel) => !isVoiceChannelType(channel.type)).map((channel) => channel.id),
+      );
       const roleIds = new Set(resources.roles.map((role) => role.id));
-      if (aiChannelIds.some((channelId) => !channelIds.has(channelId))) {
+      if (aiChannelIds.some((channelId) => !aiChannelIdsAllowed.has(channelId))) {
         sendJson(res, 400, {
           error: 'Um ou mais canais do agente não pertencem a este servidor ou não aceitam texto.',
         });
@@ -621,12 +626,26 @@ export async function handleDashboardRequest(
         });
         return;
       }
+      if (reactionChannelIds.some((channelId) => !channelIds.has(channelId))) {
+        sendJson(res, 400, {
+          error: 'Um ou mais canais dos reaction roles não pertencem a este servidor ou não aceitam mensagens de texto.',
+        });
+        return;
+      }
+      if (reactionRoleIds.some((roleId) => !roleIds.has(roleId))) {
+        sendJson(res, 400, {
+          error: 'Um ou mais cargos dos reaction roles não pertencem a este servidor ou não podem ser atribuídos.',
+        });
+        return;
+      }
     }
 
+    const previousReactionRoles = hasReactionRoles ? await guildReactionRoles(guildId) : undefined;
     if (hasAi) stage('ai_config', 'agente', nextAi, setGuildAiCache);
     if (hasAutorole) stage('autorole', 'autorole', nextAutorole, setGuildAutoroleCache);
     if (hasNewbie) stage('newbie_role', 'novato', nextNewbie, setGuildNewbieCache);
     if (hasLogs) stage('logs', 'logs', nextLogs, setGuildLogsCache);
+    if (hasReactionRoles) stage('reaction_roles', 'reaction roles', nextReactionRoles, setGuildReactionRolesCache);
 
     if (changes.length) {
       await updateVariables(bridge.store, (vars) => {
@@ -636,6 +655,9 @@ export async function handleDashboardRequest(
         }
       });
       for (const change of changes) change.publish();
+      if (hasReactionRoles) {
+        await syncReactionRoleReactions(bridge, previousReactionRoles, nextReactionRoles);
+      }
       void logDashboardConfigChange({
         guildId,
         userId: session.user.id,

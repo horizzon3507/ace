@@ -101,6 +101,24 @@ export type AuthState = {
   readonly guilds: readonly DashboardGuildSummary[];
 };
 
+export type ReactionRoleEntry = {
+  readonly emoji: string;
+  readonly roleId: string;
+};
+
+export type ReactionRoleMessage = {
+  readonly channelId: string;
+  readonly entries: readonly ReactionRoleEntry[];
+};
+
+export type ReactionRolesSettings = {
+  readonly messages: Readonly<Record<string, ReactionRoleMessage>>;
+};
+
+export const EMPTY_REACTION_ROLES: ReactionRolesSettings = { messages: {} };
+export const MAX_REACTION_ROLE_MESSAGES = 25;
+export const MAX_REACTION_ROLE_ENTRIES = 20;
+
 type GuildLogsSettings = {
   readonly enabled: boolean;
   readonly channelId: string;
@@ -135,6 +153,7 @@ export type GuildSettings = {
     readonly target: NewbieTarget;
   };
   readonly logs: GuildLogsSettings;
+  readonly reactionRoles: ReactionRolesSettings;
 };
 
 export type GuildConfigApiResponse = {
@@ -167,6 +186,12 @@ export type GuildConfigApiResponse = {
     readonly ignoredChannels?: string[];
     readonly ignoreBots?: boolean;
   } | null;
+  readonly reactionRoles?: {
+    readonly messages?: Record<string, {
+      readonly channelId?: string;
+      readonly entries?: readonly { readonly emoji?: string; readonly roleId?: string }[];
+    }>;
+  } | null;
   readonly pendingNewbies?: PendingNewbiesInfo;
   readonly guildMemos?: readonly string[];
   readonly aiRuntime?: AiRuntimeInfo;
@@ -183,6 +208,8 @@ export const EMPTY_LOGS: GuildLogsSettings = {
   ignoredChannels: [],
   ignoreBots: true,
 };
+
+export const isVoiceChannelType = (type: number | undefined) => type === 2 || type === 13;
 
 export const EMPTY_RESOURCES: GuildResources = {
   channels: [],
@@ -203,6 +230,7 @@ export const PREVIEW_RESOURCES: GuildResources = {
     { id: "100100100100100105", name: "logs", type: 0, position: 4, category: "Equipe" },
     { id: "100100100100100106", name: "log-moderacao", type: 0, position: 5, category: "Equipe" },
     { id: "100100100100100107", name: "staff", type: 0, position: 6, category: "Equipe" },
+    { id: "100100100100100108", name: "call-geral", type: 2, position: 7, category: "Comunidade" },
   ],
   roles: [
     { id: "200200200200200201", name: "Membro", color: 0x648de5, position: 5, managed: false, category: "Comunidade" },
@@ -268,6 +296,17 @@ export const DEFAULT_GUILDS: readonly GuildSettings[] = [
       ignoredChannels: ["100100100100100107"],
       ignoreBots: true,
     },
+    reactionRoles: {
+      messages: {
+        "300300300300300301": {
+          channelId: "100100100100100101",
+          entries: [
+            { emoji: "🔥", roleId: "200200200200200201" },
+            { emoji: "🎮", roleId: "200200200200200202" },
+          ],
+        },
+      },
+    },
   },
   {
     id: "servidor-testes",
@@ -294,6 +333,7 @@ export const DEFAULT_GUILDS: readonly GuildSettings[] = [
       target: "all",
     },
     logs: { ...EMPTY_LOGS },
+    reactionRoles: EMPTY_REACTION_ROLES,
   },
 ];
 
@@ -325,6 +365,39 @@ export function parseDurationToMs(raw: string): number {
   return n * mult;
 }
 
+function normalizeReactionRoles(raw: unknown, fallback: ReactionRolesSettings): ReactionRolesSettings {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const source = (raw as { messages?: unknown }).messages;
+  if (!source || typeof source !== "object" || Array.isArray(source)) return EMPTY_REACTION_ROLES;
+  const messages: Record<string, ReactionRoleMessage> = {};
+  let panels = 0;
+  for (const [messageId, value] of Object.entries(source as Record<string, unknown>)) {
+    if (panels >= MAX_REACTION_ROLE_MESSAGES) break;
+    if (!ID_RE.test(messageId) || !value || typeof value !== "object" || Array.isArray(value)) continue;
+    const record = value as Record<string, unknown>;
+    if (typeof record.channelId !== "string" || !ID_RE.test(record.channelId)) continue;
+    const seen = new Set<string>();
+    const entries: ReactionRoleEntry[] = [];
+    if (Array.isArray(record.entries)) {
+      for (const item of record.entries) {
+        if (entries.length >= MAX_REACTION_ROLE_ENTRIES) break;
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.emoji !== "string" || !entry.emoji.trim()) continue;
+        if (typeof entry.roleId !== "string" || !ID_RE.test(entry.roleId)) continue;
+        const emoji = entry.emoji.trim();
+        if (seen.has(emoji)) continue;
+        seen.add(emoji);
+        entries.push({ emoji, roleId: entry.roleId });
+      }
+    }
+    if (!entries.length) continue;
+    messages[messageId] = { channelId: record.channelId, entries };
+    panels += 1;
+  }
+  return { messages };
+}
+
 function normalizeSavedGuild(item: Partial<GuildSettings>, fallback: GuildSettings): GuildSettings {
   return {
     id: item.id ?? fallback.id,
@@ -352,6 +425,7 @@ function normalizeSavedGuild(item: Partial<GuildSettings>, fallback: GuildSettin
         ? item.logs.ignoredChannels
         : fallback.logs.ignoredChannels,
     },
+    reactionRoles: normalizeReactionRoles(item.reactionRoles, fallback.reactionRoles),
   };
 }
 
@@ -407,6 +481,7 @@ export function mapApiConfigToGuild(
       ignoredChannels: data.logs?.ignoredChannels ?? [],
       ignoreBots: data.logs?.ignoreBots ?? true,
     },
+    reactionRoles: normalizeReactionRoles(data.reactionRoles, EMPTY_REACTION_ROLES),
   };
 }
 
@@ -470,6 +545,38 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
   const duration = parseDurationToMs(draft.newbie.duration);
   if (draft.newbie.role.trim() && (duration < 60_000 || duration > 30 * 86_400_000)) {
     return { section: "newbie", text: "Informe uma duração entre 1m e 30d, como 24h." };
+  }
+  if (draft.reactionRoles !== saved.reactionRoles) {
+    const panels = Object.entries(draft.reactionRoles.messages);
+    if (panels.length > MAX_REACTION_ROLE_MESSAGES) {
+      return { section: "reactionrole", text: `Use no máximo ${MAX_REACTION_ROLE_MESSAGES} mensagens com cargos por reação.` };
+    }
+    for (const [messageId, panel] of panels) {
+      if (!ID_RE.test(messageId)) {
+        return { section: "reactionrole", text: "Informe um ID numérico para a mensagem." };
+      }
+      if (!ID_RE.test(panel.channelId.trim())) {
+        return { section: "reactionrole", text: "Informe um ID numérico para o canal." };
+      }
+      if (panel.entries.length === 0) {
+        return { section: "reactionrole", text: "Adicione pelo menos uma ligação de emoji e cargo." };
+      }
+      if (panel.entries.length > MAX_REACTION_ROLE_ENTRIES) {
+        return { section: "reactionrole", text: `Use no máximo ${MAX_REACTION_ROLE_ENTRIES} ligações por mensagem.` };
+      }
+      const seen = new Set<string>();
+      for (const entry of panel.entries) {
+        const emoji = entry.emoji.trim();
+        if (!emoji) return { section: "reactionrole", text: "Informe o emoji de cada ligação." };
+        if (!ID_RE.test(entry.roleId.trim())) {
+          return { section: "reactionrole", text: "Informe um ID numérico para o cargo." };
+        }
+        if (seen.has(emoji)) {
+          return { section: "reactionrole", text: "Use um emoji único por ligação na mesma mensagem." };
+        }
+        seen.add(emoji);
+      }
+    }
   }
   const logs = draft.logs;
   if (logs === saved.logs) return null;

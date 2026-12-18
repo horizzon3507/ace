@@ -105,6 +105,9 @@ function createDashboardBridge(bot: Yuzuha): BotBridge {
       }));
     },
     sendMessage: (channelID, payload) => bot.transport.send(channelID, payload),
+    react: (channelID, messageID, emoji) => bot.transport.react(channelID, messageID, emoji),
+    removeReaction: (channelID, messageID, emoji) =>
+      bot.resources.messages.removeReaction(channelID, messageID, emoji),
     getStatus: () => {
       const ping = bot.transport.ping;
       return {
@@ -274,7 +277,6 @@ async function runCommands(root: string): Promise<void> {
 
 async function main(): Promise<void> {
   process.on('unhandledRejection', (error: unknown) => emit('erro', explain(error)));
-  // Trocada pelo fechamento de verdade quando o bot existir.
   let shutdown: () => Promise<void> = () => Promise.resolve();
   process.on('uncaughtException', (error: unknown) => {
     emit('erro', explain(error));
@@ -411,8 +413,6 @@ async function main(): Promise<void> {
       bot.off(SDK.Events.ShardResumed, onResume);
       emit('saindo', 'encerrando');
       stopNewbieRoleSweeper();
-      // Fusões domínio/auditoria aguardam uma janela de ~2,5s; sem este flush um
-      // ban/kick nessa janela se perderia no shutdown.
       await flushGuildLogsAudit().catch(() => {});
       await stopDashboardApi();
       await watcher?.close();
@@ -422,8 +422,7 @@ async function main(): Promise<void> {
         try {
           await bot.options.store?.close?.();
         } finally {
-          // Em SIGKILL isto não roda; na próxima subida o PID morto é detectado
-          // e o lock obsoleto é substituído pelo acquireInstanceLock.
+          /* @external Em SIGKILL isto não roda; na próxima subida o PID morto é detectado e o lock obsoleto é substituído pelo acquireInstanceLock. */
           await instanceLock?.release();
         }
       }
@@ -469,7 +468,7 @@ async function main(): Promise<void> {
     await bot.destroy().catch(() => undefined);
     await instanceLock?.release().catch(() => undefined);
     const detail = explain(error);
-    // O await bot.destroy() drena os reports do gateway — é o que faz a identidade bater.
+    // @external O await bot.destroy() drena os reports do gateway — é o que faz a identidade bater.
     if (error === reported || detail === reportedDetail || gatewayDetail(error) === reportedDetail) {
       process.exitCode = 1;
       return;

@@ -68,7 +68,7 @@ export function DashboardOverview({ id, items, channels, roles, prefix, pending,
         <a href={guildHref(id, "general")} className="dash-extra">
           <strong>Prefixo de comandos <Pencil size={16} /></strong>
           <code>
-            <AceIdleSvg size={36} decorative />
+            <AceIdleSvg size={28} decorative />
             <b>{prefix || "—"}</b>
           </code>
           <span>Alterar prefixo <ChevronRight size={16} /></span>

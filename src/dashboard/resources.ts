@@ -5,6 +5,8 @@ import { guildAiConfig } from '../guild-ai.js';
 import { guildAutorole } from '../guild-autorole.js';
 import { guildLogsConfig } from '../guild-logs.js';
 import { guildNewbieRole } from '../guild-newbie.js';
+import { guildReactionRoles } from '../guild-reaction-roles.js';
+import { acceptsTextMessages } from '../channel-types.js';
 import { guildPrefix } from '../guild-prefix.js';
 import { prefix } from '../prefix.js';
 import { shortModelName } from '../metrics.js';
@@ -22,6 +24,16 @@ import {
 
 const GUILD_RESOURCES_TTL_MS = 45_000;
 const MAX_GUILD_RESOURCES_CACHE = 500;
+const channelNames = new Intl.Collator('pt-BR', { numeric: true });
+
+function compareChannels(a: DashboardChannel, b: DashboardChannel): number {
+  return (a.categoryPosition ?? -1) - (b.categoryPosition ?? -1)
+    || a.position - b.position || channelNames.compare(a.name, b.name);
+}
+
+function compareRoles(a: DashboardRole, b: DashboardRole): number {
+  return b.position - a.position || a.name.localeCompare(b.name);
+}
 
 type AsyncEntry<T> = {
   expiresAt: number;
@@ -50,15 +62,14 @@ export function buildAiRuntimeSummary() {
   };
 }
 
-function normalizeChannels(raw: unknown): DashboardChannel[] {
-  if (!Array.isArray(raw)) return [];
+function normalizeChannels(raw: unknown, result: GuildResourcesResult): void {
+  if (!Array.isArray(raw)) return;
   const categories = new Map<string, { name: string; position: number }>();
   for (const item of raw) {
     if (item?.type === 4 && typeof item.name === 'string') {
       categories.set(item.id, { name: item.name.trim(), position: Number(item.position) || 0 });
     }
   }
-  const out: DashboardChannel[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
@@ -73,20 +84,19 @@ function normalizeChannels(raw: unknown): DashboardChannel[] {
     seen.add(id);
     const parent = rec.parentID ?? rec.parentId ?? rec.parent_id;
     const category = typeof parent === 'string' ? categories.get(parent) : undefined;
+    const out = acceptsTextMessages(type) ? result.channels : result.unavailableChannels;
     out.push({ id, name, type, position,
       ...(category && typeof parent === 'string' ? {
         parentID: parent, category: category.name, categoryPosition: category.position,
       } : {}),
     });
   }
-  out.sort((a, b) => (a.categoryPosition ?? -1) - (b.categoryPosition ?? -1)
-    || a.position - b.position || a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
-  return out;
+  result.channels.sort(compareChannels);
+  result.unavailableChannels.sort(compareChannels);
 }
 
-function normalizeRoles(raw: unknown): DashboardRole[] {
-  if (!Array.isArray(raw)) return [];
-  const out: DashboardRole[] = [];
+function normalizeRoles(raw: unknown, guildId: string, result: GuildResourcesResult): void {
+  if (!Array.isArray(raw)) return;
   const seen = new Set<string>();
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
@@ -100,31 +110,32 @@ function normalizeRoles(raw: unknown): DashboardRole[] {
     const managed = Boolean(rec.managed);
     if (!ID_RE.test(id) || !name || seen.has(id)) continue;
     seen.add(id);
+    const out = id === guildId || name === '@everyone' || managed ? result.unavailableRoles : result.roles;
     out.push({ id, name, color, position, managed,
       ...(rec.hoist === true ? { hoist: true } : {}),
       ...(typeof rec.category === 'string' ? { category: rec.category.trim() } : {}),
     });
   }
-  out.sort((a, b) => b.position - a.position || a.name.localeCompare(b.name));
-  return out;
+  result.roles.sort(compareRoles);
+  result.unavailableRoles.sort(compareRoles);
 }
 
 async function fetchRestGuildResource(
   guildId: string,
   kind: 'channels' | 'roles',
-): Promise<{ ok: boolean; items: unknown[] }> {
+): Promise<unknown[] | undefined> {
   const token = process.env.FLUXER_BOT_TOKEN?.trim();
-  if (!token) return { ok: false, items: [] };
+  if (!token) return undefined;
   try {
     const res = await fetch(`${getFluxerApiBase()}/guilds/${guildId}/${kind}`, {
       headers: { authorization: `Bot ${token}` },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) return { ok: false, items: [] };
-    const data = (await res.json()) as unknown;
-    return { ok: Array.isArray(data), items: Array.isArray(data) ? data : [] };
+    if (!res.ok) return undefined;
+    const data = await res.json();
+    return Array.isArray(data) ? data : undefined;
   } catch {
-    return { ok: false, items: [] };
+    return undefined;
   }
 }
 
@@ -142,18 +153,12 @@ export function fetchGuildResources(bridge: BotBridge, guildId: string): Promise
   const entry: AsyncEntry<GuildResourcesResult> = {
     expiresAt: Infinity,
     task: Promise.all([load('channels'), load('roles')]).then(([channels, roles]) => {
-      if (channels.ok && roles.ok) entry.expiresAt = Date.now() + GUILD_RESOURCES_TTL_MS;
+      const result: GuildResourcesResult = { channels: [], roles: [], unavailableChannels: [], unavailableRoles: [] };
+      normalizeChannels(channels, result);
+      normalizeRoles(roles, guildId, result);
+      if (channels && roles) entry.expiresAt = Date.now() + GUILD_RESOURCES_TTL_MS;
       else if (cache.get(guildId) === entry) cache.delete(guildId);
-      const allChannels = normalizeChannels(channels.items);
-      const allRoles = normalizeRoles(roles.items);
-      const textChannel = (item: DashboardChannel) => item.type === 0 || item.type === 5;
-      const assignable = (item: DashboardRole) => item.id !== guildId && item.name !== '@everyone' && !item.managed;
-      return {
-        channels: allChannels.filter(textChannel),
-        roles: allRoles.filter(assignable),
-        unavailableChannels: allChannels.filter((item) => !textChannel(item)),
-        unavailableRoles: allRoles.filter((item) => !assignable(item)),
-      };
+      return result;
     }).catch((error) => {
       if (cache.get(guildId) === entry) cache.delete(guildId);
       throw error;
@@ -162,14 +167,13 @@ export function fetchGuildResources(bridge: BotBridge, guildId: string): Promise
   cache.set(guildId, entry);
   return entry.task;
 
-  async function load(kind: 'channels' | 'roles'): Promise<{ ok: boolean; items: unknown[] }> {
+  async function load(kind: 'channels' | 'roles'): Promise<unknown[] | undefined> {
     try {
       const list = kind === 'channels'
         ? await bridge.listChannels?.(guildId)
         : await bridge.listRoles?.(guildId);
-      if (Array.isArray(list)) return { ok: true, items: list };
+      if (Array.isArray(list)) return list;
     } catch {
-      // REST fallback below.
     }
     return fetchRestGuildResource(guildId, kind);
   }
@@ -207,12 +211,13 @@ export async function sendTestLogMessage(
 }
 
 export async function readGuildConfigPayload(guildId: string) {
-  const [prefixValue, ai, autorole, newbie, logs, pendingExpirations, guildMemos] = await Promise.all([
+  const [prefixValue, ai, autorole, newbie, logs, reactionRoles, pendingExpirations, guildMemos] = await Promise.all([
     guildPrefix(guildId),
     guildAiConfig(guildId),
     guildAutorole(guildId),
     guildNewbieRole(guildId),
     guildLogsConfig(guildId),
+    guildReactionRoles(guildId),
     listGuildNewbieExpirations(guildId),
     readGuildMemos(guildId),
   ]);
@@ -223,6 +228,7 @@ export async function readGuildConfigPayload(guildId: string) {
     autorole: autorole ?? {},
     newbie: newbie ?? null,
     logs: logs ?? null,
+    reactionRoles: reactionRoles ?? { messages: {} },
     pendingNewbies: {
       count: pendingExpirations.length,
       entries: pendingExpirations.slice(0, 20).map((entry) => ({
@@ -270,7 +276,6 @@ export function fetchBotInfo(bridge: BotBridge): Promise<DashboardBotInfo | null
     const live = bridge.getBotUser?.();
     if (live?.id && live.username) return Promise.resolve(live);
   } catch {
-    // Fallback to REST lookup below.
   }
   return readBotResource(bridge, botInfoEntries, '', 5 * 60_000, (raw) => {
     if (!raw || typeof raw !== 'object') return null;
@@ -302,6 +307,10 @@ function safeGatewayHasGuild(bridge: BotBridge, guildId: string): boolean {
   } catch {
     return false;
   }
+}
+
+export async function hasLiveBotPresence(bridge: BotBridge, guildId: string): Promise<boolean> {
+  return safeGatewayHasGuild(bridge, guildId) || (await fetchBotGuildIds(bridge))?.has(guildId) === true;
 }
 
 export async function resolveBotPresence(

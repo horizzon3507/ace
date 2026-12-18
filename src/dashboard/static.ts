@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -36,7 +35,12 @@ export async function tryServeStatic(
   if (pathname === '/api' || pathname.startsWith('/api/')) return false;
 
   const indexFile = path.join(staticDir, 'index.html');
-  if (!existsSync(indexFile)) return false;
+  let realRoot: string;
+  try {
+    [realRoot] = await Promise.all([fs.realpath(staticDir), fs.access(indexFile)]);
+  } catch {
+    return false;
+  }
 
   const rawUrl = req.url || '/';
   const rawPath = rawUrl.split(/[?#]/, 1)[0] || '/';
@@ -51,8 +55,7 @@ export async function tryServeStatic(
   if (
     decodedPath.includes('\0') ||
     decodedPath.includes('\\') ||
-    decodedPath.split('/').some((seg) => seg === '..') ||
-    /(?:^|\/)\.\.(?:\/|$)/.test(rawPath)
+    /(?:^|\/)\.\.(?:\/|$)/.test(decodedPath)
   ) {
     sendJson(res, 403, { error: 'Acesso negado.' });
     return true;
@@ -67,10 +70,10 @@ export async function tryServeStatic(
     return true;
   }
 
+  const realPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
   const sendFile = async (filePath: string, cacheControl: string): Promise<boolean> => {
     try {
-      const [realRoot, realFile] = await Promise.all([fs.realpath(rootResolved), fs.realpath(filePath)]);
-      const realPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
+      const realFile = await fs.realpath(filePath);
       if (realFile !== realRoot && !realFile.startsWith(realPrefix)) {
         sendJson(res, 403, { error: 'Acesso negado.' });
         return true;
@@ -79,14 +82,14 @@ export async function tryServeStatic(
       if (!stat.isFile()) return false;
       const ext = path.extname(realFile).toLowerCase();
       const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
-      const body = method === 'HEAD' ? null : await fs.readFile(realFile);
+      const body = method === 'HEAD' ? undefined : await fs.readFile(realFile);
       res.writeHead(200, {
         ...SECURITY_HEADERS,
         'content-type': contentType,
         'cache-control': cacheControl,
-        'content-length': String(stat.size),
+        'content-length': String(body?.length ?? stat.size),
       });
-      res.end(body ?? undefined);
+      res.end(body);
       return true;
     } catch {
       return false;

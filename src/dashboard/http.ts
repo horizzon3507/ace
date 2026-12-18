@@ -103,6 +103,7 @@ export async function readJsonBody(req: IncomingMessage): Promise<unknown> {
     if (total > 64 * 1024) throw new Error('PAYLOAD_TOO_LARGE');
     chunks.push(buf);
   }
-  const text = Buffer.concat(chunks).toString('utf8').trim();
+  if (!total) return {};
+  const text = (chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, total)).toString('utf8').trim();
   return text ? JSON.parse(text) : {};
 }
