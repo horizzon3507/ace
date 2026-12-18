@@ -10,12 +10,11 @@ type Category = { icon: EmojiKey; label: string; commands: readonly string[] };
 
 const categories: readonly Category[] = Object.freeze([
   Object.freeze({ icon: 'ban', label: 'Moderação', commands: Object.freeze(['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban']) }),
-  Object.freeze({ icon: 'settings', label: 'Administração', commands: Object.freeze(['cargo', 'canal', 'servidor']) }),
-  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ajuda', 'ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole', 'novato', 'logs']) }),
+  Object.freeze({ icon: 'settings', label: 'Administração', commands: Object.freeze(['cargo', 'canal', 'servidor', 'reactionrole', 'ajuda', 'logs', 'novato']) }),
+  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole']) }),
   Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump']) }),
 ]);
 
-// Ícone por comando quando um encaixa melhor que o da categoria.
 const PAGE_NUMBER_RE = /^\d+$/;
 
 const commandIcons: Readonly<Record<string, EmojiKey>> = Object.freeze({
@@ -25,7 +24,7 @@ const commandIcons: Readonly<Record<string, EmojiKey>> = Object.freeze({
   emojilist: 'sparkling', emojidump: 'sparkling', stickerdump: 'sparkling',
   kick: 'kick', ban: 'ban', softban: 'ban', lock: 'lock', unlock: 'unlock',
   clear: 'purge', purge: 'purge', timeout: 'time', unban: 'unban', autorole: 'team', novato: 'userHeart', logs: 'shield',
-  cargo: 'priceTag', canal: 'hashtag', servidor: 'settings',
+  cargo: 'priceTag', canal: 'hashtag', servidor: 'settings', reactionrole: 'team',
 });
 
 
@@ -51,14 +50,14 @@ export default defineCommand({
       else descriptions.set(line.slice(0, i).trim(), line.slice(i + 1).trim());
     }
 
-    const listed = new Set<string>();
+    const commandCount = descriptions.size;
     const pages: { label: string; icon: EmojiKey; fields: { name: string; value: string; inline?: boolean }[] }[] = [];
     for (const { icon, label, commands } of categories) {
       const fields: { name: string; value: string; inline?: boolean }[] = [];
       for (const command of commands) {
         const description = descriptions.get(command);
         if (description === undefined) continue;
-        listed.add(command);
+        descriptions.delete(command);
         const key = commandIcons[command] ?? icon;
         fields.push({ name: `${ctx.emoji[key]} \`${p}${command}\``, value: description || '​', inline: true });
       }
@@ -67,7 +66,6 @@ export default defineCommand({
 
     const rest: { name: string; value: string; inline?: boolean }[] = [];
     for (const [command, description] of descriptions) {
-      if (listed.has(command)) continue;
       const key = commandIcons[command] ?? 'happy';
       rest.push({ name: `${ctx.emoji[key]} \`${p}${command}\``, value: description || '​', inline: true });
     }
@@ -91,7 +89,7 @@ export default defineCommand({
         'Heey! Eu sou o **Ace**! Eu seguro a **moderação** com kicks, bans, timeouts e limpeza de mensagens, te conto tudo sobre **usuários** e este **servidor**, busco artes como **avatares** e **banners** e listo e empacoto os **emojis** e **stickers** daqui...',
         '',
         `${ctx.emoji.dot} Prefixo: \`${p}\``,
-        `${ctx.emoji.dot} Comandos: **${descriptions.size}**`,
+        `${ctx.emoji.dot} Comandos: **${commandCount}**`,
         `${ctx.emoji.dot} Versão: \`${version}\``,
         `${ctx.emoji.dot} Acordado: há ${formatUptime(process.uptime())}`,
         `${ctx.emoji.dot} Detentor: <@1473035660161241245>`,

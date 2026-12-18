@@ -72,7 +72,8 @@ export type CommandCategoryGroup = {
 
 const COMMAND_CATEGORIES: readonly { readonly label: string; readonly names: readonly string[] }[] = [
   { label: 'Moderação', names: ['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban'] },
-  { label: 'Informações', names: ['ajuda', 'ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole', 'novato', 'logs'] },
+  { label: 'Administração', names: ['cargo', 'canal', 'servidor', 'reactionrole', 'ajuda', 'logs', 'novato'] },
+  { label: 'Informações', names: ['ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole'] },
   { label: 'Utilidades', names: ['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump'] },
 ];
 
@@ -466,6 +467,7 @@ const LABEL_SGR: Record<string, string> = {
   comando: '36',
   mencao: '32',
   autorole: '32',
+  reacao: '32',
   novato: '32',
   logs: '35',
   painel: '36',

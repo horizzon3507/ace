@@ -26,9 +26,12 @@ import {
   rememberMessageForLogs,
 } from './src/guild-logs-engine.js';
 import { bindGuildNewbie } from './src/guild-newbie.js';
+import { bindGuildReactionRoles } from './src/guild-reaction-roles.js';
 import { bindGuildPrefixes, guildPrefix } from './src/guild-prefix.js';
 import { grantJoinRole, handleAiMessage, isBareMention, mentionMessage, prefix, unknownCommandMessage } from './src/live.js';
 import { logInteraction, payloadByteSize } from './src/metrics.js';
+import { applyReactionRole } from './src/reaction-roles.js';
+import { reactionEmojiKey } from './src/reaction-emoji.js';
 import { bindNewbieStore, cancelNewbieRoleForMember, grantNewbieRole, startNewbieRoleSweeper } from './src/newbie-role.js';
 
 export default defineConfig({
@@ -61,6 +64,7 @@ export default defineConfig({
     bindGuildAi(bot.store);
     bindGuildNewbie(bot.store);
     bindGuildLogs(bot.store);
+    bindGuildReactionRoles(bot.store);
     bindLogTransport(bot.transport);
     bindNewbieStore(bot.store);
     bindAiStore(bot.store);
@@ -150,6 +154,54 @@ export default defineConfig({
       }
       if (message.guildId && !mentioned && message.referencedMessage?.author?.id !== me.id) return;
       await handleAiMessage(message, bot, { commandPrefix: p });
+    });
+
+    const logReactionRole = (
+      input: { action: 'add' | 'remove'; userID: string; messageID: string },
+      status: 'added' | 'removed' | 'kept' | 'error',
+      startedAt: number,
+      author?: string,
+    ) => {
+      if (status === 'kept') return;
+      logInteraction({
+        label: 'reacao',
+        name: input.action,
+        status: status === 'error' ? 'erro' : 'ok',
+        ms: Math.max(0.1, performance.now() - startedAt),
+        inputBytes: Buffer.byteLength(`${input.userID}:${input.messageID}`, 'utf8'),
+        outputBytes: 0,
+        ...(author ? { author } : {}),
+      });
+    };
+
+    for (const [event, action] of [
+      [SDK.Events.MessageReactionAdd, 'add'],
+      [SDK.Events.MessageReactionRemove, 'remove'],
+    ] as const) {
+      bot.on(event, async (payload) => {
+        const channelGuildID = payload.channel && 'guildId' in payload.channel ? payload.channel.guildId : null;
+        const guildID = payload.reaction?.guildId ?? payload.message?.guildId ?? payload.member?.guild?.id ?? channelGuildID;
+        const emojiKey = reactionEmojiKey(payload.emoji);
+        if (!guildID || !emojiKey || payload.userId === bot.client.user?.id || payload.user?.bot) return;
+        const startedAt = performance.now();
+        const input = { action, guildID, channelID: payload.channelId, messageID: payload.messageId, userID: payload.userId, emojiKey };
+        const result = await applyReactionRole(bot.resources, input);
+        if (result.status !== 'ignored') logReactionRole(input, result.status, startedAt, payload.user?.username);
+      });
+    }
+
+    bot.on(SDK.Events.MessageReactionAddMany, async (payload) => {
+      if (!payload.guildId) return;
+      await Promise.all(payload.reactions.map(async (entry) => {
+        const emojiKey = reactionEmojiKey(entry.emoji);
+        if (!emojiKey || entry.userId === bot.client.user?.id || entry.member?.user?.bot) return;
+        const startedAt = performance.now();
+        const input = { action: 'add' as const, guildID: payload.guildId!, channelID: payload.channelId, messageID: payload.messageId, userID: entry.userId, emojiKey };
+        const result = await applyReactionRole(bot.resources, input);
+        if (result.status !== 'ignored') {
+          logReactionRole(input, result.status, startedAt, entry.member?.user?.username);
+        }
+      }));
     });
 
     bot.on(SDK.Events.GuildMemberAdd, async (member) => {
