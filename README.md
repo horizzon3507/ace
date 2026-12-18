@@ -63,6 +63,7 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 | `a.setprefix` | `<prefixo>` ou `reset` | Troca o prefixo do Ace no servidor. |
 | `a.autorole` | `<all|user|app> [cargos]`, `reset <categoria>` ou `off` | Cargos automáticos pra quem entra, por tipo de conta. |
 | `a.reactionrole` | `add/remover/listar/limpar ...` | Liga emojis de mensagens (ID ou link) a cargos; reagir entrega e tirar a reação remove. |
+| `a.beta` | | Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação. |
 | `a.novato` | `<cargo> <duração> [all|user|app]`, `off` ou `reset` | Cargo temporário para membros novos, removido sozinho depois do tempo. |
 | `a.logs` | `#canal`, `<categoria> #canal`, `<categoria> off`, `ignorar` ou `testar` | Configura logs de mensagens, membros, moderação, servidor e voz. |
 | `a.agente` | `modelos/canais/cooldown/estilo/memorias/off ...` | Mostra informações e configura o agente de IA no servidor. |
@@ -72,7 +73,7 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 
 `usuário` aceita menção, ID ou nome (nome resolve por busca no servidor; no `a.unban`, na lista de bans). Sem argumento, `a.avatar`, `a.userbanner` e `a.userinfo` mostram o seu.
 
-`a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix`, `a.autorole`, `a.reactionrole`, `a.novato`, `a.logs`, `a.cargo`, `a.canal` e `a.servidor` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock`, `a.autorole`, `a.reactionrole` e `a.novato` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix`, `a.logs` e `a.servidor` pedem Gerenciar Servidor; configurar o `a.agente` também pede Gerenciar Servidor; `a.cargo` pede Gerenciar Cargos; `a.canal` pede Gerenciar Canais. O `a.reactionrole` também exige que o Ace tenha Adicionar Reações no canal da mensagem.
+`a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix`, `a.autorole`, `a.reactionrole`, `a.beta`, `a.novato`, `a.logs`, `a.cargo`, `a.canal` e `a.servidor` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock`, `a.autorole`, `a.reactionrole` e `a.novato` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix`, `a.logs`, `a.beta` e `a.servidor` pedem Gerenciar Servidor; configurar o `a.agente` também pede Gerenciar Servidor; `a.cargo` pede Gerenciar Cargos; `a.canal` pede Gerenciar Canais. O `a.reactionrole` também exige que o Ace tenha Adicionar Reações no canal da mensagem.
 
 ## Agente de IA (experimental `1.0.0-canary`)
 

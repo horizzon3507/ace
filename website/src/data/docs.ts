@@ -511,7 +511,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         bullets: [
           "bun run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
           "bun start sobe a CLI sem recarga ao vivo, como em produção.",
-          "bun run check valida os 32 comandos sem abrir conexão nem ler o .env.",
+          "bun run check valida os 33 comandos sem abrir conexão nem ler o .env.",
           "bun run doctor faz um diagnóstico offline de ambiente e caches.",
           "bun run typecheck, bun run lint e bun run test validam tipos, comentários e a suíte automatizada.",
         ],
@@ -552,7 +552,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           ].join("\n"),
         },
         bullets: [
-          "bun run check mostra 32 comandos válidos e não lê o .env.",
+          "bun run check mostra 33 comandos válidos e não lê o .env.",
           "bun run doctor ajuda a diagnosticar o ambiente, dependências e caches.",
           "O .env e o diretório data/ nunca devem entrar no Git.",
         ],

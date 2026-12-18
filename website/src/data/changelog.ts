@@ -19,6 +19,7 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
       "Ferramenta render_canvas com @napi-rs/canvas para gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
       "Pool multi-chave por provedor com failover por primeiro byte e cooldown respeitando Retry-After.",
       "Concorrência de até 3 autores em paralelo e medidor de velocidade de input e output nos logs.",
+      "Comando a.beta com confirmação por reação para ligar ou desligar o acesso antecipado (canal beta) por servidor.",
       "Website multi-página com landing, catálogo de comandos, página do agente e documentação em website/.",
     ],
   },

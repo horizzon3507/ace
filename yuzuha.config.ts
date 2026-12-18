@@ -2,6 +2,7 @@ import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore, resetBotChain } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
+import { bindGuildBeta } from './src/guild-beta.js';
 import { handleAuditLogEntry } from './src/guild-logs-audit.js';
 import { bindGuildLogs } from './src/guild-logs.js';
 import {
@@ -65,6 +66,7 @@ export default defineConfig({
     bindGuildNewbie(bot.store);
     bindGuildLogs(bot.store);
     bindGuildReactionRoles(bot.store);
+    bindGuildBeta(bot.store);
     bindLogTransport(bot.transport);
     bindNewbieStore(bot.store);
     bindAiStore(bot.store);
