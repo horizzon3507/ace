@@ -132,17 +132,30 @@ html[data-theme="dark"] .ace-home .site-header[data-open="true"] {
 }
 
 .ace-home .brand-word {
+  display: inline-flex;
   font-family: var(--font-sans);
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1;
-  transition: color 150ms var(--ease);
 }
 
-.ace-home .brand:hover .brand-word,
-.ace-home .brand:focus-visible .brand-word {
+.ace-home .brand-word > span {
+  display: inline-block;
+  transition: color 200ms var(--ease), transform 200ms var(--ease);
+}
+
+.ace-home .brand-word > span:nth-child(2) { transition-delay: 35ms; }
+.ace-home .brand-word > span:nth-child(3) { transition-delay: 70ms; }
+
+.ace-home .brand:hover .brand-word > span,
+.ace-home .brand:focus-visible .brand-word > span {
   color: var(--ace-blue);
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ace-home .brand-word > span { transition: none; }
 }
 
 .ace-home .desk-nav {

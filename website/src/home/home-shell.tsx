@@ -224,7 +224,7 @@ function BrandLockup({
       onFocus={blink}
     >
       <AceIdleSvg size={size} className={iconClassName} still blink={false} blinkAt={blinkAt} />
-      <span className="brand-word">Ace</span>
+      <span className="brand-word" aria-hidden="true"><span>A</span><span>c</span><span>e</span></span>
     </a>
   );
 }
