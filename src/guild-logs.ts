@@ -85,8 +85,7 @@ export function normalizeGuildLogsConfig(raw: unknown): GuildLogsConfig | undefi
     out.ignoreBots = src.ignoreBots;
   }
 
-  const hasAnyChannel = Boolean(out.channelId) || Boolean(out.channels && Object.keys(out.channels).length > 0);
-  if (!hasAnyChannel && !out.disabled && !out.ignoredChannels && out.ignoreBots === undefined && out.enabled) {
+  if (!out.channelId && !out.channels && !out.disabled && !out.ignoredChannels && out.ignoreBots === undefined && out.enabled) {
     return undefined;
   }
 
@@ -121,7 +120,7 @@ export function bindGuildLogs(next: Store | undefined): void {
   logsStore.bind(next);
 }
 
-export async function guildLogsConfig(
+export function guildLogsConfig(
   guildID: string | null | undefined,
 ): Promise<GuildLogsConfig | undefined> {
   return logsStore.read(guildID);

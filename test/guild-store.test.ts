@@ -31,12 +31,10 @@ describe('createGuildVariableStore', () => {
     assert.equal(await gv.read('g-1'), 'ok');
     assert.equal(reads, 1);
 
-    // Miss também fica em cache para evitar hits repetidos no store
     assert.equal(await gv.read('g-miss'), undefined);
     assert.equal(await gv.read('g-miss'), undefined);
     assert.equal(reads, 2);
 
-    // Fallback via store.read quando readVariable não existe
     const mem = new MemoryStore();
     await mem.update((state) => {
       state.variables[gv.variableKey('g-mem')] = 'from-memory-store';
@@ -98,19 +96,18 @@ describe('createGuildVariableStore', () => {
     backing.set(gv.variableKey('g-2'), 'v2');
     backing.set(gv.variableKey('g-3'), 'v3');
 
-    assert.equal(await gv.read('g-1'), 'v1'); // [g-1]
-    assert.equal(await gv.read('g-2'), 'v2'); // [g-1, g-2]
-    assert.equal(await gv.read('g-1'), 'v1'); // promove g-1 -> [g-2, g-1]
+    assert.equal(await gv.read('g-1'), 'v1');
+    assert.equal(await gv.read('g-2'), 'v2');
+    assert.equal(await gv.read('g-1'), 'v1');
     assert.equal(reads, 2);
 
-    // Inserir g-3 evicta g-2 (mais antigo) e preserva g-1
-    assert.equal(await gv.read('g-3'), 'v3'); // [g-1, g-3]
+    assert.equal(await gv.read('g-3'), 'v3');
     assert.equal(reads, 3);
 
-    assert.equal(await gv.read('g-1'), 'v1'); // hit
+    assert.equal(await gv.read('g-1'), 'v1');
     assert.equal(reads, 3);
 
-    assert.equal(await gv.read('g-2'), 'v2'); // miss (foi evictado)
+    assert.equal(await gv.read('g-2'), 'v2');
     assert.equal(reads, 4);
   });
 
@@ -136,16 +133,13 @@ describe('createGuildVariableStore', () => {
     gv.bind(fakeStore);
 
     const inflight = gv.read('g-1');
-    // setCache incrementa epoch enquanto a leitura ainda está em andamento
     gv.setCache('g-1', 'fresh-value');
     releaseRead();
 
     assert.equal(await inflight, 'stale-value');
-    // O cache deve manter o valor mais recente e não ser sobrescrito pela leitura antiga
     assert.equal(await gv.read('g-1'), 'fresh-value');
     assert.equal(reads, 1);
 
-    // Agora testa clearCache mid-flight
     let releaseRead2!: () => void;
     const gate2 = new Promise<void>((resolve) => {
       releaseRead2 = resolve;
@@ -168,7 +162,6 @@ describe('createGuildVariableStore', () => {
     releaseRead2();
     assert.equal(await inflight2, 'stale-before-clear');
 
-    // Como o epoch mudou durante inflight2, o valor stale não foi cacheado
     assert.equal(await gv.read('g-2'), 'after-clear');
     assert.equal(reads2, 2);
   });

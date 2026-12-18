@@ -1,10 +1,14 @@
-import { embed } from 'yuzuha';
+import { embed, type Embed } from 'yuzuha';
 import { brand } from './brand.js';
 import { emoji } from './emoji.js';
 import {
   dispatchLog,
+  formatDateTime,
+  formatDurationSeconds,
+  formatPermissionLabels,
   formatUserLabel,
   hasRecentModDedup,
+  parsePermissionBits,
   sanitizeText,
   type LogCategory,
 } from './guild-logs-engine.js';
@@ -13,7 +17,7 @@ import {
   flushCancelledFusion,
   flushPendingFusion,
   fusionKey,
-  markFusionLogged,
+  runFusion,
   markFusionSuppressed,
   peekPendingFusion,
   resetLogFusion,
@@ -53,8 +57,7 @@ type NormalizedChange = {
 
 type NormalizedAuditEntry = {
   readonly id?: string;
-  readonly actionType?: number;
-  readonly guildId?: string;
+  readonly actionType: number;
   readonly userId?: string;
   readonly targetId?: string;
   readonly reason?: string;
@@ -70,7 +73,6 @@ type AuditActionMeta = {
 };
 
 const ACTION_META: Readonly<Record<number, AuditActionMeta>> = Object.freeze({
-  1: { title: 'Servidor atualizado', icon: 'settings', color: brand.primary, category: 'server' },
   10: { title: 'Canal criado', icon: 'hashtag', color: brand.online, category: 'server' },
   11: { title: 'Canal atualizado', icon: 'hashtag', color: brand.primary, category: 'server' },
   12: { title: 'Canal removido', icon: 'hashtag', color: brand.error, category: 'server' },
@@ -100,23 +102,18 @@ const ACTION_META: Readonly<Record<number, AuditActionMeta>> = Object.freeze({
   112: { title: 'Thread removida', icon: 'chatThread', color: brand.error, category: 'server' },
 });
 
-/**
- * O domínio da onda 1 já cobre estes eventos com mais detalhes. Mensagens
- * apagadas em massa/canal mantêm o conteúdo pelo cache do domínio.
- */
-const DOMAIN_COVERED_ACTIONS = new Set([
-  1, // GuildUpdate
-  40, 42, // InviteCreate/Delete (InviteCreate tem inviter no domínio)
-  60, 61, 62, // Emoji*
-  72, 73, // MessageDelete / BulkDelete
-  90, 91, 92, // Sticker*
-]);
+const FUSION_KIND: Readonly<Record<number, string>> = {
+  10: 'channel:create', 11: 'channel:update', 12: 'channel:delete',
+  110: 'channel:create', 111: 'channel:update', 112: 'channel:delete',
+  20: 'leave', 22: 'ban', 23: 'unban', 28: 'botadd',
+  30: 'role:create', 31: 'role:update', 32: 'role:delete',
+  50: 'webhook:update', 51: 'webhook:update', 52: 'webhook:update',
+  74: 'pin:update', 75: 'pin:update',
+};
 
 const MEMBER_ACTIONS = new Set([20, 21, 22, 23, 24, 25, 26, 27, 28]);
 const CHANNEL_ACTIONS = new Set([10, 11, 12, 13, 14, 15, 110, 111, 112]);
 const ROLE_ACTIONS = new Set([30, 31, 32]);
-const WEBHOOK_ACTIONS = new Set([50, 51, 52]);
-const PIN_ACTIONS = new Set([74, 75]);
 
 const CHANGE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   name: 'Nome',
@@ -191,26 +188,19 @@ const ROLE_ID_KEYS = new Set(['$add', '$remove']);
 const DURATION_SECONDS_KEYS = new Set(['rate_limit_per_user', 'max_age', 'afk_timeout']);
 
 const MAX_CHANGES_PER_EMBED = 6;
-const MAX_PERMISSION_LABELS = 10;
 
-function normalizeEntry(entry: AuditLogEntryLike): NormalizedAuditEntry {
-  const actionType = entry.actionType ?? entry.action_type;
+function normalizeEntry(entry: AuditLogEntryLike, actionType: number): NormalizedAuditEntry {
   const changes = (entry.changes ?? []).map((change) => ({
     key: typeof change.key === 'string' ? change.key.trim() : '',
     oldValue: change.oldValue !== undefined ? change.oldValue : change.old_value,
     newValue: change.newValue !== undefined ? change.newValue : change.new_value,
   }));
-  const userId = entry.userId ?? entry.user_id ?? undefined;
-  const targetId = entry.targetId ?? entry.target_id ?? undefined;
-  const guildId = entry.guildId ?? entry.guild_id ?? undefined;
-  const reason = entry.reason?.trim() || undefined;
   return {
-    ...(entry.id ? { id: entry.id } : {}),
-    ...(typeof actionType === 'number' && Number.isFinite(actionType) ? { actionType } : {}),
-    ...(guildId ? { guildId } : {}),
-    ...(userId ? { userId } : {}),
-    ...(targetId ? { targetId } : {}),
-    ...(reason ? { reason } : {}),
+    id: entry.id,
+    actionType,
+    userId: entry.userId ?? entry.user_id ?? undefined,
+    targetId: entry.targetId ?? entry.target_id ?? undefined,
+    reason: entry.reason?.trim() || undefined,
     options: entry.options ?? null,
     changes,
   };
@@ -232,28 +222,6 @@ function fusionDataOf(record: { readonly data?: unknown } | undefined): LogFusio
   return record.data as LogFusionData;
 }
 
-function formatSeconds(raw: number, zeroLabel = 'desativado'): string {
-  const total = Math.max(0, Math.floor(raw));
-  if (total === 0) return zeroLabel;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const parts: string[] = [];
-  if (hours > 0) parts.push(`${hours}h`);
-  if (minutes > 0) parts.push(`${minutes}min`);
-  if (seconds > 0 && parts.length < 2) parts.push(`${seconds}s`);
-  return parts.slice(0, 2).join(' ') || zeroLabel;
-}
-
-function twoDigits(value: number): string {
-  return value < 10 ? `0${value}` : String(value);
-}
-
-function formatDateTime(ms: number): string {
-  const date = new Date(ms);
-  return `${twoDigits(date.getDate())}/${twoDigits(date.getMonth() + 1)}/${date.getFullYear()} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
-}
-
 function parseDateValue(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
@@ -270,29 +238,11 @@ function parseDateValue(value: unknown): number | null {
   return null;
 }
 
-function parsePermissionBits(value: unknown): bigint | undefined {
-  if (value === null || value === undefined) return undefined;
-  if (typeof value === 'bigint') return value;
-  if (typeof value === 'number') return Number.isFinite(value) ? BigInt(Math.trunc(value)) : undefined;
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (/^\d+$/.test(trimmed)) return BigInt(trimmed);
-  }
-  return undefined;
-}
-
 function formatColor(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   const numeric = typeof value === 'number' ? value : Number(String(value).trim());
   if (!Number.isFinite(numeric)) return sanitizeText(String(value), '—');
   return `#${(numeric >>> 0).toString(16).padStart(6, '0')}`;
-}
-
-function formatPermissionList(labels: readonly string[]): string {
-  const shown = labels.slice(0, MAX_PERMISSION_LABELS).join(', ');
-  return labels.length > MAX_PERMISSION_LABELS
-    ? `${shown} e mais ${labels.length - MAX_PERMISSION_LABELS}`
-    : shown;
 }
 
 function formatMentionId(id: string, kind: 'channel' | 'role' | 'user'): string {
@@ -309,7 +259,7 @@ function formatRawValue(key: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'sim' : 'não';
   if (typeof value === 'number') {
-    if (DURATION_SECONDS_KEYS.has(key)) return formatSeconds(value);
+    if (DURATION_SECONDS_KEYS.has(key)) return formatDurationSeconds(value);
     return String(value);
   }
   if (typeof value === 'string') {
@@ -318,7 +268,7 @@ function formatRawValue(key: string, value: unknown): string {
       return trimmed === 'true' ? 'sim' : 'não';
     }
     if (DURATION_SECONDS_KEYS.has(key) && /^\d+$/.test(trimmed)) {
-      return formatSeconds(Number(trimmed));
+      return formatDurationSeconds(Number(trimmed));
     }
     if (CHANNEL_ID_KEYS.has(key)) return formatMentionId(trimmed, 'channel');
     if (USER_ID_KEYS.has(key)) return formatMentionId(trimmed, 'user');
@@ -341,9 +291,9 @@ function renderChange(change: NormalizedChange): string | undefined {
   if (ASSET_KEYS.has(key)) {
     const before = Boolean(oldValue);
     const after = Boolean(newValue);
-    if (before === after) return undefined;
+    if (oldValue === newValue || (!before && !after)) return undefined;
     const label = CHANGE_LABELS[key] ?? sanitizeText(key);
-    const state = !before && after ? 'definido' : before && !after ? 'removido' : 'atualizado';
+    const state = !before ? 'definido' : !after ? 'removido' : 'atualizado';
     return `${emoji.dot} **${label}**: ${state}`;
   }
 
@@ -356,8 +306,8 @@ function renderChange(change: NormalizedChange): string | undefined {
         return `${emoji.dot} **Permissões**: atualizadas`;
       }
       const parts: string[] = [];
-      if (added.length > 0) parts.push(`adicionadas: ${formatPermissionList(added)}`);
-      if (removed.length > 0) parts.push(`removidas: ${formatPermissionList(removed)}`);
+      if (added.length > 0) parts.push(`adicionadas: ${formatPermissionLabels(added)}`);
+      if (removed.length > 0) parts.push(`removidas: ${formatPermissionLabels(removed)}`);
       return `${emoji.dot} **Permissões**: ${parts.join('; ')}`;
     }
     return `${emoji.dot} **Permissões**: \`${formatRawValue('permissions', oldValue)}\` → \`${formatRawValue('permissions', newValue)}\``;
@@ -441,19 +391,10 @@ function formatTarget(actionType: number, targetId: string | undefined, targetNa
   return `**${sanitizeText(targetName ?? '—')}**`;
 }
 
-function buildAuditCard(params: {
-  readonly entry: NormalizedAuditEntry;
-  readonly actionType: number;
-  readonly meta: AuditActionMeta;
-  readonly targetName?: string;
-  readonly pendingReason?: string | null;
-  readonly actorId?: string;
-}): ReturnType<typeof embed> {
-  const { entry, actionType, meta } = params;
-  const actorId = params.actorId ?? entry.userId;
-  const targetId = entry.targetId;
-  const targetName = params.targetName;
-  const reason = entry.reason ?? params.pendingReason?.trim() ?? undefined;
+function buildAuditCard(entry: NormalizedAuditEntry, meta: AuditActionMeta, data?: LogFusionData): Embed {
+  const { actionType, userId: actorId, targetId } = entry;
+  const targetName = data?.targetName ?? optionValue(entry.options, 'name', 'role_name', 'channel_name', 'nick');
+  const reason = entry.reason ?? data?.reason?.trim();
 
   const lines: string[] = [
     `${emoji.dot} **Ator**: ${formatUserLabel(actorId ? { id: actorId } : null, actorId)}`,
@@ -467,18 +408,13 @@ function buildAuditCard(params: {
     lines.push(optionLine);
   }
 
-  const renderedChanges: string[] = [];
+  let rendered = 0;
   for (const change of entry.changes) {
     const line = renderChange(change);
-    if (line) renderedChanges.push(line);
+    if (line && ++rendered <= MAX_CHANGES_PER_EMBED) lines.push(line);
   }
-  if (renderedChanges.length > 0) {
-    const shown = renderedChanges.slice(0, MAX_CHANGES_PER_EMBED);
-    for (const line of shown) lines.push(line);
-    const remaining = renderedChanges.length - shown.length;
-    if (remaining > 0) {
-      lines.push(`${emoji.dot} **+${remaining} outras alterações**`);
-    }
+  if (rendered > MAX_CHANGES_PER_EMBED) {
+    lines.push(`${emoji.dot} **+${rendered - MAX_CHANGES_PER_EMBED} outras alterações**`);
   }
 
   return embed({
@@ -502,181 +438,62 @@ function deriveChannelId(entry: NormalizedAuditEntry): string | undefined {
   return undefined;
 }
 
-function suppressFusionKeysForAction(actionType: number, guildId: string, targetId: string | undefined): void {
-  if (!targetId) return;
-  if (actionType === 20) {
-    const leaveKey = fusionKey('leave', guildId, targetId);
-    cancelPendingFusion(leaveKey);
-    markFusionSuppressed(leaveKey);
-  } else if (actionType === 22) {
-    const banKey = fusionKey('ban', guildId, targetId);
-    cancelPendingFusion(banKey);
-    markFusionSuppressed(banKey);
-    const leaveKey = fusionKey('leave', guildId, targetId);
-    cancelPendingFusion(leaveKey);
-    markFusionSuppressed(leaveKey);
-  } else if (actionType === 23) {
-    const unbanKey = fusionKey('unban', guildId, targetId);
-    cancelPendingFusion(unbanKey);
-    markFusionSuppressed(unbanKey);
-  }
-}
-
-function modDedupActions(actionType: number): readonly string[] {
-  if (actionType === 20) return ['kick'];
-  if (actionType === 22) return ['ban'];
-  if (actionType === 23) return ['unban'];
-  if (actionType === 13 || actionType === 14 || actionType === 15) return ['lock', 'unlock'];
-  return [];
-}
-
-function modDedupTarget(actionType: number, entry: NormalizedAuditEntry): string | undefined {
-  if (actionType === 13 || actionType === 14 || actionType === 15) {
-    return deriveChannelId(entry) ?? entry.targetId;
-  }
-  return entry.targetId;
-}
-
 export async function handleAuditLogEntry(
   rawEntry: AuditLogEntryLike,
   context?: { readonly botId?: string },
 ): Promise<boolean> {
-  const entry = normalizeEntry(rawEntry);
-  if (!entry.guildId) return false;
-  const actionType = entry.actionType;
-  if (actionType === undefined) return false;
+  const guildId = rawEntry.guildId ?? rawEntry.guild_id;
+  const actionType = rawEntry.actionType ?? rawEntry.action_type;
+  if (!guildId || typeof actionType !== 'number') return false;
+  const meta = ACTION_META[actionType];
+  if (!meta) return false;
 
-  if (DOMAIN_COVERED_ACTIONS.has(actionType)) return false;
-
+  const entry = normalizeEntry(rawEntry, actionType);
   if (
     actionType === 24 &&
     entry.changes.length > 0 &&
     entry.changes.every((change) => change.key === 'communication_disabled_until')
-  ) {
+  ) return false;
+
+  const kind = FUSION_KIND[actionType];
+  const byChannel = kind === 'pin:update' || kind === 'webhook:update';
+  const channelId = byChannel ? deriveChannelId(entry) : undefined;
+  const targetId = byChannel ? channelId : entry.targetId;
+  const key = kind && targetId ? fusionKey(kind, guildId, targetId) : undefined;
+  const leaveKey = actionType === 22 && targetId ? fusionKey('leave', guildId, targetId) : undefined;
+
+  if (!context?.botId || entry.userId === context.botId) {
+    if (actionType >= 13 && actionType <= 15) {
+      const channel = deriveChannelId(entry) ?? targetId;
+      if (channel && (hasRecentModDedup(guildId, 'lock', channel) || hasRecentModDedup(guildId, 'unlock', channel))) {
+        return false;
+      }
+    } else if (targetId && key && (actionType === 20 || actionType === 22 || actionType === 23)) {
+      if (hasRecentModDedup(guildId, actionType === 20 ? 'kick' : kind, targetId)) {
+        markFusionSuppressed(key);
+        if (leaveKey) markFusionSuppressed(leaveKey);
+        return false;
+      }
+    }
+  }
+
+  if (!key) return dispatchLog(guildId, meta.category, buildAuditCard(entry, meta), channelId);
+  if (wasFusionLoggedByOther(key, 'audit')) {
+    if (leaveKey) markFusionSuppressed(leaveKey);
     return false;
   }
 
-  const meta = ACTION_META[actionType];
-  if (!meta) return false;
-
-  const guildId = entry.guildId;
-  const targetId = entry.targetId;
-  const actorId = entry.userId;
-
-  const dedupActions = modDedupActions(actionType);
-  const dedupTarget = modDedupTarget(actionType, entry);
-  const actorMatchesBot = !context?.botId || actorId === context.botId;
-  if (
-    dedupActions.length > 0 &&
-    dedupTarget &&
-    actorMatchesBot &&
-    dedupActions.some((action) => hasRecentModDedup(guildId, action, dedupTarget))
-  ) {
-    suppressFusionKeysForAction(actionType, guildId, targetId);
-    return false;
+  const pendingRecord = peekPendingFusion(key);
+  const data = fusionDataOf(pendingRecord) ?? (leaveKey ? fusionDataOf(peekPendingFusion(leaveKey)) : undefined);
+  const sent = await runFusion(
+    key,
+    'audit',
+    () => dispatchLog(guildId, meta.category, buildAuditCard(entry, meta, data), channelId),
+    leaveKey,
+  );
+  if (!sent && pendingRecord && peekPendingFusion(key) === pendingRecord) {
+    await flushCancelledFusion(cancelPendingFusion(key));
   }
-
-  let fusionKeyForLog: string | undefined;
-  let pendingData: LogFusionData | undefined;
-  let pendingRecord: ReturnType<typeof cancelPendingFusion> = undefined;
-  let secondarySuppressKey: string | undefined;
-
-  if (actionType === 20 && targetId) {
-    fusionKeyForLog = fusionKey('leave', guildId, targetId);
-    if (wasFusionLoggedByOther(fusionKeyForLog, 'audit')) return false;
-    pendingRecord = cancelPendingFusion(fusionKeyForLog);
-    pendingData = fusionDataOf(pendingRecord);
-  } else if ((actionType === 22 || actionType === 23) && targetId) {
-    const kind = actionType === 22 ? 'ban' : 'unban';
-    fusionKeyForLog = fusionKey(kind, guildId, targetId);
-    if (wasFusionLoggedByOther(fusionKeyForLog, 'audit')) {
-      if (actionType === 22) suppressFusionKeysForAction(22, guildId, targetId);
-      return false;
-    }
-    pendingRecord = cancelPendingFusion(fusionKeyForLog);
-    pendingData = fusionDataOf(pendingRecord);
-    if (actionType === 22) {
-      secondarySuppressKey = fusionKey('leave', guildId, targetId);
-      if (!pendingData) {
-        pendingData = fusionDataOf(peekPendingFusion(secondarySuppressKey));
-      }
-    }
-  } else if (actionType === 28 && targetId) {
-    fusionKeyForLog = fusionKey('botadd', guildId, targetId);
-    if (wasFusionLoggedByOther(fusionKeyForLog, 'audit')) return false;
-    pendingRecord = cancelPendingFusion(fusionKeyForLog);
-    pendingData = fusionDataOf(pendingRecord);
-  } else if ((actionType === 10 || actionType === 110) && targetId) {
-    fusionKeyForLog = fusionKey('channel:create', guildId, targetId);
-  } else if ((actionType === 11 || actionType === 111) && targetId) {
-    fusionKeyForLog = fusionKey('channel:update', guildId, targetId);
-  } else if ((actionType === 12 || actionType === 112) && targetId) {
-    fusionKeyForLog = fusionKey('channel:delete', guildId, targetId);
-  } else if (actionType === 30 && targetId) {
-    fusionKeyForLog = fusionKey('role:create', guildId, targetId);
-  } else if (actionType === 31 && targetId) {
-    fusionKeyForLog = fusionKey('role:update', guildId, targetId);
-  } else if (actionType === 32 && targetId) {
-    fusionKeyForLog = fusionKey('role:delete', guildId, targetId);
-  } else if (WEBHOOK_ACTIONS.has(actionType)) {
-    const channelId = deriveChannelId(entry);
-    if (channelId) fusionKeyForLog = fusionKey('webhook:update', guildId, channelId);
-  } else if (PIN_ACTIONS.has(actionType)) {
-    const channelId = deriveChannelId(entry);
-    if (channelId) fusionKeyForLog = fusionKey('pin:update', guildId, channelId);
-  }
-
-  if (
-    fusionKeyForLog &&
-    actionType !== 20 &&
-    actionType !== 22 &&
-    actionType !== 23 &&
-    actionType !== 28
-  ) {
-    if (wasFusionLoggedByOther(fusionKeyForLog, 'audit')) return false;
-    pendingRecord = cancelPendingFusion(fusionKeyForLog);
-    pendingData = fusionDataOf(pendingRecord);
-  }
-
-  const targetName =
-    pendingData?.targetName ??
-    optionValue(entry.options, 'name', 'role_name', 'channel_name', 'nick');
-  const pendingReason = pendingData?.reason ?? undefined;
-  const channelIdForLog =
-    actionType === 74 || actionType === 75
-      ? deriveChannelId(entry) ?? pendingData?.channelId
-      : undefined;
-
-  const card = buildAuditCard({
-    entry,
-    actionType,
-    meta,
-    ...(targetName ? { targetName } : {}),
-    ...(pendingReason !== null ? { pendingReason } : {}),
-    actorId,
-  });
-
-  let sent = false;
-  if (fusionKeyForLog) {
-    sent = await dispatchLog(guildId, meta.category, card, channelIdForLog);
-    if (sent) {
-      markFusionLogged(fusionKeyForLog, 'audit');
-      if (secondarySuppressKey) {
-        cancelPendingFusion(secondarySuppressKey);
-        markFusionSuppressed(secondarySuppressKey);
-      }
-      if (actionType === 22 && targetId) {
-        const leaveKey = fusionKey('leave', guildId, targetId);
-        cancelPendingFusion(leaveKey);
-        markFusionSuppressed(leaveKey);
-      }
-    } else {
-      await flushCancelledFusion(pendingRecord);
-    }
-    return sent;
-  }
-
-  sent = await dispatchLog(guildId, meta.category, card, channelIdForLog);
   return sent;
 }
 
@@ -684,7 +501,6 @@ export function resetGuildLogsAudit(): void {
   resetLogFusion();
 }
 
-/** Envia imediatamente os logs de fusão pendentes; usado no shutdown para não perder eventos da janela. */
 export async function flushGuildLogsAudit(): Promise<void> {
   await flushPendingFusion();
 }

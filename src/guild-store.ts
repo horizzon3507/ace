@@ -17,10 +17,6 @@ export type GuildVariableStore<T> = {
   variableKey(guildID: string): string;
 };
 
-/**
- * Store + cache LRU por guild para variáveis persistidas no yuzuha.
- * Fica fora de RUNTIME_FILES para sobreviver ao hot-reload sem perder o store nem o cache aquecido.
- */
 export function createGuildVariableStore<T>(
   options: GuildVariableStoreOptions<T>,
 ): GuildVariableStore<T> {
@@ -29,19 +25,19 @@ export function createGuildVariableStore<T>(
 
   let store: Store | undefined;
   const cache = new Map<string, T | null>();
+  let mostRecent: string | undefined;
   const inFlight = new Map<string, Promise<T | undefined>>();
 
-  // Mesma chave do variableKey do yuzuha: [escopo, sujeito, nome] em JSON.
+  // @external Mesma chave do variableKey do yuzuha: [escopo, sujeito, nome] em JSON.
   const variableKey = (guildID: string): string => JSON.stringify(['guild', guildID, name]);
 
   function writeCache(guildID: string, value: T | null): void {
-    if (cache.has(guildID)) {
-      cache.delete(guildID);
-    } else if (cache.size >= maxCache) {
+    if (!cache.delete(guildID) && cache.size >= maxCache) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);
     }
     cache.set(guildID, value);
+    mostRecent = guildID;
   }
 
   return {
@@ -55,10 +51,9 @@ export function createGuildVariableStore<T>(
 
     async read(guildID: string | null | undefined): Promise<T | undefined> {
       if (!guildID) return undefined;
-      if (cache.has(guildID)) {
-        const hit = cache.get(guildID)!;
-        cache.delete(guildID);
-        cache.set(guildID, hit);
+      const hit = cache.get(guildID);
+      if (hit !== undefined) {
+        if (guildID !== mostRecent) writeCache(guildID, hit);
         return hit ?? undefined;
       }
       const active = store;

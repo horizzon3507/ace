@@ -46,7 +46,20 @@ const channelResources: MockResourceOverrides = {
           id: channelID,
           guildID: '100',
           name: 'call-geral',
-          type: 2, // voz
+          type: 2,
+          topic: null,
+          nsfw: false,
+          parentID: null,
+          position: 0,
+          slowmode: 0,
+        };
+      }
+      if (channelID === '555555555555555555') {
+        return {
+          id: channelID,
+          guildID: '100',
+          name: 'fórum',
+          type: 15,
           topic: null,
           nsfw: false,
           parentID: null,
@@ -82,16 +95,33 @@ const clean = (fixture: { destroy(): Promise<unknown> | unknown }) => () => {
   return fixture.destroy();
 };
 
+test('a.logs não encaminha registros para canais inacessíveis ou de outro servidor', async (t) => {
+  const fixture = makeBot({
+    channels: {
+      async get(id) {
+        if (id === '9') throw new Error('inacessível');
+        return { ...await channelResources.channels!.get!(id), guildID: '101' };
+      },
+    },
+  });
+  t.after(clean(fixture));
+
+  for (const input of ['a.logs <#9>', 'a.logs mensagens <#8>']) {
+    assert.equal(await fixture.send(input), 'success');
+    assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não encontrei o canal/);
+    assert.equal(await fixture.store.read((state) => state.variables[VAR]), undefined);
+    await fixture.tick(3_100);
+  }
+});
+
 test('a.logs exibe painel, define canal padrão, canais por categoria, toggles, ignorar, bots, testar e reset', async (t) => {
   const fixture = makeBot(channelResources);
   t.after(clean(fixture));
 
-  // Painel inicial não configurado
   assert.equal(await fixture.send('a.logs'), 'success');
   const emptyCard = fixture.messages.at(-1)?.payload.embeds?.[0];
   assert.match(emptyCard?.description ?? '', /não configurado/);
 
-  // Define canal padrão em um comando
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.logs <#111111111111111111>'), 'success');
   assert.deepEqual(await guildLogsConfig('100'), {
@@ -99,12 +129,22 @@ test('a.logs exibe painel, define canal padrão, canais por categoria, toggles, 
     channelId: '111111111111111111',
   });
 
-  // Canal de voz é recusado como destino de logs
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.logs <#333333333333333333>'), 'success');
-  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /canais de texto ou anúncios/);
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /definido para <#333333333333333333>/);
+  assert.deepEqual(await guildLogsConfig('100'), {
+    enabled: true,
+    channelId: '333333333333333333',
+  });
 
-  // Canal dedicado para moderação e desliga voz
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.logs <#555555555555555555>'), 'success');
+  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /canais de texto, anúncios ou de voz/);
+  assert.equal((await guildLogsConfig('100'))?.channelId, '333333333333333333');
+
+  await fixture.tick(3_100);
+  assert.equal(await fixture.send('a.logs <#111111111111111111>'), 'success');
+
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.logs moderacao <#222222222222222222>'), 'success');
   await fixture.tick(3_100);
@@ -123,7 +163,6 @@ test('a.logs exibe painel, define canal padrão, canais por categoria, toggles, 
     ignoreBots: false,
   });
 
-  // Painel atualizado reflete tudo
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.logs'), 'success');
   const card = fixture.messages.at(-1)?.payload.embeds?.[0];
@@ -133,14 +172,12 @@ test('a.logs exibe painel, define canal padrão, canais por categoria, toggles, 
   assert.match(serialized, /\*\*Voz\*\*: desligado/);
   assert.match(serialized, /<#444444444444444444>/);
 
-  // Testar envia embed no canal de logs
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.logs testar'), 'success');
   const testSent = fixture.messages.find((m) => m.channelID === '222222222222222222');
   assert.ok(testSent, 'esperava mensagem de teste enviada no canal de logs');
   assert.match(testSent.payload.embeds?.[0]?.title ?? '', /Teste de logs/);
 
-  // Off preserva config, reset remove tudo
   await fixture.tick(3_100);
   assert.equal(await fixture.send('a.logs off'), 'success');
   assert.equal((await guildLogsConfig('100'))?.enabled, false);
@@ -170,7 +207,6 @@ test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, 
     ignoreBots: true,
   });
 
-  // 1) Cacheia mensagem e loga edição
   rememberMessageForLogs({
     id: 'm1',
     guildId: '100',
@@ -194,7 +230,6 @@ test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, 
   assert.equal(sent[0]!.payload.embeds?.[0]?.fields?.[0]?.value, 'texto original');
   assert.match(sent[0]!.payload.embeds?.[0]?.fields?.[1]?.value ?? '', /@\u200beveryone/);
 
-  // 2) Edição sem mudança de conteúdo é ignorada
   assert.equal(
     await logMessageEdit(null, {
       id: 'm1',
@@ -206,7 +241,6 @@ test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, 
     false,
   );
 
-  // 3) Exclusão recupera snapshot em cache
   assert.equal(
     await logMessageDelete({
       id: 'm1',
@@ -219,7 +253,6 @@ test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, 
   assert.match(sent[1]!.payload.embeds?.[0]?.title ?? '', /Mensagem apagada/);
   assert.match(sent[1]!.payload.embeds?.[0]?.fields?.[0]?.value ?? '', /texto editado/);
 
-  // 4) Mensagem de bot é ignorada quando ignoreBots=true
   rememberMessageForLogs({
     id: 'm-bot',
     guildId: '100',
@@ -229,7 +262,6 @@ test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, 
   });
   assert.equal(await logMessageDelete({ id: 'm-bot', guildId: '100', channelId: '500000000000000001' }), false);
 
-  // 5) Canal ignorado e próprio canal de log não geram evento (anti-loop)
   assert.equal(
     await logMessageDelete({ id: 'm-ign', guildId: '100', channelId: '900000000000000002', content: 'secreto' }),
     false,
@@ -239,7 +271,6 @@ test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, 
     false,
   );
 
-  // 6) Bulk delete lista quantidade e amostra
   rememberMessageForLogs({
     id: 'mb1',
     guildId: '100',
@@ -276,7 +307,6 @@ test('engine de logs registra membros, moderação (com dedup de ban), servidor 
     },
   });
 
-  // Membros: entrada, update (nick + cargo), saída
   assert.equal(await logMemberJoin({ guild: { id: '100' }, user: { id: 'u1', username: 'ana', bot: false } }), true);
   assert.equal(
     await logMemberUpdate(
@@ -295,7 +325,6 @@ test('engine de logs registra membros, moderação (com dedup de ban), servidor 
   assert.match(sent[1]!.payload.embeds?.[0]?.description ?? '', /Aninha/);
   assert.match(sent[1]!.payload.embeds?.[0]?.description ?? '', /<@&20>/);
 
-  // Moderação via comando Ace + dedup no GuildBanAdd imediatamente depois
   assert.equal(
     await logModerationAction({
       guildId: '100',
@@ -311,12 +340,9 @@ test('engine de logs registra membros, moderação (com dedup de ban), servidor 
   assert.equal(sent.at(-1)?.channelID, '800000000000000001');
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /flood/);
 
-  // Evento do gateway para o mesmo ban não duplica
   assert.equal(await logGuildBan({ guildId: '100', user: { id: 'u9', username: 'Spammer' } }, 'ban'), false);
-  // Ban manual (outro usuário) passa normalmente
   assert.equal(await logGuildBan({ guildId: '100', user: { id: 'u10', username: 'Outro' }, reason: 'regra 1' }, 'ban'), true);
 
-  // Servidor: canal + cargo
   assert.equal(await logChannelEvent('create', { id: 'c1', guildId: '100', name: 'avisos' }), true);
   assert.equal(
     await logRoleEvent('update', {
@@ -326,7 +352,6 @@ test('engine de logs registra membros, moderação (com dedup de ban), servidor 
     true,
   );
 
-  // Voz: entrar -> trocar -> sair (vai pro canal dedicado de voz)
   assert.equal(await logVoiceState({ guild_id: '100', user_id: 'u5', channel_id: 'v1' }), true);
   assert.equal(sent.at(-1)?.channelID, '800000000000000002');
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Entrou em canal de voz/);
@@ -360,7 +385,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
     },
   });
 
-  // Canais: slowmode, nsfw, categoria, posição e tipo
   assert.equal(
     await logChannelEvent(
       'update',
@@ -397,7 +421,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   assert.match(desc, /Categoria.*<#cat1>/);
   assert.match(desc, /Posição.*0.*2/);
 
-  // Cargos: permissões adicionadas/removidas, hoist, mentionable, posição
   const permsOld = String((1n << 11n) | (1n << 6n));
   const permsNew = String((1n << 11n) | (1n << 13n));
   assert.equal(
@@ -433,7 +456,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   assert.match(desc, /Mencionável.*não.*sim/);
   assert.match(desc, /Posição.*1.*3/);
 
-  // Shape real do SDK: PermissionsBitField com .bitfield
   assert.equal(
     await logRoleEvent('update', {
       oldRole: { id: 'r2', guildId: '100', name: 'Mod', color: 0, permissions: { bitfield: 0n } },
@@ -447,7 +469,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
     /Permissões adicionadas.*Moderar membros/,
   );
 
-  // Membro: timeout aplicado e removido
   const future = new Date(Date.now() + 60 * 60 * 1000);
   assert.equal(
     await logMemberUpdate(
@@ -492,7 +513,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   );
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Timeout removido/);
 
-  // Voz: transições discretas e sem duplicação quando o estado repete
   assert.equal(
     await logVoiceState({ guild_id: '100', user_id: 'u6', channel_id: 'v1', self_mute: false, self_stream: false }),
     true,
@@ -521,7 +541,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   );
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /iniciou transmissão/i);
 
-  // Convites: criado e removido
   assert.equal(
     await logInviteCreate({
       code: 'abc123',
@@ -545,7 +564,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Convite removido/);
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /abc123/);
 
-  // Emojis: baseline sem log; depois adição/remoção/renomeação
   const beforeEmoji = sent.length;
   assert.equal(
     await logEmojisUpdate({
@@ -574,7 +592,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   assert.match(desc, /Emojis removidos.*triste/);
   assert.match(desc, /Emojis renomeados.*feliz.*muito_feliz/);
 
-  // Figurinhas: baseline + adição
   assert.equal(await logStickersUpdate({ guildId: '100', stickers: [{ id: 's1', name: 'gato' }] }), false);
   assert.equal(
     await logStickersUpdate({
@@ -588,7 +605,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   );
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Figurinhas adicionadas.*cachorro/);
 
-  // Servidor: nome, ícone, tempo AFK e canal de sistema
   assert.equal(
     await logGuildUpdate(
       { id: '100', name: 'Ace', icon: null, afkTimeout: 300, systemChannelId: null },
@@ -604,7 +620,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   assert.match(desc, /Tempo AFK.*5min.*10min/);
   assert.match(desc, /Canal de sistema.*<#c5>/);
 
-  // Threads são rotuladas como thread nos eventos de canal
   assert.equal(await logChannelEvent('create', { id: 't1', guildId: '100', name: 'discussão', type: 11 }), true);
   await flushPendingFusion();
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Thread criada/);
@@ -622,7 +637,6 @@ test('engine de logs onda 1: diffs completos, timeout, voz, convites, emojis, se
   await flushPendingFusion();
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.title ?? '', /Thread removida/);
 
-  // Pins (messages) e webhooks (server)
   assert.equal(
     await logChannelPinsUpdate({ guildId: '100', channelId: 'c7', lastPinTimestamp: '2026-01-01T00:00:00.000Z' }),
     true,
@@ -661,6 +675,122 @@ function bindAuditTestTransport(t: { after(fn: () => unknown): void }): { channe
   });
   return sent;
 }
+
+test('edições parciais seguidas de exclusão preservam conteúdo e anexos sem recriar a mensagem', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  rememberMessageForLogs({
+    id: 'm', guildId: '100', channelId: '11', content: 'primeira',
+    author: { id: '2', username: 'Ana' }, attachments: [{ filename: 'comprovante.txt' }],
+  });
+  await Promise.all([
+    logMessageEdit(null, { id: 'm', content: 'segunda' }),
+    logMessageEdit(null, { id: 'm', content: 'terceira' }),
+    logMessageDelete({ id: 'm' }),
+  ]);
+  const cards = sent.map(({ payload }) => payload.embeds![0]!);
+  assert.deepEqual(cards.map(card => card.fields?.[0]?.value), ['primeira', 'segunda', 'terceira']);
+  assert.match(cards[2]!.fields![1]!.value, /comprovante\.txt/);
+  assert.match(cards[2]!.description!, /Ana/);
+  assert.equal(await logMessageDelete({ id: 'm' }), false);
+});
+
+test('a amostra em massa respeita ignoreBots sem ocultar as mensagens seguintes', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  const ids = ['1', '2', '3', '4', '5', '6'];
+  for (const ignoreBots of [true, false]) {
+    setGuildLogsCache('100', { enabled: true, channelId: '20', ignoreBots });
+    for (const id of ids) {
+      const bot = id !== '6';
+      rememberMessageForLogs({ id, guildId: '100', channelId: '11', author: { bot }, content: bot ? 'automática' : 'humana' });
+    }
+    await logMessageDeleteBulk({ guildId: '100', channelId: '11', ids });
+    const sample = sent.at(-1)!.payload.embeds![0]!.fields![0]!.value;
+    assert.equal(sample.includes('automática'), !ignoreBots);
+    assert.equal(sample.includes('humana'), ignoreBots);
+    assert.equal(await logMessageDelete({ id: '6' }), false);
+  }
+});
+
+test('a auditoria e o evento do canal não duplicam envios concorrentes em nenhuma ordem', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  const audit = (targetId: string) => handleAuditLogEntry({ guild_id: '100', action_type: 10, target_id: targetId, user_id: 'mod' });
+  const create = (id: string) => logChannelEvent('create', { guildId: '100', id, name: 'novo' });
+  await Promise.all([audit('21'), create('21'), flushPendingFusion()]);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.payload.embeds![0]!.description!, /<@mod>/);
+
+  await create('22');
+  await Promise.all([flushPendingFusion(), audit('22')]);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1]!.payload.embeds![0]!.description!, /<#22>/);
+  assert.doesNotMatch(sent[1]!.payload.embeds![0]!.description!, /<@mod>/);
+});
+
+test('a falha do envio de auditoria mantém a saída de domínio como alternativa', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  setGuildLogsCache('100', { enabled: true, channels: { members: '12' } });
+  await logMemberLeave({ guild: { id: '100' }, user: { id: '7', username: 'Ana' } });
+  assert.equal(await handleAuditLogEntry({ guildId: '100', actionType: 20, targetId: '7' }), false);
+  await flushPendingFusion();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.channelID, '12');
+  assert.match(sent[0]!.payload.embeds![0]!.description!, /Ana/);
+});
+
+test('uma auditoria interrompida não envia a saída pendente ao próximo transporte', async (t) => {
+  bindAuditTestTransport(t);
+  await logMemberLeave({ guild: { id: '100' }, user: { id: '7' } });
+  const audit = handleAuditLogEntry({ guildId: '100', actionType: 20, targetId: '7' });
+  resetGuildLogsRuntime();
+  const next = bindAuditTestTransport(t);
+  assert.equal(await audit, false);
+  await flushPendingFusion();
+  assert.deepEqual(next, []);
+});
+
+test('kick e softban via comando cancelam eventos de domínio já enfileirados', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  await logMemberLeave({ guild: { id: '100' }, user: { id: '7' } });
+  await logModerationAction({ guildId: '100', action: 'kick', targetId: '7', moderatorId: 'mod' });
+  await logGuildBan({ guildId: '100', user: { id: '8' } }, 'ban');
+  await logGuildBan({ guildId: '100', user: { id: '8' } }, 'unban');
+  await logModerationAction({ guildId: '100', action: 'softban', targetId: '8', moderatorId: 'mod' });
+  await flushPendingFusion();
+  assert.equal(sent.length, 2);
+  assert.match(sent[0]!.payload.embeds![0]!.title!, /expulso/);
+  assert.match(sent[1]!.payload.embeds![0]!.title!, /Softban/);
+});
+
+test('eventos repetidos renovam o prazo da fusão e enviam a versão mais recente', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const channel = { guildId: '100', id: '123', name: 'antes' };
+  await logChannelEvent('update', channel, { ...channel, name: 'meio' });
+  t.mock.timers.tick(2_000);
+  await logChannelEvent('update', channel, { ...channel, name: 'final' });
+  t.mock.timers.tick(500);
+  await logChannelEvent('update', channel, { ...channel, name: 'último' });
+  t.mock.timers.tick(2_500);
+  await flushPendingFusion();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.payload.embeds![0]!.description!, /último/);
+});
+
+test('o relatório distingue a troca de ícone e conta só as alterações visíveis', async (t) => {
+  const sent = bindAuditTestTransport(t);
+  await handleAuditLogEntry({
+    guild_id: '100', action_type: 31, target_id: '11',
+    changes: [
+      { key: 'icon_hash', old_value: 'a', new_value: 'b' },
+      { key: 'banner_hash', old_value: 'x', new_value: 'x' },
+      ...Array.from({ length: 7 }, (_, i) => ({ key: `campo${i}`, old_value: i, new_value: i + 1 })),
+    ],
+  });
+  const description = sent[0]!.payload.embeds![0]!.description!;
+  assert.match(description, /Ícone.*atualizado/);
+  assert.match(description, /\+2 outras alterações/);
+  assert.doesNotMatch(description, /Banner|campo5/);
+});
 
 test('audit onda 2: ban externo funde com a auditoria em um único log com ator e motivo', async (t) => {
   const sent = bindAuditTestTransport(t);
@@ -833,7 +963,6 @@ test('audit onda 2: MemberRemove seguido de ban (audit 22) não loga saída', as
 test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', async (t) => {
   const sent = bindAuditTestTransport(t);
 
-  // Prune com contagem em options
   assert.equal(
     await handleAuditLogEntry({
       id: 'a-prune',
@@ -851,7 +980,6 @@ test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', 
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Membros removidos.*7/);
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /30/);
 
-  // Pin vai para o canal de mensagens com ator
   assert.equal(
     await handleAuditLogEntry({
       id: 'a-pin',
@@ -872,7 +1000,6 @@ test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', 
   assert.match(pinCard?.description ?? '', /<#chan1>/);
   assert.match(pinCard?.description ?? '', /msg1/);
 
-  // Audit 24 só-timeout é suprimido (o domínio da onda 1 já cobre)
   const beforeTimeout = sent.length;
   assert.equal(
     await handleAuditLogEntry({
@@ -889,7 +1016,6 @@ test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', 
   );
   assert.equal(sent.length, beforeTimeout);
 
-  // Audit 24 com outras mudanças é logado em members
   assert.equal(
     await handleAuditLogEntry({
       id: 'a-member-update',
@@ -910,7 +1036,6 @@ test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', 
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Apelido.*Ana.*Aninha/);
   assert.match(sent.at(-1)?.payload.embeds?.[0]?.description ?? '', /Timeout/);
 
-  // Sem guildId é ignorado
   const beforeNoGuild = sent.length;
   assert.equal(
     await handleAuditLogEntry({

@@ -11,6 +11,7 @@ import {
   type LogCategory,
 } from './guild-logs.js';
 import { diffPermissionLabels } from './permissions.js';
+import { LogCache } from './guild-logs-cache.js';
 import {
   cancelPendingFusion,
   fusionKey,
@@ -18,7 +19,6 @@ import {
   markFusionSuppressed,
   resetLogFusion,
   scheduleDomainFusion,
-  wasFusionLoggedByOther,
   type LogFusionData,
 } from './guild-logs-fusion.js';
 
@@ -239,21 +239,11 @@ type CachedVoiceState = {
 };
 
 let transport: LogSender | undefined;
-const messageCache = new Map<string, CachedMessageSnapshot>();
-const voiceStateByUser = new Map<string, CachedVoiceState>();
+const messageCache = new LogCache<CachedMessageSnapshot>(MAX_MESSAGE_CACHE);
+const voiceStateByUser = new LogCache<CachedVoiceState>(MAX_VOICE_CACHE);
 const emojiCacheByGuild = new Map<string, Map<string, string>>();
 const stickerCacheByGuild = new Map<string, Map<string, string>>();
-const recentModActions = new Map<string, number>();
-
-function setLru<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void {
-  if (map.has(key)) {
-    map.delete(key);
-  } else if (map.size >= maxSize) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
-  map.set(key, value);
-}
+const recentModActions = new LogCache<number>(MAX_RECENT_MOD);
 
 export function bindLogTransport(next: LogSender | undefined): void {
   transport = next;
@@ -287,8 +277,10 @@ export function formatUserLabel(user?: { readonly id?: string; readonly username
   return '_desconhecido_';
 }
 
-function extractAttachmentNames(raw: unknown): string[] {
-  if (!raw || typeof raw !== 'object') return [];
+const NO_ATTACHMENTS: readonly string[] = [];
+
+function extractAttachmentNames(raw: unknown): readonly string[] {
+  if (!raw || typeof raw !== 'object') return NO_ATTACHMENTS;
   const names: string[] = [];
   const iter = typeof (raw as { values?: unknown }).values === 'function'
     ? (raw as { values(): Iterable<unknown> }).values()
@@ -337,12 +329,12 @@ function twoDigits(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
-function formatDateTime(ms: number): string {
+export function formatDateTime(ms: number): string {
   const d = new Date(ms);
   return `${twoDigits(d.getDate())}/${twoDigits(d.getMonth() + 1)}/${d.getFullYear()} ${twoDigits(d.getHours())}:${twoDigits(d.getMinutes())}`;
 }
 
-function formatDurationSeconds(rawSeconds: number, zeroLabel = 'desativado'): string {
+export function formatDurationSeconds(rawSeconds: number, zeroLabel = 'desativado'): string {
   const total = Math.max(0, Math.floor(rawSeconds));
   if (total === 0) return zeroLabel;
   const hours = Math.floor(total / 3600);
@@ -352,38 +344,29 @@ function formatDurationSeconds(rawSeconds: number, zeroLabel = 'desativado'): st
   if (hours > 0) parts.push(`${hours}h`);
   if (minutes > 0) parts.push(`${minutes}min`);
   if (seconds > 0 && parts.length < 2) parts.push(`${seconds}s`);
-  return parts.slice(0, 2).join(' ');
+  return parts.join(' ') || zeroLabel;
 }
 
 function booleanLabel(value: boolean): string {
   return value ? 'sim' : 'não';
 }
 
-function extractPermissionBits(role: RoleLikeForLog | null | undefined): bigint | undefined {
-  if (!role) return undefined;
-  const raw = role.permissions;
-  if (raw !== undefined && raw !== null) {
-    if (typeof raw === 'bigint') return raw;
-    if (typeof raw === 'number') return Number.isFinite(raw) ? BigInt(Math.trunc(raw)) : undefined;
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (/^\d+$/.test(trimmed)) return BigInt(trimmed);
-    }
-    if (typeof raw === 'object') {
-      const bf = raw.bitfield;
-      if (typeof bf === 'bigint') return bf;
-      if (typeof bf === 'number') return Number.isFinite(bf) ? BigInt(Math.trunc(bf)) : undefined;
-      if (typeof bf === 'string' && /^\d+$/.test(bf.trim())) return BigInt(bf.trim());
-    }
+export function parsePermissionBits(value: unknown): bigint | undefined {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return BigInt(Math.trunc(value));
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d+$/.test(trimmed)) return BigInt(trimmed);
   }
-  const fallback = role._permissions;
-  if (typeof fallback === 'bigint') return fallback;
-  if (typeof fallback === 'number') return Number.isFinite(fallback) ? BigInt(Math.trunc(fallback)) : undefined;
-  if (typeof fallback === 'string' && /^\d+$/.test(fallback.trim())) return BigInt(fallback.trim());
   return undefined;
 }
 
-function formatPermissionLabels(labels: readonly string[]): string {
+function extractPermissionBits(role: RoleLikeForLog): bigint | undefined {
+  const raw = role.permissions;
+  return parsePermissionBits(typeof raw === 'object' ? raw?.bitfield : raw) ?? parsePermissionBits(role._permissions);
+}
+
+export function formatPermissionLabels(labels: readonly string[]): string {
   const shown = labels.slice(0, MAX_LISTED_ITEMS).join(', ');
   return labels.length > MAX_LISTED_ITEMS ? `${shown} e mais ${labels.length - MAX_LISTED_ITEMS}` : shown;
 }
@@ -469,14 +452,15 @@ function pushAssetChange(
 }
 
 function formatListedNames(names: readonly string[]): string {
-  const cleaned = names.map((name) => `\`${sanitizeText(name, '—')}\``);
-  const shown = cleaned.slice(0, MAX_LISTED_ITEMS).join(', ');
-  return cleaned.length > MAX_LISTED_ITEMS ? `${shown} e mais ${cleaned.length - MAX_LISTED_ITEMS}` : shown;
+  const shown = names.slice(0, MAX_LISTED_ITEMS).map((name) => `\`${sanitizeText(name, '—')}\``).join(', ');
+  return names.length > MAX_LISTED_ITEMS ? `${shown} e mais ${names.length - MAX_LISTED_ITEMS}` : shown;
 }
 
 export function recordModDedup(guildId: string, action: string, targetId: string): void {
   const key = `${guildId}:${action}:${targetId}`;
-  setLru(recentModActions, key, Date.now(), MAX_RECENT_MOD);
+  recentModActions.set(key, Date.now());
+  if (action === 'kick' || action === 'ban') cancelPendingFusion(fusionKey('leave', guildId, targetId));
+  if (action === 'ban' || action === 'unban') cancelPendingFusion(fusionKey(action, guildId, targetId));
 }
 
 export function hasRecentModDedup(guildId: string, action: string, targetId: string): boolean {
@@ -488,10 +472,6 @@ export function hasRecentModDedup(guildId: string, action: string, targetId: str
   return false;
 }
 
-/**
- * Compatível com a checagem antiga, mas sem consumir o marcador: o mesmo
- * comando pode ser suprimido tanto no evento de domínio quanto na auditoria.
- */
 export function wasRecentlyLoggedByMod(guildId: string, action: string, targetId: string): boolean {
   return hasRecentModDedup(guildId, action, targetId);
 }
@@ -503,22 +483,24 @@ export async function dispatchLog(
   sourceChannelId?: string | null,
 ): Promise<boolean> {
   if (!guildId || !transport) return false;
-  const config = await guildLogsConfig(guildId);
-  const targetChannel = resolveLogChannel(config, category);
-  if (!targetChannel) return false;
+  const target = logDestination(await guildLogsConfig(guildId), category, sourceChannelId);
+  return target ? sendLog(target, card) : false;
+}
 
-  // Nunca loga eventos originados nos próprios canais de log (evita loop infinito).
-  if (sourceChannelId && isLogChannel(config, sourceChannelId)) {
-    return false;
-  }
-  if (
-    category === 'messages' &&
-    sourceChannelId &&
-    config?.ignoredChannels?.includes(sourceChannelId)
-  ) {
-    return false;
-  }
+function logDestination(
+  config: GuildLogsConfig | undefined,
+  category: LogCategory,
+  sourceChannelId?: string | null,
+): string | undefined {
+  const target = resolveLogChannel(config, category);
+  if (!target || !sourceChannelId) return target;
+  if (isLogChannel(config, sourceChannelId)) return undefined;
+  if (category === 'messages' && config?.ignoredChannels?.includes(sourceChannelId)) return undefined;
+  return target;
+}
 
+async function sendLog(targetChannel: string, card: Embed): Promise<boolean> {
+  if (!transport) return false;
   try {
     await transport.send(targetChannel, { embeds: [card] });
     return true;
@@ -528,20 +510,19 @@ export async function dispatchLog(
 }
 
 function scheduleCardFusion(params: {
-  readonly key: string;
   readonly kind: string;
   readonly guildId: string;
-  readonly targetId?: string;
+  readonly targetId: string;
   readonly data?: LogFusionData;
   readonly category: LogCategory;
   readonly card: Embed;
   readonly sourceChannelId?: string | null;
 }): boolean {
   return scheduleDomainFusion({
-    key: params.key,
+    key: fusionKey(params.kind, params.guildId, params.targetId),
     kind: params.kind,
     guildId: params.guildId,
-    ...(params.targetId !== undefined ? { targetId: params.targetId } : {}),
+    targetId: params.targetId,
     data: params.data ?? {},
     flush: () => dispatchLog(params.guildId, params.category, params.card, params.sourceChannelId),
   });
@@ -554,19 +535,15 @@ function memberDisplayName(member: MemberLikeForLog): string | undefined {
 
 export function rememberMessageForLogs(message: MessageLikeForLog): void {
   if (!message.id || !message.guildId || !message.channelId) return;
-  const snapshot: CachedMessageSnapshot = {
-    id: message.id,
-    guildId: message.guildId,
-    channelId: message.channelId,
-    ...(message.author?.id ? { authorId: message.author.id } : {}),
-    ...(message.author?.globalName || message.author?.username
-      ? { authorTag: (message.author.globalName || message.author.username)! }
-      : {}),
-    authorBot: Boolean(message.author?.bot),
+  const { id, guildId, channelId, author } = message;
+  messageCache.set(id, {
+    id, guildId, channelId,
+    authorId: author?.id,
+    authorTag: author?.globalName || author?.username,
+    authorBot: Boolean(author?.bot),
     content: message.content ?? '',
     attachments: extractAttachmentNames(message.attachments),
-  };
-  setLru(messageCache, message.id, snapshot, MAX_MESSAGE_CACHE);
+  });
 }
 
 export async function logMessageEdit(
@@ -578,34 +555,29 @@ export async function logMessageEdit(
   const channelId = newMessage.channelId ?? oldMessage?.channelId ?? cached?.channelId;
   if (!guildId || !channelId) return false;
 
-  const isBot = Boolean(newMessage.author?.bot ?? oldMessage?.author?.bot ?? cached?.authorBot);
-  const config = await guildLogsConfig(guildId);
-  if ((config?.ignoreBots ?? true) && isBot) return false;
-
+  const author = newMessage.author ?? oldMessage?.author;
+  const isBot = author?.bot ?? cached?.authorBot ?? false;
   const before = oldMessage?.content ?? cached?.content;
   const after = newMessage.content ?? undefined;
+  const authorId = author?.id ?? cached?.authorId;
+  const authorTag = author?.globalName || author?.username || cached?.authorTag;
 
-  // Atualiza cache com o conteúdo novo mesmo se o edit for só embed/unfurl.
-  if (newMessage.id && after !== undefined) {
-    rememberMessageForLogs({
-      id: newMessage.id,
-      guildId,
-      channelId,
-      content: after,
-      author: newMessage.author ?? (cached?.authorId ? { id: cached.authorId, username: cached.authorTag, bot: cached.authorBot } : null),
-      attachments: newMessage.attachments,
+  if (newMessage.id && (after !== undefined || (cached && newMessage.attachments !== undefined))) {
+    messageCache.set(newMessage.id, {
+      id: newMessage.id, guildId, channelId, authorId, authorTag, authorBot: isBot,
+      content: after ?? before ?? '',
+      attachments: newMessage.attachments === undefined && cached
+        ? cached.attachments
+        : extractAttachmentNames(newMessage.attachments ?? oldMessage?.attachments),
     });
   }
+  if (after === undefined || before === after || !transport) return false;
+  const config = await guildLogsConfig(guildId);
+  if (isBot && config?.ignoreBots !== false) return false;
+  const target = logDestination(config, 'messages', channelId);
+  if (!target) return false;
 
-  if (after === undefined || (before !== undefined && before === after)) {
-    return false;
-  }
-
-  const authorText = newMessage.author
-    ? formatUserLabel(newMessage.author)
-    : cached?.authorId
-      ? formatUserLabel({ id: cached.authorId, username: cached.authorTag })
-      : '_desconhecido_';
+  const authorText = formatUserLabel({ id: authorId, username: authorTag });
 
   const card = embed({
     color: brand.primary,
@@ -619,7 +591,7 @@ export async function logMessageEdit(
     timestamp: new Date().toISOString(),
   });
 
-  return dispatchLog(guildId, 'messages', card, channelId);
+  return sendLog(target, card);
 }
 
 export async function logMessageDelete(message: MessageLikeForLog): Promise<boolean> {
@@ -630,19 +602,16 @@ export async function logMessageDelete(message: MessageLikeForLog): Promise<bool
   const channelId = message.channelId ?? cached?.channelId;
   if (!guildId || !channelId) return false;
 
-  const isBot = Boolean(message.author?.bot ?? cached?.authorBot);
+  if (!transport) return false;
   const config = await guildLogsConfig(guildId);
-  if ((config?.ignoreBots ?? true) && isBot) return false;
+  if ((message.author?.bot ?? cached?.authorBot) && config?.ignoreBots !== false) return false;
+  const target = logDestination(config, 'messages', channelId);
+  if (!target) return false;
 
   const content = message.content ?? cached?.content;
   const attachments = extractAttachmentNames(message.attachments);
-  const effectiveAttachments = attachments.length > 0 ? attachments : (cached?.attachments ?? []);
-
-  const authorText = message.author
-    ? formatUserLabel(message.author)
-    : cached?.authorId
-      ? formatUserLabel({ id: cached.authorId, username: cached.authorTag })
-      : '_desconhecido_';
+  const effectiveAttachments = attachments.length > 0 ? attachments : (cached?.attachments ?? NO_ATTACHMENTS);
+  const authorText = formatUserLabel(message.author ?? { id: cached?.authorId, username: cached?.authorTag });
 
   const fields: { name: string; value: string; inline?: boolean }[] = [
     {
@@ -668,7 +637,7 @@ export async function logMessageDelete(message: MessageLikeForLog): Promise<bool
     timestamp: new Date().toISOString(),
   });
 
-  return dispatchLog(guildId, 'messages', card, channelId);
+  return sendLog(target, card);
 }
 
 export async function logMessageDeleteBulk(payload: {
@@ -680,18 +649,28 @@ export async function logMessageDeleteBulk(payload: {
   const ids = payload.ids ?? [];
   if (!guildId || !channelId || ids.length === 0) return false;
 
-  const previews: string[] = [];
+  const samples: CachedMessageSnapshot[] = [];
+  let humanCount = 0;
   for (const id of ids) {
     const snap = messageCache.get(id);
-    if (snap) {
-      messageCache.delete(id);
-      if (previews.length < 5 && snap.content.trim()) {
-        const who = snap.authorTag ?? snap.authorId ?? 'usuário';
-        previews.push(`• **${who}**: ${sanitizeText(snap.content).slice(0, 110)}`);
-      }
-    }
+    if (!snap) continue;
+    messageCache.delete(id);
+    if (humanCount === 5 || (snap.authorBot && samples.length >= 5) || !snap.content.trim()) continue;
+    samples.push(snap);
+    if (!snap.authorBot) humanCount++;
   }
 
+  if (!transport) return false;
+  const config = await guildLogsConfig(guildId);
+  const target = logDestination(config, 'messages', channelId);
+  if (!target) return false;
+  const previews: string[] = [];
+  for (const snap of samples) {
+    if (snap.authorBot && config?.ignoreBots !== false) continue;
+    const who = snap.authorTag ?? snap.authorId ?? 'usuário';
+    previews.push(`• **${who}**: ${sanitizeText(snap.content).slice(0, 110)}`);
+    if (previews.length === 5) break;
+  }
   const fields: { name: string; value: string; inline?: boolean }[] = [];
   if (previews.length > 0) {
     fields.push({
@@ -709,7 +688,7 @@ export async function logMessageDeleteBulk(payload: {
     timestamp: new Date().toISOString(),
   });
 
-  return dispatchLog(guildId, 'messages', card, channelId);
+  return sendLog(target, card);
 }
 
 export async function logMemberJoin(member: MemberLikeForLog): Promise<boolean> {
@@ -727,9 +706,7 @@ export async function logMemberJoin(member: MemberLikeForLog): Promise<boolean> 
   });
 
   if (isBot && userId) {
-    const key = fusionKey('botadd', guildId, userId);
     return scheduleCardFusion({
-      key,
       kind: 'botadd',
       guildId,
       targetId: userId,
@@ -765,16 +742,12 @@ export async function logMemberLeave(member: MemberLikeForLog): Promise<boolean>
 
   if (!userId) return dispatchLog(guildId, 'members', card);
 
-  const key = fusionKey('leave', guildId, userId);
   if (hasRecentModDedup(guildId, 'kick', userId) || hasRecentModDedup(guildId, 'ban', userId)) {
-    cancelPendingFusion(key);
-    markFusionSuppressed(key);
+    markFusionSuppressed(fusionKey('leave', guildId, userId));
     return false;
   }
-  if (wasFusionLoggedByOther(key, 'domain')) return false;
 
   return scheduleCardFusion({
-    key,
     kind: 'leave',
     guildId,
     targetId: userId,
@@ -866,18 +839,12 @@ export async function logGuildBan(ban: BanLikeForLog, action: 'ban' | 'unban'): 
   const userId = ban.user?.id;
   if (!guildId) return false;
 
-  const key = userId ? fusionKey(action, guildId, userId) : undefined;
+  const isBan = action === 'ban';
+  if (userId && isBan) markFusionSuppressed(fusionKey('leave', guildId, userId));
   if (userId && hasRecentModDedup(guildId, action, userId)) {
-    if (key) markFusionLogged(key, 'domain');
-    if (action === 'ban' && userId) {
-      const leaveKey = fusionKey('leave', guildId, userId);
-      cancelPendingFusion(leaveKey);
-      markFusionSuppressed(leaveKey);
-    }
+    markFusionLogged(fusionKey(action, guildId, userId), 'domain');
     return false;
   }
-
-  const isBan = action === 'ban';
   const lines = [
     `${emoji.dot} **Usuário**: ${formatUserLabel(ban.user, userId)}`,
     `${emoji.dot} **ID**: \`${userId ?? '—'}\``,
@@ -893,17 +860,9 @@ export async function logGuildBan(ban: BanLikeForLog, action: 'ban' | 'unban'): 
     timestamp: new Date().toISOString(),
   });
 
-  if (!userId || !key) return dispatchLog(guildId, 'moderation', card);
-  if (action === 'ban') {
-    const leaveKey = fusionKey('leave', guildId, userId);
-    cancelPendingFusion(leaveKey);
-    markFusionSuppressed(leaveKey);
-  }
-  if (wasFusionLoggedByOther(key, 'domain')) return false;
-
+  if (!userId) return dispatchLog(guildId, 'moderation', card);
   const targetName = ban.user?.globalName?.trim() || ban.user?.username?.trim() || undefined;
   return scheduleCardFusion({
-    key,
     kind: action,
     guildId,
     targetId: userId,
@@ -1029,7 +988,6 @@ export async function logChannelEvent(
     if (!targetId) return dispatchLog(guildId, 'server', card);
     const targetName = channel.name ?? first.name ?? undefined;
     return scheduleCardFusion({
-      key: fusionKey('channel:update', guildId, targetId),
       kind: 'channel:update',
       guildId,
       targetId,
@@ -1050,7 +1008,6 @@ export async function logChannelEvent(
   if (!targetId) return dispatchLog(guildId, 'server', card);
   const targetName = channel.name ?? first.name ?? undefined;
   return scheduleCardFusion({
-    key: fusionKey(`channel:${kind}`, guildId, targetId),
     kind: `channel:${kind}`,
     guildId,
     targetId,
@@ -1132,7 +1089,6 @@ export async function logRoleEvent(
     if (!roleId) return dispatchLog(guildId, 'server', card);
     const targetName = params.role.name ?? params.oldRole.name ?? undefined;
     return scheduleCardFusion({
-      key: fusionKey('role:update', guildId, roleId),
       kind: 'role:update',
       guildId,
       targetId: roleId,
@@ -1152,7 +1108,6 @@ export async function logRoleEvent(
   });
   if (!roleId) return dispatchLog(guildId, 'server', card);
   return scheduleCardFusion({
-    key: fusionKey(`role:${kind}`, guildId, roleId),
     kind: `role:${kind}`,
     guildId,
     targetId: roleId,
@@ -1225,7 +1180,7 @@ export async function logVoiceState(data: VoiceStateLikeForLog): Promise<boolean
   };
 
   if (nextChannel) {
-    setLru(voiceStateByUser, key, nextState, MAX_VOICE_CACHE);
+    voiceStateByUser.set(key, nextState);
   } else {
     voiceStateByUser.delete(key);
   }
@@ -1262,7 +1217,6 @@ export async function logVoiceState(data: VoiceStateLikeForLog): Promise<boolean
     return dispatchLog(guildId, 'voice', card);
   }
 
-  // Mesmo canal: só loga transições discretas quando há estado anterior cacheado.
   if (!prev) return false;
 
   let logged = false;
@@ -1359,8 +1313,6 @@ async function logExpressionCollectionChange(params: {
   readonly renamedLabel: string;
 }): Promise<boolean> {
   const previous = params.cache.get(params.guildId);
-  // Sem baseline (primeiro evento após o boot): apenas registra a lista atual
-  // e não loga, evitando spam falso de "N adicionados" no startup.
   if (!previous) {
     params.cache.set(params.guildId, params.next);
     return false;
@@ -1584,7 +1536,6 @@ export async function logChannelPinsUpdate(payload: ChannelPinsUpdateLikeForLog)
     timestamp: new Date().toISOString(),
   });
   return scheduleCardFusion({
-    key: fusionKey('pin:update', guildId, channelId),
     kind: 'pin:update',
     guildId,
     targetId: channelId,
@@ -1607,7 +1558,6 @@ export async function logWebhooksUpdate(payload: WebhooksUpdateLikeForLog): Prom
     timestamp: new Date().toISOString(),
   });
   return scheduleCardFusion({
-    key: fusionKey('webhook:update', guildId, channelId),
     kind: 'webhook:update',
     guildId,
     targetId: channelId,

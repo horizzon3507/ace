@@ -1,6 +1,7 @@
 import { defineCommand, embed } from 'yuzuha';
 import { brand as palette } from '../src/brand.js';
 import { parseChannelRef } from '../src/channel-lock.js';
+import { acceptsTextMessages } from '../src/channel-types.js';
 import {
   guildLogsConfig,
   LOG_CATEGORIES,
@@ -13,6 +14,7 @@ import {
 } from '../src/guild-logs.js';
 import { guildPrefix } from '../src/guild-prefix.js';
 import { brand, prefix } from '../src/live.js';
+import { normalizeArg } from '../src/resolve.js';
 
 const ON_RE = /^(on|ligar|ligado|ativar|ativo|enable|sim|true|1)$/i;
 const OFF_RE = /^(off|desligar|desligado|desativar|inativo|disable|n[aã]o|false|0)$/i;
@@ -45,13 +47,6 @@ const CATEGORY_ALIASES: Readonly<Record<string, LogCategory>> = Object.freeze({
   call: 'voice',
   calls: 'voice',
 });
-
-const normalizeArg = (raw?: string): string =>
-  (raw ?? '')
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 
 export default defineCommand({
   name: 'logs',
@@ -102,16 +97,19 @@ export default defineCommand({
         return null;
       }
       const fetched = await ctx.resources.channels.get(id).catch(() => null);
-      if (fetched && fetched.type !== 0 && fetched.type !== 5) {
+      if (!fetched || fetched.guildID !== guildID) {
+        await ctx.reply(`${ctx.emoji.unhappy} Eu não encontrei o canal <#${id}> neste servidor!`);
+        return null;
+      }
+      if (!acceptsTextMessages(fetched.type)) {
         await ctx.reply(
-          `${ctx.emoji.unhappy} Só consigo enviar logs em canais de texto ou anúncios!`,
+          `${ctx.emoji.unhappy} Só consigo enviar logs em canais de texto, anúncios ou de voz!`,
         );
         return null;
       }
       return id;
     };
 
-    // 1. Painel principal: `a.logs` ou `a.logs info`/`status`
     if (!first || action === 'info' || action === 'status') {
       const configured = Boolean(current?.channelId || (current?.channels && Object.keys(current.channels).length > 0));
       const color = !configured
@@ -177,7 +175,6 @@ export default defineCommand({
       return;
     }
 
-    // 2. Atalho direto: `a.logs #canal` ou `a.logs canal #canal`
     const directChannelId = parseChannelRef(first);
     if (directChannelId || action === 'canal' || action === 'channel') {
       const token = directChannelId ? first : rest[0];
@@ -196,14 +193,12 @@ export default defineCommand({
       return;
     }
 
-    // 3. Reset total: `a.logs reset` | `a.logs limpar`
     if (RESET_RE.test(first)) {
       await save(undefined);
       await ctx.reply(`${ctx.emoji.happy} Configuração de logs deste servidor foi removida!`);
       return;
     }
 
-    // 4. Liga / desliga geral: `a.logs on` | `a.logs off`
     if (ON_RE.test(first)) {
       if (!current || (!current.channelId && !current.channels)) {
         await ctx.reply(
@@ -228,7 +223,6 @@ export default defineCommand({
       return;
     }
 
-    // 5. Ignorar canais: `a.logs ignorar <#canal|limpar>`
     if (action === 'ignorar' || action === 'ignore') {
       const target = rest[0];
       if (!target) {
@@ -273,7 +267,6 @@ export default defineCommand({
       return;
     }
 
-    // 6. Ignorar ou registrar bots: `a.logs bots <on|off>`
     if (action === 'bots' || action === 'bot') {
       const arg = rest[0];
       if (!arg) {
@@ -296,7 +289,6 @@ export default defineCommand({
       return;
     }
 
-    // 7. Testar envio de log: `a.logs testar`
     if (action === 'testar' || action === 'test' || action === 'teste') {
       const targetChannel =
         resolveLogChannel(current, 'moderation') ??
@@ -325,8 +317,7 @@ export default defineCommand({
       return;
     }
 
-    // 8. Configuração por categoria: `a.logs <categoria> <#canal|on|off|padrao>`
-    const category = CATEGORY_ALIASES[action];
+    const category = Object.hasOwn(CATEGORY_ALIASES, action) ? CATEGORY_ALIASES[action] : undefined;
     if (category) {
       const label = LOG_CATEGORY_LABELS[category];
       const value = rest[0];
