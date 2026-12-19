@@ -16,6 +16,14 @@ import {
   type AcePoseId,
   type AceStudioState,
 } from "./ace-studio";
+import {
+  drawTimelineFrame as renderTimelineFrame,
+  exportDimensions,
+  sampleKeyframes,
+  timelineFrameCount,
+  type Keyframe,
+  type TimelineFrame,
+} from "./studio-timeline";
 import "./uitests.css";
 
 const STUDIO_COLORS: readonly { readonly label: string; readonly hex: string }[] = [
@@ -66,41 +74,10 @@ const FORMATS: readonly Format[] = [
   { id: "vertical", label: "Vertical 1080×1920", width: 1080, height: 1920 },
 ];
 
-type Keyframe = {
-  readonly id: number;
-  readonly t: number;
-  readonly expr: AceExpressionId;
-  readonly gx: number;
-  readonly gy: number;
-};
-
-type TimelineFrame = { readonly expr: AceExpressionId; readonly gx: number; readonly gy: number };
-
 const SAMPLE_FPS = 12;
 const VIDEO_FPS = 15;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
-function sampleKeyframes(frames: readonly Keyframe[], t: number): TimelineFrame {
-  if (frames.length === 0) return { expr: "normal", gx: 0, gy: 0 };
-  let lo = 0;
-  let hi = frames.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (frames[mid].t <= t) lo = mid + 1;
-    else hi = mid;
-  }
-  const current = frames[Math.max(0, lo - 1)];
-  const next = frames[lo];
-  let gx = current.gx;
-  let gy = current.gy;
-  if (next && next.t > current.t) {
-    const f = Math.min(1, Math.max(0, (t - current.t) / (next.t - current.t)));
-    gx = current.gx + (next.gx - current.gx) * f;
-    gy = current.gy + (next.gy - current.gy) * f;
-  }
-  return { expr: current.expr, gx, gy };
-}
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -240,26 +217,13 @@ export function AceStudioPanel() {
   };
 
   function drawTimelineFrame(ctx: CanvasRenderingContext2D, t: number) {
-    const { width, height } = ctx.canvas;
     const background = resolveBg();
-    if (background) {
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, width, height);
-    } else {
-      ctx.clearRect(0, 0, width, height);
-    }
-    const { expr, gx, gy } = sampleKeyframes(sortedKeyframes, t);
-    const side = Math.min(width, height);
-    ctx.save();
-    ctx.translate((width - side) / 2, (height - side) / 2);
-    ctx.scale(side / 100, side / 100);
-    ctx.fillStyle = studioColor;
-    ctx.beginPath();
-    ctx.arc(50, 50, 44, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = aceBrandHex.eye;
-    for (const path of aceEyePaths(expr, pose, [gx, gy])) ctx.fill(new Path2D(path));
-    ctx.restore();
+    renderTimelineFrame(ctx, t, {
+      keyframes: sortedKeyframes,
+      color: studioColor,
+      pose,
+      background,
+    });
   }
 
   const buildLiveSvg = useCallback(
@@ -353,15 +317,14 @@ export function AceStudioPanel() {
   const exportTimeline = async (kind: "gif" | "apng" | "video") => {
     setBusy(true);
     try {
-      const width = Math.round(format.width * exportScale);
-      const height = Math.round(format.height * exportScale);
+      const { width, height } = exportDimensions(format.width, format.height, exportScale);
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext("2d", { willReadFrequently: kind !== "video" });
       if (!ctx) throw new Error("Canvas indisponível.");
       const fps = kind === "video" ? VIDEO_FPS : SAMPLE_FPS;
-      const total = Math.max(1, Math.round(duration * fps));
+      const total = timelineFrameCount(duration, fps);
       const base = `ace-${liveExpression}-${width}x${height}`;
 
       if (kind === "video") {
