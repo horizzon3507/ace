@@ -1,10 +1,13 @@
 {
   "scenario": "home-normal-1280x900",
   "durationMs": 5000,
-  "gpuTaskMs": 4513,
+  "exploratoryGpuTaskMs": 4513,
+  "gpuTaskMs": 67.147,
+  "gpuTaskSamplesMs": [65.532, 67.147, 67.894],
   "gpuTaskBudgetMs": 45.1,
-  "lcpMs": 1188,
+  "lcpMs": 2496,
+  "lcpSamplesMs": [1948, 1820, 2496, 2024, 2212, 1892],
   "cls": 0.01,
-  "renderer": "Chromium headless with SwiftShader",
-  "note": "Synthetic software-GPU reference. Measure real hardware separately."
+  "renderer": "Headless Chrome 159 with forced SwiftShader",
+  "note": "GPU values sum tdur. The exploratory wall-time value is retained for provenance, not cross-environment speedup claims."
 }

@@ -412,7 +412,9 @@ export function ChatDemo() {
         </p>
 
         <div className="chat-thread" data-dir={direction}>
-          {SCENES.map((item) => {
+          {SCENES.filter(
+            (item) => item.id === scene.id || item.id === leavingId,
+          ).map((item) => {
             const state =
               item.id === scene.id
                 ? "active"

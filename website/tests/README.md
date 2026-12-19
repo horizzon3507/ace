@@ -39,4 +39,4 @@ npm run test:perf
 ACE_PERF_ENFORCE=1 npm run test:perf
 ```
 
-Report mode writes `metrics.json` to Playwright's output directory. Gate mode checks the normal-motion scenario against `tests/performance/baseline.json`: at most 45.1 ms incremental GPU task time, no more than 10% LCP regression, and no CLS regression. Reduced motion is measured but is not compared with the normal-motion GPU budget.
+Report mode writes `metrics.json` to Playwright's output directory. Gate mode runs three fresh processes per scenario and checks the worst normal-motion sample against `tests/performance/baseline.json`: at most 45.1 ms incremental GPU task time, no more than 10% LCP regression, and no CLS regression. The JSON report includes every sample and median values. Reduced motion is measured but is not compared with the normal-motion GPU budget.

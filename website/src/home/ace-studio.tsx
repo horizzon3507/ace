@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { aceBrandHex } from "@/brand/ace-brand";
+import { cancelAnimation, scheduleAnimation } from "./animation-scheduler";
 import { aceRoundDoneRibbon, aceRoundWorkingRibbon, ribbonDash, shadeHex } from "./ace-round-studio";
 
 
@@ -32,6 +33,8 @@ export const ACE_STUDIO_STATE_USAGE: Record<AceStudioState, string> = {
 };
 
 const TAU = Math.PI * 2;
+const ACTIVE_IDLE_FRAME_MS = 1000 / 12;
+const ACTIVE_IDLE_SECONDS = 1.5;
 const U0 = 0.3242;
 const RU = 0.1282;
 const HH = 0.2781;
@@ -409,6 +412,7 @@ export function AceStudioSvg({
     nb: 2,
     bt: -9,
     last: 0,
+    autoSince: 0,
     lastState: null as AceStudioState | null,
     stateBorn: 0,
     lastExpression: null as AceExpressionId | null,
@@ -450,15 +454,24 @@ export function AceStudioSvg({
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduce = motionQuery.matches;
     const st = stateRef.current;
-    let rafId = 0;
     let alive = true;
     let visible = true;
 
-    const stop = () => {
-      if (rafId !== 0) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
+    const scheduleTick = () => {
+      const p = propsRef.current;
+      const resting =
+        st.autoSince !== 0 &&
+        performance.now() / 1000 - st.autoSince >= ACTIVE_IDLE_SECONDS;
+      if (modeRef.current === "auto" && p.state === "idle") {
+        if (resting) return;
+        scheduleAnimation(tick, ACTIVE_IDLE_FRAME_MS);
+        return;
       }
+      scheduleAnimation(tick);
+    };
+
+    const stop = () => {
+      cancelAnimation(tick);
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -529,7 +542,6 @@ export function AceStudioSvg({
     };
 
     const tick = (ms: number) => {
-      rafId = 0;
       if (!alive) return;
       const t = ms / 1000;
       const dt = Math.min(0.05, st.last === 0 ? 0.016 : t - st.last);
@@ -538,6 +550,11 @@ export function AceStudioSvg({
       const p = propsRef.current;
       const speed = p.lookSpeed;
       const rate = speed === "slow" ? 0.5 : speed === "normal" ? 1 : 2;
+      if (modeRef.current === "auto") {
+        if (st.autoSince === 0) st.autoSince = t;
+      } else {
+        st.autoSince = 0;
+      }
       if (modeRef.current === "auto") {
         const ta = t * rate;
         st.tgt = [0.2125 + 0.6375 * Math.sin(ta * 1.2), Math.sin(ta * 0.86) * 0.5];
@@ -583,12 +600,12 @@ export function AceStudioSvg({
       }
       if ((reduce || (p.still && !p.blink)) && !p.blinkHeld && forced === 0) return;
       if (!visible || document.hidden) return;
-      rafId = window.requestAnimationFrame(tick);
+      scheduleTick();
     };
 
     const start = () => {
-      if (!alive || rafId !== 0 || !visible || document.hidden) return;
-      rafId = window.requestAnimationFrame(tick);
+      if (!alive || !visible || document.hidden) return;
+      scheduleTick();
     };
     wakeRef.current = start;
 
@@ -601,10 +618,6 @@ export function AceStudioSvg({
     );
     intersectionObserver.observe(svg);
 
-    const handleVisibility = () => {
-      if (document.hidden) stop(); else start();
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
     const handleReduce = (event: MediaQueryListEvent) => {
       reduce = event.matches;
       if (reduce) {
@@ -629,7 +642,6 @@ export function AceStudioSvg({
       svg.removeEventListener("pointerup", onPointerUp);
       svg.removeEventListener("pointercancel", onPointerUp);
       intersectionObserver.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibility);
       motionQuery.removeEventListener("change", handleReduce);
     };
   }, []);
