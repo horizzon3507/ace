@@ -4,6 +4,8 @@ dist-ssr/
 .vite/
 *.local
 *.tsbuildinfo
+test-results/
+playwright-report/
 .agents/
 .claude/
 

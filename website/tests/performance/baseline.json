@@ -1,0 +1,10 @@
+{
+  "scenario": "home-normal-1280x900",
+  "durationMs": 5000,
+  "gpuTaskMs": 4513,
+  "gpuTaskBudgetMs": 45.1,
+  "lcpMs": 1188,
+  "cls": 0.01,
+  "renderer": "Chromium headless with SwiftShader",
+  "note": "Synthetic software-GPU reference. Measure real hardware separately."
+}
