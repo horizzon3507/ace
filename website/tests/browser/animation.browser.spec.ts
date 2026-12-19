@@ -1,0 +1,106 @@
+import { expect, test } from "@playwright/test";
+
+test("chat mounts only active and leaving scenes", async ({ page }) => {
+  const fixedTime = Date.UTC(2026, 0, 1, 12);
+  await page.clock.install({ time: fixedTime });
+  await page.clock.pauseAt(fixedTime);
+  await page.goto("/");
+  const scenes = page.locator(".chat-scene");
+  await expect(scenes).toHaveCount(1);
+  await expect(scenes.first()).toHaveAttribute("data-state", "active");
+
+  await page.getByRole("tab", { name: "Moderação" }).click();
+  await expect(scenes).toHaveCount(2);
+  await expect(page.locator('.chat-scene[data-state="leaving"]')).toHaveCount(1);
+  await page.clock.runFor(400);
+  await expect(scenes).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "Moderação" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  await page.getByRole("tab", { name: "Moderação" }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Gráficos" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Gráficos" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("reduced motion leaves no animation frame loop", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(`
+    window.__aceRafRequests = 0;
+    const original = window.requestAnimationFrame;
+    window.requestAnimationFrame = function (callback) {
+      window.__aceRafRequests += 1;
+      return original.call(this, callback);
+    };
+  `);
+  await page.goto("/");
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { window.__aceRafRequests = 0; });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__aceRafRequests)).toBe(0);
+});
+
+test("visible characters share one frame queue and pause when hidden", async ({ page }) => {
+  await page.addInitScript(`
+    window.__aceRafRequests = 0;
+    const original = window.requestAnimationFrame;
+    window.requestAnimationFrame = function (callback) {
+      window.__aceRafRequests += 1;
+      return original.call(this, callback);
+    };
+  `);
+  await page.goto("/");
+  await page.locator(".chat-demo").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { window.__aceRafRequests = 0; });
+  await page.waitForTimeout(1_000);
+  const requests = await page.evaluate(() => window.__aceRafRequests);
+  expect(requests).toBeGreaterThan(0);
+  expect(requests).toBeLessThanOrEqual(70);
+
+  const path = page
+    .locator('.chat-scene[data-state="active"] svg.chat-avatar')
+    .first()
+    .locator("path")
+    .first();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(100);
+  const hiddenPath = await path.getAttribute("d");
+  await page.waitForTimeout(200);
+  expect(await path.getAttribute("d")).toBe(hiddenPath);
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => false,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(200);
+  expect(await path.getAttribute("d")).toBe(hiddenPath);
+});
+
+test("hero interaction wakes the resting character", async ({ page }) => {
+  await page.goto("/");
+  const path = page.locator(".hero-ace svg path").first();
+  await page.waitForTimeout(2_000);
+  const restingPath = await path.getAttribute("d");
+  await page.waitForTimeout(150);
+  expect(await path.getAttribute("d")).toBe(restingPath);
+
+  const bounds = await page.locator(".hero-ace-wrap").boundingBox();
+  expect(bounds).not.toBeNull();
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+  await page.waitForTimeout(200);
+  expect(await path.getAttribute("d")).not.toBe(restingPath);
+});
