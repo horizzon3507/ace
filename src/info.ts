@@ -1,6 +1,6 @@
 import { embed, SDK, type GuildInfo, type RoleInfo } from 'yuzuha';
 import type { AceContext } from './context.js';
-import { requireAssetUserId } from './embed.js';
+import { requireAssetUserId, userBannerURL } from './embed.js';
 import { brand, formatAge, formatDayStamp } from './live.js';
 
 const MARKDOWN_CHARS_RE = /[*_~`]/g;
@@ -70,9 +70,7 @@ export async function replyUserInfo(ctx: AceContext): Promise<void> {
 
   const name = (user.displayName || user.username).replace(MARKDOWN_CHARS_RE, '') || 'usuário';
   const avatar = user.avatarURL;
-  const banner = (guildID ? profile?.serverProfile?.bannerURL : null)
-    ?? profile?.globalProfile?.bannerURL
-    ?? user.bannerURL;
+  const banner = userBannerURL(user, member, profile);
   const bio = profile?.serverProfile?.bio ?? profile?.globalProfile?.bio;
   const pronouns = profile?.serverProfile?.pronouns ?? profile?.globalProfile?.pronouns;
   const mutuals = profile?.globalProfile?.mutualGuildIDs?.length ?? 0;

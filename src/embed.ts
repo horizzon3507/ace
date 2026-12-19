@@ -1,4 +1,4 @@
-import { embed, type UserInfo } from 'yuzuha';
+import { embed, type MemberInfo, type UserInfo, type UserProfileInfo } from 'yuzuha';
 import type { AceContext } from './context.js';
 import { brand, resolveAssetTarget } from './live.js';
 
@@ -64,6 +64,12 @@ const userCopy = Object.freeze({
 
 const MARKDOWN_STRIP_RE = /[*_~`]/g;
 
+/* @external No Yuzuha 0.8/0.9 o serverProfile repete o user_profile global e users.bannerURL monta /guilds/.../banners com esse hash, que dá 404. O banner de servidor real só vem em member.banner. */
+export function userBannerURL(user: UserInfo, member: MemberInfo | null, profile: UserProfileInfo | null): string | null {
+  if (member?.banner) return member.bannerURL;
+  return profile?.globalProfile?.bannerURL ?? user.bannerURL ?? null;
+}
+
 export async function replyUserAsset(ctx: AceContext, kind: UserAsset): Promise<void> {
   const { emoji } = ctx;
   const spec = userCopy[kind];
@@ -75,13 +81,13 @@ export async function replyUserAsset(ctx: AceContext, kind: UserAsset): Promise<
   let url: string | null;
   try {
     if (kind === 'banner') {
-      // @external users.bannerURL resolve o perfil por dentro — servidor primeiro, animado incluso.
-      const [member, banner] = await Promise.all([
-        guildID ? ctx.resources.users.member(guildID, id).catch(() => null) : null,
-        ctx.resources.users.bannerURL(id, guildID ?? undefined, { size: 4096 }),
-      ]);
-      user = member ?? (await ctx.resources.users.user(id));
-      url = banner ?? user.bannerURL;
+      const profile = await Promise.resolve()
+        .then(() => ctx.resources.users.profile(id, guildID ?? undefined))
+        .catch(() => null);
+      const member = profile?.member
+        ?? (guildID ? await ctx.resources.users.member(guildID, id).catch(() => null) : null);
+      user = member ?? profile?.user ?? (await ctx.resources.users.user(id));
+      url = userBannerURL(user, member, profile);
     } else {
       user = guildID
         ? await ctx.resources.users.member(guildID, id).catch(() => ctx.resources.users.user(id))

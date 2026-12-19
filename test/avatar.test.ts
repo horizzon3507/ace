@@ -20,9 +20,6 @@ test('avatar e userbanner funcionam em DM para o autor e por alias', async (t) =
             createdTimestamp: 0,
           };
         },
-        async bannerURL(id: string) {
-          return `https://cdn.fluxer.app/banners/${id}/bnr.png?size=4096`;
-        },
       },
     },
   });

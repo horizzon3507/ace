@@ -110,6 +110,34 @@ test('userinfo mostra o banner do perfil como imagem', async (t) => {
   assert.deepEqual(fixture.errors, []);
 });
 
+test('userinfo ignora a URL de servidor montada com o banner global', async (t) => {
+  const profile = (bannerURL: string | null) => ({
+    pronouns: null, bio: null, banner: null, bannerURL,
+    accentColor: null, bannerColor: null, theme: null, mutualGuildIDs: [], connectedAccounts: [],
+  });
+  const fixture = bot({
+    users: {
+      async member() {
+        return glacial;
+      },
+      async profile() {
+        return {
+          user: glacial,
+          member: glacial,
+          globalProfile: profile('https://fluxerusercontent.com/banners/2/20deaddf.png'),
+          serverProfile: profile('https://fluxerusercontent.com/guilds/100/users/2/banners/20deaddf.png'),
+        };
+      },
+    },
+  });
+  t.after(() => fixture.destroy());
+
+  assert.equal(await fixture.send('a.userinfo <@2>'), 'success');
+  const embed = fixture.messages.at(-1)?.payload.embeds?.[0];
+  assert.equal(embed?.image?.url, 'https://fluxerusercontent.com/banners/2/20deaddf.png?size=4096');
+  assert.deepEqual(fixture.errors, []);
+});
+
 test('userinfo cai para o usuário global quando o membro falha', async (t) => {
   const fixture = bot({
     users: {

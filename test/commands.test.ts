@@ -434,14 +434,21 @@ test('avatar na DM pede menção ou ID', async (t) => {
   assert.match(fixture.messages.at(-1)?.payload.content ?? '', /Por favor, me informe o usuário por menção/);
 });
 
-test('userbanner exibe o banner do perfil', async (t) => {
+const bannerProfile = (bannerURL: string | null) => ({
+  pronouns: null, bio: null, banner: null, bannerURL,
+  accentColor: null, bannerColor: null, theme: null, mutualGuildIDs: [], connectedAccounts: [],
+});
+
+test('userbanner usa o banner global mesmo quando o serverProfile aponta para a rota de servidor', async (t) => {
   const fixture = bot({
     users: {
-      async member(_guildID: string, userID: string) {
-        return animatedMember(userID);
-      },
-      async bannerURL() {
-        return 'https://fluxerusercontent.com/banners/1/a_b456.gif?size=4096';
+      async profile(userID: string) {
+        return {
+          user: animatedMember(userID),
+          member: animatedMember(userID),
+          globalProfile: bannerProfile(`https://fluxerusercontent.com/banners/${userID}/a_b456.gif`),
+          serverProfile: bannerProfile(`https://fluxerusercontent.com/guilds/100/users/${userID}/banners/a_b456.gif`),
+        };
       },
     },
   });
@@ -453,17 +460,60 @@ test('userbanner exibe o banner do perfil', async (t) => {
   assert.equal(embed?.author?.name, 'Banner de Glacial');
 });
 
+test('userbanner prefere o banner de servidor do membro', async (t) => {
+  const member = (id: string) => ({
+    ...animatedMember(id),
+    banner: 'srv1',
+    bannerURL: `https://fluxerusercontent.com/guilds/100/users/${id}/banners/srv1.png`,
+  });
+  const fixture = bot({
+    users: {
+      async profile(userID: string) {
+        return {
+          user: animatedMember(userID),
+          member: member(userID),
+          globalProfile: bannerProfile(`https://fluxerusercontent.com/banners/${userID}/a_b456.gif`),
+          serverProfile: null,
+        };
+      },
+    },
+  });
+  t.after(() => fixture.destroy());
+
+  assert.equal(await fixture.send('a.userbanner'), 'success');
+  assert.equal(
+    fixture.messages.at(-1)?.payload.embeds?.[0]?.image?.url,
+    'https://fluxerusercontent.com/guilds/100/users/1/banners/srv1.png?size=4096',
+  );
+});
+
+test('userbanner cai para o membro quando o perfil falha', async (t) => {
+  const fixture = bot({
+    users: {
+      async profile() {
+        throw Object.assign(new Error('perfil indisponível'), { status: 403 });
+      },
+      async member(_guildID: string, userID: string) {
+        return { ...animatedMember(userID), bannerURL: `https://fluxerusercontent.com/banners/${userID}/b1.png` };
+      },
+    },
+  });
+  t.after(() => fixture.destroy());
+
+  assert.equal(await fixture.send('a.userbanner'), 'success');
+  assert.equal(fixture.messages.at(-1)?.payload.embeds?.[0]?.image?.url, 'https://fluxerusercontent.com/banners/1/b1.png?size=4096');
+});
+
 test('userbanner avisa quando falta banner', async (t) => {
   const fixture = bot({
     users: {
-      async member(_guildID: string, userID: string) {
-        return animatedMember(userID);
-      },
-      async bannerURL() {
-        return null;
-      },
-      async user(id: string) {
-        return { ...animatedMember(id), bannerURL: null };
+      async profile(userID: string) {
+        return {
+          user: animatedMember(userID),
+          member: animatedMember(userID),
+          globalProfile: bannerProfile(null),
+          serverProfile: bannerProfile(null),
+        };
       },
     },
   });
