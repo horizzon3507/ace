@@ -13,6 +13,7 @@ const DESKTOP_PITCH = 5.5;
 const MOBILE_PITCH = 5;
 const MAX_DPR = 1.5;
 const FRAME_MS = 1000 / 30;
+const SQRT_HALF = Math.SQRT1_2;
 
 const VERTEX_SHADER = `
 attribute vec2 a_position;
@@ -21,7 +22,7 @@ void main() {
 }
 `;
 
-const FRAGMENT_SHADER = `
+const HEADER = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -38,6 +39,19 @@ uniform float u_pitch;
 float saturate(float x) {
   return clamp(x, 0.0, 1.0);
 }
+
+const mat2 ROTATE_45 = mat2(0.70710678, -0.70710678, 0.70710678, 0.70710678);
+const mat2 UNROTATE_45 = mat2(0.70710678, 0.70710678, -0.70710678, 0.70710678);
+
+vec2 cellUv(vec2 cell) {
+  vec2 center = UNROTATE_45 * ((cell + 0.5) * u_pitch);
+  return vec2(center.x / u_resolution.x, 1.0 - center.y / u_resolution.y);
+}
+`;
+
+const CLOUD = `
+float g_aspect;
+float g_k;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -76,7 +90,17 @@ float fbm(vec2 p) {
   return sum / norm;
 }
 
-float worleyBillow(vec2 p) {
+float smin(float a, float b, float k) {
+  float h = saturate(0.5 + 0.5 * (b - a) / k);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float smax(float a, float b, float k) {
+  return -smin(-a, -b, k);
+}
+
+// Hemispherical bumps around drifting Worley points: 1 on a dome crown, 0 between domes.
+float domes(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   float nearest = 8.0;
@@ -84,99 +108,170 @@ float worleyBillow(vec2 p) {
     for (int x = -1; x <= 1; x++) {
       vec2 cell = vec2(float(x), float(y));
       vec2 point = hash22(i + cell + u_seed * 0.37);
-      point = 0.5 + 0.42 * sin(u_time * 0.12 + 6.2831853 * point);
+      point = 0.5 + 0.36 * sin(u_time * 0.09 + 6.2831853 * point);
       vec2 delta = cell + point - f;
       nearest = min(nearest, dot(delta, delta));
     }
   }
-  return 1.0 - saturate(sqrt(nearest) * 1.22);
+  return sqrt(saturate(1.0 - nearest * 1.35));
 }
 
-float fieldEnvelope(vec2 w) {
-  float leftSlopeY = 0.44 - (0.32 - w.x) * 0.18;
-  float leftX = 1.0 - smoothstep(0.06, 0.38, w.x);
-  float leftTop = smoothstep(0.08, 0.28, w.y + (w.x - 0.12) * 0.16);
-  float leftFloor = 1.0 - smoothstep(0.60, 0.75, w.y);
-  float leftCoreY = exp(-pow((w.y - leftSlopeY) / 0.24, 2.0) * 1.15);
-  float leftBank = leftX * leftTop * leftFloor * (0.42 + 0.72 * leftCoreY);
-
-  float rightSlopeY = 0.40 - (w.x - 0.68) * 0.22;
-  float rightX = smoothstep(0.62, 0.94, w.x);
-  float rightTop = smoothstep(0.05, 0.24, w.y + (0.86 - w.x) * 0.18);
-  float rightFloor = 1.0 - smoothstep(0.56, 0.72, w.y);
-  float rightCoreY = exp(-pow((w.y - rightSlopeY) / 0.23, 2.0) * 1.15);
-  float rightBank = rightX * rightTop * rightFloor * (0.45 + 0.75 * rightCoreY);
-
-  float shelfBand = smoothstep(0.58, 0.73, w.y) * (1.0 - smoothstep(0.84, 0.99, w.y));
-  float shelfLeft = 1.0 - smoothstep(0.18, 0.48, w.x);
-  float shelfRight = smoothstep(0.52, 0.84, w.x);
-  float shelfCenterWhisper = 0.16 * (1.0 - abs(w.x - 0.5) * 2.0);
-  float lowerShelf = shelfBand * min(1.0, max(shelfLeft, shelfRight) * 0.86 + shelfCenterWhisper);
-
-  float topBand = smoothstep(0.0, 0.06, w.y) * (1.0 - smoothstep(0.14, 0.27, w.y));
-  float topFlanks = max(1.0 - smoothstep(0.10, 0.36, w.x), smoothstep(0.64, 0.90, w.x));
-  float cirrus = topBand * topFlanks * 0.58;
-
-  float combined = max(max(leftBank, rightBank), max(lowerShelf, cirrus));
-  vec2 valley = vec2((w.x - 0.5) / 0.24, (w.y - 0.43) / 0.235);
-  float valleyGate = smoothstep(0.62, 1.24, length(valley));
-  return saturate(combined * (0.04 + 0.96 * valleyGate));
+vec2 windPos(vec2 p) {
+  return (p + vec2(-u_time * 0.011, 0.0)) / g_k;
 }
 
-float horizonEnvelope(vec2 w) {
-  float leftRise = 1.0 - smoothstep(0.02, 0.30, w.x);
-  float rightRise = smoothstep(0.70, 0.98, w.x);
-  float flankRise = max(leftRise, rightRise);
-
-  float deckStart = 0.56 - flankRise * 0.24;
-  float deckTop = smoothstep(deckStart - 0.08, deckStart + 0.18, w.y);
-  float deckBody = deckTop * (0.86 + 0.24 * smoothstep(0.62, 0.90, w.y));
-  float flankTower = flankRise * smoothstep(0.24, 0.46, w.y) * (1.0 - smoothstep(0.78, 0.98, w.y)) * 0.92;
-  float highWisp = max(1.0 - smoothstep(0.05, 0.22, w.x), smoothstep(0.78, 0.95, w.x)) *
-    (1.0 - smoothstep(0.08, 0.20, w.y)) * 0.34;
-
-  float combined = max(max(deckBody, flankTower), highWisp);
-  vec2 valley = vec2((w.x - 0.5) / 0.30, (w.y - 0.37) / 0.25);
-  float valleyGate = smoothstep(0.58, 1.18, length(valley));
-  return saturate(combined * (0.03 + 0.97 * valleyGate));
+vec2 at(float x, float y) {
+  return vec2(x * g_aspect, y);
 }
 
-float cloudDensity(vec2 uv, float aspect) {
-  float drift = u_time * 0.015;
-  float billow = u_time * 0.006;
-  vec2 s = vec2(uv.x * aspect * 1.15 - drift, uv.y * 1.35);
+float lobe(vec2 p, vec2 c, float r, float id) {
+  float h1 = hash12(vec2(id * 7.13, u_seed * 0.71 + 1.3));
+  float h2 = hash12(vec2(u_seed * 1.37 + 2.9, id * 3.11));
+  vec2 jitter = (vec2(h1, h2) - 0.5) * vec2(0.06, 0.035) * g_k;
+  float breathe = 1.0 + 0.03 * sin(u_time * 0.14 + id * 2.1);
+  return length(p - c - jitter) - r * g_k * (0.9 + 0.2 * h2) * breathe;
+}
 
-  vec2 q = vec2(
-    fbm(s * vec2(1.25, 1.35) + vec2(1.7 + billow * 0.65, 3.1 - billow * 0.35)),
-    fbm(s * vec2(1.25, 1.35) + vec2(5.9 - billow * 0.30, 8.3 + billow * 0.55))
-  );
-  vec2 w = uv + (q - 0.5) * vec2(0.17, 0.13);
-  float envelope = u_mode > 0.5 ? horizonEnvelope(w) : fieldEnvelope(w);
-  if (envelope < 0.025) return 0.0;
+float baseLine(vec2 p, float y) {
+  return y + (valueNoise(vec2(p.x * 7.0 / g_k - u_time * 0.02, 4.0)) - 0.5) * 0.018 * g_k;
+}
 
-  vec2 warp1 = s + (q - 0.5) * vec2(0.72, 0.54);
-  vec2 r = vec2(
-    fbm(warp1 * vec2(2.15, 2.25) + vec2(2.3, 4.7 + billow * 0.85)),
-    fbm(warp1 * vec2(2.15, 2.25) + vec2(7.1, 1.3 - billow * 0.50))
-  );
-  vec2 f = warp1 + (r - 0.5) * vec2(0.40, 0.32);
+float fieldShape(vec2 p, float billow) {
+  float k = 0.05 * g_k;
 
-  float body = fbm(f * vec2(2.55, 2.85));
-  float largeDomes = worleyBillow(f * vec2(2.0, 2.35) + vec2(6.2, 3.4));
-  float fineDomes = worleyBillow(f * vec2(4.2, 4.9) + vec2(3.7, 1.9));
-  float erosion = fbm(f * vec2(7.0, 8.4) + vec2(11.1, 4.3));
-  float sculpted = body * 0.42 + largeDomes * 0.36 + fineDomes * 0.18 + erosion * 0.04;
+  float upperLeft = lobe(p, at(0.02, 0.35), 0.19, 1.0);
+  upperLeft = smin(upperLeft, lobe(p, at(0.12, 0.27), 0.14, 2.0), k);
+  upperLeft = smin(upperLeft, lobe(p, at(0.19, 0.40), 0.09, 3.0), k);
+  upperLeft = smin(upperLeft, lobe(p, at(0.06, 0.14), 0.11, 4.0), k);
+  upperLeft = smin(upperLeft, lobe(p, at(0.16, 0.46), 0.07, 5.0), k);
+  upperLeft = smax(upperLeft - billow, p.y - baseLine(p, 0.535), 0.025 * g_k);
 
-  float condensationBase = smoothstep(0.52, 0.66, w.y) * 0.10;
-  float raw = envelope * (0.05 + 1.65 * sculpted) - 0.30 - condensationBase * (1.0 - smoothstep(0.64, 0.76, w.y));
-  float density = smoothstep(0.0, 0.34, raw);
+  float upperRight = lobe(p, at(0.98, 0.31), 0.20, 11.0);
+  upperRight = smin(upperRight, lobe(p, at(0.88, 0.25), 0.13, 12.0), k);
+  upperRight = smin(upperRight, lobe(p, at(0.82, 0.37), 0.085, 13.0), k);
+  upperRight = smin(upperRight, lobe(p, at(0.94, 0.11), 0.11, 14.0), k);
+  upperRight = smin(upperRight, lobe(p, at(0.85, 0.44), 0.065, 15.0), k);
+  upperRight = smax(upperRight - billow, p.y - baseLine(p, 0.505), 0.025 * g_k);
 
-  vec2 distantPos = vec2(uv.x * aspect * 0.52 - drift * 0.42 + 7.0, uv.y * 0.78 + 2.0);
-  float distant = smoothstep(0.56, 0.86, fbm(distantPos * 2.1)) * smoothstep(0.12, 0.34, uv.y) * (1.0 - smoothstep(0.72, 0.94, uv.y));
-  float distantGate = smoothstep(0.18, 0.38, abs(uv.x - 0.5));
-  density = max(density, distant * distantGate * 0.22);
+  float lowerLeft = lobe(p, at(0.05, 0.92), 0.21, 21.0);
+  lowerLeft = smin(lowerLeft, lobe(p, at(0.20, 0.99), 0.16, 22.0), k);
+  lowerLeft = smin(lowerLeft, lobe(p, at(0.32, 1.05), 0.13, 23.0), k);
+  lowerLeft = smin(lowerLeft, lobe(p, at(0.0, 0.75), 0.12, 24.0), k);
+  lowerLeft -= billow;
 
-  return saturate(density);
+  float lowerRight = lobe(p, at(0.95, 0.90), 0.21, 31.0);
+  lowerRight = smin(lowerRight, lobe(p, at(0.80, 0.98), 0.16, 32.0), k);
+  lowerRight = smin(lowerRight, lobe(p, at(0.68, 1.05), 0.12, 33.0), k);
+  lowerRight = smin(lowerRight, lobe(p, at(1.0, 0.73), 0.12, 34.0), k);
+  lowerRight -= billow;
+
+  return min(min(upperLeft, upperRight), min(lowerLeft, lowerRight));
+}
+
+float horizonShape(vec2 p, float billow) {
+  float k = 0.055 * g_k;
+  float spacing = 0.2 * g_k;
+  float deck = 8.0;
+  for (int i = 0; i < 28; i++) {
+    float fi = float(i);
+    float cx = -0.1 + fi * spacing;
+    if (cx > g_aspect + 0.15) break;
+    float u = cx / g_aspect;
+    float flank = max(1.0 - smoothstep(0.04, 0.30, u), smoothstep(0.70, 0.96, u));
+    float h = hash12(vec2(fi * 1.91, u_seed + 5.3));
+    float r = mix(0.12, 0.2, h) * (1.0 + flank * 0.35);
+    float cy = mix(1.0, 0.72, flank) + (h - 0.5) * 0.06;
+    deck = smin(deck, lobe(p, vec2(cx, cy), r, fi + 40.0), k);
+  }
+  deck = smin(deck, lobe(p, at(0.03, 0.47), 0.15, 80.0), k);
+  deck = smin(deck, lobe(p, at(0.97, 0.44), 0.16, 81.0), k);
+  return deck - billow;
+}
+
+float valleyGate(vec2 uv) {
+  vec2 valley = u_mode > 0.5
+    ? vec2((uv.x - 0.5) / 0.3, (uv.y - 0.4) / 0.27)
+    : vec2((uv.x - 0.5) / 0.27, (uv.y - 0.49) / 0.3);
+  return smoothstep(0.72, 1.18, length(valley));
+}
+
+float cloudDensity(vec2 p, float detail) {
+  vec2 w = windPos(p);
+  float b1 = domes(w * 4.6);
+  float b2 = domes(w * 9.8 + vec2(3.1, 1.7));
+  float b3 = detail > 0.5 ? domes(w * 21.0 + vec2(7.7, 2.9)) : 0.5;
+  float billow = ((b1 - 0.5) * 0.55 + (b2 - 0.5) * 0.3 + (b3 - 0.5) * 0.15) * 0.12 * g_k;
+
+  float d = u_mode > 0.5 ? horizonShape(p, billow) : fieldShape(p, billow);
+  float density = smoothstep(0.012 * g_k, -0.085 * g_k, d);
+
+  if (detail > 0.5) {
+    float tatter = fbm(w * 7.0 + vec2(1.3, 8.1));
+    float wisp = smoothstep(0.065 * g_k, 0.0, d + (tatter - 0.5) * 0.09 * g_k);
+    density = max(density, wisp * smoothstep(0.38, 0.72, tatter) * 0.42);
+
+    vec2 uv = vec2(p.x / g_aspect, p.y);
+    vec2 far = vec2(w.x * 0.9 + 7.0, p.y * 2.4 + 2.0);
+    float distant = smoothstep(0.58, 0.84, fbm(far * 2.2))
+      * smoothstep(0.06, 0.2, uv.y) * (1.0 - smoothstep(0.3, 0.5, uv.y))
+      * smoothstep(0.16, 0.34, abs(uv.x - 0.5));
+    density = max(density, distant * 0.24);
+  }
+
+  return density * valleyGate(vec2(p.x / g_aspect, p.y));
+}
+
+vec2 cloudSample(vec2 uv, float aspect) {
+  g_aspect = aspect;
+  g_k = clamp(aspect / 1.75, 0.55, 1.2);
+  vec2 p = vec2(uv.x * aspect, uv.y);
+
+  float density = cloudDensity(p, 1.0);
+  if (density <= 0.002) return vec2(0.0);
+
+  vec2 sun = normalize(vec2(-0.35, -1.0));
+  float occ = 0.0;
+  for (int i = 1; i <= 5; i++) {
+    float fi = float(i);
+    float t = (0.008 + fi * fi * 0.006) * g_k;
+    occ += cloudDensity(p + sun * t, 0.0) * (1.0 - fi * 0.12);
+  }
+  float transmittance = exp(-occ * 0.95);
+
+  // Sun-facing slopes of each dome catch light, so the billows read as volume.
+  vec2 w = windPos(p);
+  vec2 ws = windPos(p + sun * 0.03 * g_k);
+  float relief =
+    (domes(w * 4.6) - domes(ws * 4.6)) * 0.6 +
+    (domes(w * 9.8 + vec2(3.1, 1.7)) - domes(ws * 9.8 + vec2(3.1, 1.7))) * 0.4;
+
+  float rim = (1.0 - smoothstep(0.0, 0.55, density)) * transmittance;
+  float light = 0.1 + transmittance * 0.72 + relief * (0.9 + 1.1 * transmittance) + rim * 0.14;
+  return vec2(density, saturate(light));
+}
+`;
+
+const CELL_MAIN = `
+uniform vec2 u_cellOffset;
+
+void main() {
+  vec2 cell = floor(gl_FragCoord.xy) + u_cellOffset;
+  vec2 sampleCloud = cloudSample(cellUv(cell), u_resolution.x / max(u_resolution.y, 1.0));
+  gl_FragColor = vec4(sampleCloud, 0.0, 1.0);
+}
+`;
+
+const DOT_MAIN = `
+uniform sampler2D u_cells;
+uniform vec2 u_cellOffset;
+uniform vec2 u_cellSize;
+
+vec2 cellData(vec2 cell) {
+#ifdef DIRECT
+  return cloudSample(cellUv(cell), u_resolution.x / max(u_resolution.y, 1.0));
+#else
+  return texture2D(u_cells, (cell - u_cellOffset + 0.5) / u_cellSize).xy;
+#endif
 }
 
 float ign(vec2 p) {
@@ -185,9 +280,7 @@ float ign(vec2 p) {
 
 float bayer4(vec2 p) {
   vec2 cell = floor(mod(p, 4.0));
-  float x = cell.x;
-  float y = cell.y;
-  float index = y * 4.0 + x;
+  float index = cell.y * 4.0 + cell.x;
   float v = 0.0;
   if (index < 0.5) v = 0.0; else if (index < 1.5) v = 8.0; else if (index < 2.5) v = 2.0; else if (index < 3.5) v = 10.0;
   else if (index < 4.5) v = 12.0; else if (index < 5.5) v = 4.0; else if (index < 6.5) v = 14.0; else if (index < 7.5) v = 6.0;
@@ -207,10 +300,12 @@ float bayer8(vec2 p) {
 }
 
 vec4 rampColor(float tone) {
-  vec4 l0 = vec4(0.09, 0.36, 0.96, 0.62);
-  vec4 l1 = vec4(0.30, 0.55, 0.98, 0.78);
-  vec4 l2 = vec4(0.70, 0.83, 1.0, 0.92);
-  vec4 l3 = vec4(0.97, 0.98, 1.0, 1.0);
+  // Light mode prints blue ink on a pale sky, so the crown stops at a pale blue
+  // that stays visible instead of fading to paper white.
+  vec4 l0 = vec4(0.08, 0.33, 0.93, 0.66);
+  vec4 l1 = vec4(0.24, 0.50, 0.98, 0.82);
+  vec4 l2 = vec4(0.46, 0.66, 1.0, 0.9);
+  vec4 l3 = vec4(0.66, 0.80, 1.0, 0.95);
   vec4 d0 = vec4(0.24, 0.38, 0.66, 0.62);
   vec4 d1 = vec4(0.50, 0.64, 0.88, 0.80);
   vec4 d2 = vec4(0.80, 0.88, 1.0, 0.94);
@@ -222,28 +317,6 @@ vec4 rampColor(float tone) {
   vec4 lower = mix(c0, c1, smoothstep(0.0, 0.48, tone));
   vec4 upper = mix(c2, c3, smoothstep(0.72, 1.0, tone));
   return mix(lower, upper, smoothstep(0.42, 0.78, tone));
-}
-
-vec4 cloudSample(vec2 uv, float aspect) {
-  float density = cloudDensity(uv, aspect);
-  if (density <= 0.002) return vec4(0.0, 0.35, 0.0, 0.0);
-
-  vec2 sunDir = normalize(vec2((0.5 - uv.x) * 0.5, -1.0));
-  float occ = density * 0.42;
-  for (int i = 1; i <= 3; i++) {
-    float stepLen = 0.016 + float(i) * 0.012;
-    occ += cloudDensity(uv + sunDir * stepLen, aspect) * (0.34 - float(i) * 0.055);
-  }
-
-  float transmittance = exp(-occ * 1.7);
-  float powder = 1.0 - exp(-density * 3.5);
-  float baseShade = mix(1.0 - smoothstep(0.40, 0.78, uv.y), 1.0 - smoothstep(0.56, 0.95, uv.y), u_mode);
-  float crown = smoothstep(0.45, 0.95, density) * transmittance;
-  float light = saturate(0.02 + transmittance * 0.62 + powder * transmittance * 0.30 + crown * 0.26 - baseShade * 0.22);
-  vec2 domePos = vec2(uv.x * aspect * 1.15 - u_time * 0.015, uv.y * 1.35) * 5.2;
-  float domes = worleyBillow(domePos) * 0.62 + worleyBillow(domePos * 2.1 + vec2(3.1, 1.7)) * 0.38;
-  light = saturate(light * (0.62 + 0.78 * domes) + domes * 0.12);
-  return vec4(density, light, baseShade, transmittance);
 }
 
 vec4 veilColor(float amount, vec2 fragCoord) {
@@ -260,16 +333,10 @@ vec4 veilColor(float amount, vec2 fragCoord) {
 
 void main() {
   vec2 frag = gl_FragCoord.xy;
-  float aspect = u_resolution.x / max(u_resolution.y, 1.0);
-  mat2 rotate45 = mat2(0.70710678, -0.70710678, 0.70710678, 0.70710678);
-  vec2 rotated = rotate45 * frag;
+  vec2 rotated = ROTATE_45 * frag;
   vec2 cell = floor(rotated / u_pitch);
-  vec2 cellCenterRot = (cell + 0.5) * u_pitch;
-  mat2 unrotate45 = mat2(0.70710678, 0.70710678, -0.70710678, 0.70710678);
-  vec2 cellCenter = unrotate45 * cellCenterRot;
-  vec2 uv = vec2(cellCenter.x / u_resolution.x, 1.0 - cellCenter.y / u_resolution.y);
 
-  vec4 sampleCloud = cloudSample(uv, aspect);
+  vec2 sampleCloud = cellData(cell);
   float density = sampleCloud.x;
   float noise = ign(cell + u_seed * 17.0);
   if (density < 0.2 && density < noise * 0.2) {
@@ -305,6 +372,38 @@ void main() {
 }
 `;
 
+const CELL_SHADER = HEADER + CLOUD + CELL_MAIN;
+const DOT_SHADER = HEADER + DOT_MAIN;
+const DIRECT_DOT_SHADER = "#define DIRECT 1\n" + HEADER + CLOUD + DOT_MAIN;
+
+const UNIFORM_NAMES = [
+  "u_resolution",
+  "u_time",
+  "u_seed",
+  "u_mode",
+  "u_dark",
+  "u_pitch",
+  "u_cellOffset",
+  "u_cellSize",
+  "u_cells",
+] as const;
+
+type UniformName = (typeof UNIFORM_NAMES)[number];
+
+type ProgramInfo = {
+  readonly program: WebGLProgram;
+  readonly shaders: readonly WebGLShader[];
+  readonly position: number;
+  readonly uniforms: Record<UniformName, WebGLUniformLocation | null>;
+};
+
+type CellTarget = {
+  readonly texture: WebGLTexture;
+  readonly framebuffer: WebGLFramebuffer;
+  cols: number;
+  rows: number;
+};
+
 function compileShader(
   gl: WebGLRenderingContext,
   type: number,
@@ -321,13 +420,12 @@ function compileShader(
   return shader;
 }
 
-function createProgram(gl: WebGLRenderingContext): {
-  readonly program: WebGLProgram;
-  readonly vertexShader: WebGLShader;
-  readonly fragmentShader: WebGLShader;
-} | null {
+function createProgram(
+  gl: WebGLRenderingContext,
+  fragmentSource: string,
+): ProgramInfo | null {
   const vertexShader = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-  const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+  const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
   if (!vertexShader || !fragmentShader) {
     if (vertexShader) gl.deleteShader(vertexShader);
     if (fragmentShader) gl.deleteShader(fragmentShader);
@@ -348,7 +446,54 @@ function createProgram(gl: WebGLRenderingContext): {
     gl.deleteShader(fragmentShader);
     return null;
   }
-  return { program, vertexShader, fragmentShader };
+  const uniforms = Object.fromEntries(
+    UNIFORM_NAMES.map((name) => [name, gl.getUniformLocation(program, name)]),
+  ) as Record<UniformName, WebGLUniformLocation | null>;
+  return {
+    program,
+    shaders: [vertexShader, fragmentShader],
+    position: gl.getAttribLocation(program, "a_position"),
+    uniforms,
+  };
+}
+
+function deleteProgram(gl: WebGLRenderingContext, info: ProgramInfo | null) {
+  if (!info) return;
+  gl.deleteProgram(info.program);
+  for (const shader of info.shaders) gl.deleteShader(shader);
+}
+
+function createCellTarget(gl: WebGLRenderingContext): CellTarget | null {
+  const texture = gl.createTexture();
+  const framebuffer = gl.createFramebuffer();
+  if (!texture || !framebuffer) {
+    if (texture) gl.deleteTexture(texture);
+    if (framebuffer) gl.deleteFramebuffer(framebuffer);
+    return null;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(
+    gl.FRAMEBUFFER,
+    gl.COLOR_ATTACHMENT0,
+    gl.TEXTURE_2D,
+    texture,
+    0,
+  );
+  const complete =
+    gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (!complete) {
+    gl.deleteTexture(texture);
+    gl.deleteFramebuffer(framebuffer);
+    return null;
+  }
+  return { texture, framebuffer, cols: 1, rows: 1 };
 }
 
 function renderCanvasFallback(
@@ -410,24 +555,31 @@ export function HalftoneSky({
     const fallbackContext = gl ? null : canvas.getContext("2d");
     if (!gl && !fallbackContext) return;
 
-    let programInfo: ReturnType<typeof createProgram> = null;
     let positionBuffer: WebGLBuffer | null = null;
-    let uniforms: {
-      resolution: WebGLUniformLocation | null;
-      time: WebGLUniformLocation | null;
-      seed: WebGLUniformLocation | null;
-      mode: WebGLUniformLocation | null;
-      dark: WebGLUniformLocation | null;
-      pitch: WebGLUniformLocation | null;
-    } | null = null;
+    let cellProgram: ProgramInfo | null = null;
+    let dotProgram: ProgramInfo | null = null;
+    let cellTarget: CellTarget | null = null;
+    let oversizeProgram: ProgramInfo | null = null;
+
+    const teardownWebgl = () => {
+      if (!gl) return;
+      deleteProgram(gl, cellProgram);
+      deleteProgram(gl, dotProgram);
+      deleteProgram(gl, oversizeProgram);
+      oversizeProgram = null;
+      if (cellTarget) {
+        gl.deleteTexture(cellTarget.texture);
+        gl.deleteFramebuffer(cellTarget.framebuffer);
+      }
+      if (positionBuffer) gl.deleteBuffer(positionBuffer);
+      cellProgram = null;
+      dotProgram = null;
+      cellTarget = null;
+      positionBuffer = null;
+    };
 
     const setupWebgl = () => {
       if (!gl) return;
-      programInfo = createProgram(gl);
-      uniforms = null;
-      positionBuffer = null;
-      if (!programInfo) return;
-
       positionBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
       gl.bufferData(
@@ -435,26 +587,32 @@ export function HalftoneSky({
         new Float32Array([-1, -1, 3, -1, -1, 3]),
         gl.STATIC_DRAW,
       );
-      uniforms = {
-        resolution: gl.getUniformLocation(programInfo.program, "u_resolution"),
-        time: gl.getUniformLocation(programInfo.program, "u_time"),
-        seed: gl.getUniformLocation(programInfo.program, "u_seed"),
-        mode: gl.getUniformLocation(programInfo.program, "u_mode"),
-        dark: gl.getUniformLocation(programInfo.program, "u_dark"),
-        pitch: gl.getUniformLocation(programInfo.program, "u_pitch"),
-      };
-      gl.useProgram(programInfo.program);
-      const position = gl.getAttribLocation(programInfo.program, "a_position");
-      gl.enableVertexAttribArray(position);
-      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
+
+      cellTarget = createCellTarget(gl);
+      cellProgram = cellTarget ? createProgram(gl, CELL_SHADER) : null;
+      dotProgram = cellProgram ? createProgram(gl, DOT_SHADER) : null;
+      if (!cellProgram || !dotProgram) {
+        deleteProgram(gl, cellProgram);
+        deleteProgram(gl, dotProgram);
+        if (cellTarget) {
+          gl.deleteTexture(cellTarget.texture);
+          gl.deleteFramebuffer(cellTarget.framebuffer);
+        }
+        cellProgram = null;
+        cellTarget = null;
+        dotProgram = createProgram(gl, DIRECT_DOT_SHADER);
+      }
     };
     setupWebgl();
 
     const reducedMotionQuery = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     );
+    const maxTextureSize = gl
+      ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)
+      : 0;
     let width = 0;
     let height = 0;
     let cssWidth = 0;
@@ -475,23 +633,78 @@ export function HalftoneSky({
       if (nextWidth === width && nextHeight === height) return;
       width = canvas.width = nextWidth;
       height = canvas.height = nextHeight;
-      gl?.viewport(0, 0, width, height);
+    };
+
+    const bindQuad = (info: ProgramInfo) => {
+      if (!gl) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+      gl.enableVertexAttribArray(info.position);
+      gl.vertexAttribPointer(info.position, 2, gl.FLOAT, false, 0, 0);
+    };
+
+    const setSharedUniforms = (info: ProgramInfo, time: number, pitch: number) => {
+      if (!gl) return;
+      gl.uniform2f(info.uniforms.u_resolution, width, height);
+      gl.uniform1f(info.uniforms.u_time, time);
+      gl.uniform1f(info.uniforms.u_seed, seed);
+      gl.uniform1f(info.uniforms.u_mode, mode === "horizon" ? 1 : 0);
+      gl.uniform1f(info.uniforms.u_dark, dark ? 1 : 0);
+      gl.uniform1f(info.uniforms.u_pitch, pitch);
+    };
+
+    const renderWebgl = (time: number) => {
+      if (!gl || !dotProgram) return;
+      const pitch =
+        (cssWidth >= DESKTOP_BREAKPOINT ? DESKTOP_PITCH : MOBILE_PITCH) *
+        Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      const offsetY = Math.floor((-SQRT_HALF * width) / pitch);
+      const cols = Math.floor((SQRT_HALF * (width + height)) / pitch) + 1;
+      const rows = Math.floor((SQRT_HALF * height) / pitch) - offsetY + 1;
+      const useCells =
+        cellProgram !== null &&
+        cellTarget !== null &&
+        cols <= maxTextureSize &&
+        rows <= maxTextureSize;
+
+      if (useCells && cellProgram && cellTarget) {
+        gl.bindTexture(gl.TEXTURE_2D, cellTarget.texture);
+        if (cellTarget.cols !== cols || cellTarget.rows !== rows) {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          cellTarget.cols = cols;
+          cellTarget.rows = rows;
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, cellTarget.framebuffer);
+        gl.viewport(0, 0, cols, rows);
+        gl.useProgram(cellProgram.program);
+        bindQuad(cellProgram);
+        setSharedUniforms(cellProgram, time, pitch);
+        gl.uniform2f(cellProgram.uniforms.u_cellOffset, 0, offsetY);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      let program: ProgramInfo | null = dotProgram;
+      if (cellProgram && !useCells) {
+        oversizeProgram ??= createProgram(gl, DIRECT_DOT_SHADER);
+        program = oversizeProgram;
+      }
+      if (!program) return;
+      gl.viewport(0, 0, width, height);
+      gl.useProgram(program.program);
+      bindQuad(program);
+      setSharedUniforms(program, time, pitch);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, cellTarget?.texture ?? null);
+      gl.uniform1i(program.uniforms.u_cells, 0);
+      gl.uniform2f(program.uniforms.u_cellOffset, 0, offsetY);
+      gl.uniform2f(program.uniforms.u_cellSize, cols, rows);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
     const render = (time: number) => {
       if (width === 0 || height === 0) resize();
-      if (gl && programInfo && uniforms && !contextLost) {
-        const pitch =
-          (cssWidth >= DESKTOP_BREAKPOINT ? DESKTOP_PITCH : MOBILE_PITCH) *
-          Math.min(window.devicePixelRatio || 1, MAX_DPR);
-        gl.useProgram(programInfo.program);
-        gl.uniform2f(uniforms.resolution, width, height);
-        gl.uniform1f(uniforms.time, time);
-        gl.uniform1f(uniforms.seed, seed);
-        gl.uniform1f(uniforms.mode, mode === "horizon" ? 1 : 0);
-        gl.uniform1f(uniforms.dark, dark ? 1 : 0);
-        gl.uniform1f(uniforms.pitch, pitch);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (gl && !contextLost) {
+        renderWebgl(time);
       } else if (fallbackContext) {
         renderCanvasFallback(
           fallbackContext,
@@ -585,12 +798,7 @@ export function HalftoneSky({
       reducedMotionQuery.removeEventListener("change", syncMotion);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
-      if (gl && programInfo) {
-        if (positionBuffer) gl.deleteBuffer(positionBuffer);
-        gl.deleteProgram(programInfo.program);
-        gl.deleteShader(programInfo.vertexShader);
-        gl.deleteShader(programInfo.fragmentShader);
-      }
+      teardownWebgl();
     };
   }, [dark, mode, seed]);
 
