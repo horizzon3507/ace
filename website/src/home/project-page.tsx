@@ -6,7 +6,7 @@ import { ArrowUpRightIcon, PageBand, SubpageHero } from "./subpage";
 const FACTS = [
   { term: "Nome", value: ACE_META.name },
   { term: "Autor", value: "horizzon3507 · horyworks" },
-  { term: "Versão", value: `v${ACE_META.version}` },
+  { term: "Versão", value: ACE_META.version },
   { term: "Framework", value: ACE_META.framework },
   { term: "Runtime", value: ACE_META.runtime },
   { term: "Licença", value: ACE_META.licenseName },
@@ -77,7 +77,7 @@ export function ProjectPage() {
         lede="O Ace é um bot de moderação, utilidades e agente de IA para o Fluxer. O projeto é independente, escrito em TypeScript e mantido em código aberto por horizzon3507."
         meta={
           <>
-            <span>v{ACE_META.version}</span>
+            <span>{ACE_META.version}</span>
             <span>{ACE_META.licenseName}</span>
             <span>GitHub</span>
           </>

@@ -19,7 +19,7 @@ export type AceCommand = {
 
 export const ACE_META = {
   name: "Ace",
-  version: __ACE_VERSION__,
+  version: __ACE_VERSION__.replace(/^v/i, "").replace(/^(\d+\.\d+)\.\d+/, "$1"),
   commit: __ACE_COMMIT__,
   defaultPrefix: "a.",
   inviteUrl:
@@ -322,7 +322,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     name: "a.changelog",
     category: "Informações",
     usage: "a.changelog [página|versão]",
-    example: "a.changelog v1.0.0-canary.0",
+    example: "a.changelog 1.0-alpha",
     description: "Mostra as notas de versão do Ace paginadas por reação.",
     scope: "Servidor e DM",
     permission: null,

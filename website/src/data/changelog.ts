@@ -1,26 +1,25 @@
 export type ChangelogRelease = {
   readonly version: string;
   readonly date: string;
-  readonly channel: "canary" | "stable" | "alpha";
+  readonly channel: "alpha" | "beta" | "stable";
   readonly summary: string;
   readonly highlights: readonly string[];
 };
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
-    version: "v1.0.0-canary.0",
-    date: "19/11/2026",
-    channel: "canary",
+    version: "1.0-alpha",
+    date: "19/12/2026",
+    channel: "alpha",
     summary:
-      "Agente de IA multi-provedor com Groq primário e NVIDIA NIM como fallback, Cloudflare Workers AI como legado, geração de imagens em Yuzuha Canvas, Yuzuha 0.8 e novo website em Ace UI.",
+      "Primeira prévia da 1.0: agente de IA por menção, acesso antecipado por servidor, cargos por reação, logs, cargo de novato, comandos de administração e Yuzuha 0.8.",
     highlights: [
-      "Atualização do framework yuzuha de 0.7.0 para 0.8.0.",
-      "Roteamento com Groq primário e NVIDIA NIM como fallback; no modo Cloudflare, Clef Flash escolhe entre Gemma 4 26B A4B, GLM 4.7 Flash, Qwen e GPT-OSS.",
-      "Ferramenta render_canvas com @napi-rs/canvas para gráficos, diagramas, funções matemáticas e ilustrações em PNG.",
-      "Pool multi-chave por provedor com failover por primeiro byte e cooldown respeitando Retry-After.",
-      "Concorrência de até 3 autores em paralelo e medidor de velocidade de input e output nos logs.",
-      "Comando a.beta com confirmação por reação para ligar ou desligar o acesso antecipado (canal beta) por servidor.",
-      "Website multi-página com landing, catálogo de comandos, página do agente e documentação em website/.",
+      "Agente de IA por menção, reply ou DM, com Groq primário, NVIDIA NIM como fallback e Cloudflare Workers AI como modo legado.",
+      "Ferramentas do agente em paralelo: cálculo, clima, cotações, esportes, busca web, leitura de páginas, embeds e render_canvas em PNG.",
+      "a.beta liga o acesso antecipado por servidor; na main, os recursos novos ficam atrás dele.",
+      "Cargos por reação com a.reactionrole, logs configuráveis com a.logs e cargo temporário para novatos com a.novato.",
+      "Administração com a.cargo, a.canal e a.servidor, além de a.agente, a.changelog e a.stickerdump.",
+      "Atualização da Yuzuha de 0.7 para 0.8 e correção do banner em a.userbanner e a.userinfo.",
     ],
   },
   {

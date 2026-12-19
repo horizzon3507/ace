@@ -178,7 +178,7 @@ test('novos canais de log ganham cores dedicadas', () => {
 
 test('formatStatusReport resume ambiente, comandos, IA e painel sem vazar segredos', () => {
   const report: StatusReport = {
-    version: '1.0.0-canary.0',
+    version: '1.0.0-alpha',
     yuzuha: '0.8.0',
     node: 'v22.21.0',
     cwd: '/tmp/ace',

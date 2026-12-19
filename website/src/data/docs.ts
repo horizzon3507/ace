@@ -1382,7 +1382,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "disponibilidade",
         heading: "Disponibilidade e mudanças",
         paragraphs: [
-          "O projeto está em desenvolvimento ativo (versão canary) e pode mudar, ganhar ou perder recursos, comandos e integrações sem aviso prévio. Correções de segurança e atualizações saem primeiro na branch main.",
+          "O projeto está em desenvolvimento ativo (1.0 em alpha) e pode mudar, ganhar ou perder recursos, comandos e integrações sem aviso prévio. Correções de segurança e atualizações saem primeiro na branch main.",
           "Estes termos podem ser atualizados para refletir mudanças no bot, no painel ou na legislação. A versão vigente fica sempre nesta página.",
         ],
       },

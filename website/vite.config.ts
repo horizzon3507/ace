@@ -9,9 +9,9 @@ function readBotVersion(): string {
     const pkg = JSON.parse(
       readFileSync(path.resolve(__dirname, "../package.json"), "utf8"),
     ) as { version?: string };
-    return pkg.version ?? "1.0.0-canary.0";
+    return pkg.version ?? "1.0.0-alpha";
   } catch {
-    return "1.0.0-canary.0";
+    return "1.0.0-alpha";
   }
 }
 

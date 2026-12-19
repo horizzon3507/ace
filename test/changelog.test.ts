@@ -45,9 +45,9 @@ Não deve aparecer.
 
 </details>
 
-## v1.0.0-canary.0 · 19/11/2026
+## 1.0-alpha · 19/12/2026
 
-Agente de IA experimental na canary.
+Primeira prévia da 1.0.
 
 - Atualização para Yuzuha 0.8.0.
 - Pool multi-conta Workers AI.
@@ -62,9 +62,9 @@ Otimizações e testes.
 test('parseChangelog ignora bloco details e extrai versão, data, resumo e itens', () => {
   const entries = parseChangelog(SAMPLE);
   assert.equal(entries.length, 2);
-  assert.equal(entries[0]?.version, 'v1.0.0-canary.0');
-  assert.equal(entries[0]?.date, '19/11/2026');
-  assert.equal(entries[0]?.summary, 'Agente de IA experimental na canary.');
+  assert.equal(entries[0]?.version, '1.0-alpha');
+  assert.equal(entries[0]?.date, '19/12/2026');
+  assert.equal(entries[0]?.summary, 'Primeira prévia da 1.0.');
   assert.deepEqual(entries[0]?.items, ['Atualização para Yuzuha 0.8.0.', 'Pool multi-conta Workers AI.']);
   assert.equal(entries[1]?.version, 'v0.1.3-alpha');
   assert.equal(entries[1]?.items.length, 1);
@@ -73,15 +73,17 @@ test('parseChangelog ignora bloco details e extrai versão, data, resumo e itens
 test('readChangelog lê o CHANGELOG.md real do repositório', async () => {
   const entries = await readChangelog();
   assert.ok(entries.length >= 4);
-  assert.match(entries[0]!.version, /^v\d+\.\d+\.\d+/);
+  assert.match(entries[0]!.version, /^\d+\.\d+(?:-(?:alpha|beta))?$/);
 });
 
-test('findChangelogIndex resolve match exato, sem v, prefixo e substring', () => {
+test('findChangelogIndex resolve match exato, com ou sem v, prefixo e substring', () => {
   const entries = parseChangelog(SAMPLE);
-  assert.equal(findChangelogIndex(entries, 'v1.0.0-canary.0'), 0);
-  assert.equal(findChangelogIndex(entries, '1.0.0-canary.0'), 0);
+  assert.equal(findChangelogIndex(entries, '1.0-alpha'), 0);
+  assert.equal(findChangelogIndex(entries, 'v1.0-alpha'), 0);
+  assert.equal(findChangelogIndex(entries, '1.0'), 0);
   assert.equal(findChangelogIndex(entries, '0.1.3'), 1);
-  assert.equal(findChangelogIndex(entries, 'CANARY'), 0);
+  assert.equal(findChangelogIndex(entries, 'v0.1.3-alpha'), 1);
+  assert.equal(findChangelogIndex(entries, 'ALPHA'), 0);
   assert.equal(findChangelogIndex(entries, 'v9.9.9'), -1);
 });
 

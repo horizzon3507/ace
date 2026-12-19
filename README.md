@@ -77,7 +77,7 @@ Na `main`, os comandos e recursos novos (agente de IA, logs, novato, cargos por 
 
 `a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix`, `a.autorole`, `a.reactionrole`, `a.beta`, `a.novato`, `a.logs`, `a.cargo`, `a.canal` e `a.servidor` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock`, `a.autorole`, `a.reactionrole` e `a.novato` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix`, `a.logs`, `a.beta` e `a.servidor` pedem Gerenciar Servidor; configurar o `a.agente` também pede Gerenciar Servidor; `a.cargo` pede Gerenciar Cargos; `a.canal` pede Gerenciar Canais. O `a.reactionrole` também exige que o Ace tenha Adicionar Reações no canal da mensagem.
 
-## Agente de IA (experimental `1.0.0-canary`)
+## Agente de IA (experimental `1.0-alpha`)
 
 Na branch `canary`, o Ace traz um agente conversacional com ferramentas — sem comando dedicado para conversar: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
 
@@ -147,6 +147,6 @@ O token fica só no `.env`; `data/` e `.env` nunca entram no Git. Variáveis (co
 ## Mais
 
 - [BRAND.md](BRAND.md): manual de marca — símbolo, cores, tipografia e voz do Ace.
-- [CHANGELOG.md](CHANGELOG.md): versões no estilo Hory, `v0.1.3-alpha` em desenvolvimento.
+- [CHANGELOG.md](CHANGELOG.md): versões no estilo Hory (`MAJOR.MINOR`, sem `v`), `1.0-alpha` em desenvolvimento.
 - [CONTRIBUTING.md](CONTRIBUTING.md): convenções de commit, testes e novos comandos.
 - [LICENSE](LICENSE): AGPL-3.0.

@@ -8,6 +8,6 @@ export default defineCommand({
   aliases: Object.freeze(['cl', 'notas', 'versoes', 'releases', 'novidades', 'updates', 'patchnotes']) as string[],
   cooldown: 3_000,
   checks: Object.freeze([betaOnly]) as import('yuzuha').CommandCheck[],
-  examples: Object.freeze(['changelog', 'changelog 2', 'changelog v1.0.0-canary.0']) as string[],
+  examples: Object.freeze(['changelog', 'changelog 2', 'changelog 1.0-alpha']) as string[],
   run: (ctx) => replyChangelog(ctx),
 });

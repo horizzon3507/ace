@@ -6,9 +6,8 @@ import { SubpageHero } from "./subpage";
 
 const CHANNEL_FILTERS = [
   { id: "all", label: "Todas" },
-  { id: "canary", label: "Canary" },
-  { id: "stable", label: "Stable" },
   { id: "alpha", label: "Alpha" },
+  { id: "stable", label: "Estável" },
 ] as const;
 
 type ChannelFilter = (typeof CHANNEL_FILTERS)[number]["id"];
@@ -28,11 +27,11 @@ export function ChangelogPage() {
         kicker="Ace / Novidades"
         titleId="changelog-title"
         title="Changelog"
-        lede="Versões do Ace por canal: alpha, canary e stable."
+        lede="Versões do Ace por canal: alpha, beta e estável."
         meta={
           <>
             <span>{CHANGELOG_RELEASES.length} versões publicadas</span>
-            <span>Canal canary em desenvolvimento ativo</span>
+            <span>1.0 em alpha</span>
           </>
         }
       />

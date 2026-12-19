@@ -56,9 +56,9 @@ const FAQ_ITEMS: readonly FaqItem[] = [
 ];
 
 const CHANNEL_LABEL: Record<ChangelogRelease["channel"], string> = {
-  canary: "canary",
-  stable: "estável",
   alpha: "alpha",
+  beta: "beta",
+  stable: "estável",
 };
 
 function HeroAce({ awake }: { readonly awake: boolean }) {
@@ -384,12 +384,12 @@ function OssSpecimen() {
   return (
     <div className="specimen specimen-oss">
       <code className="spec-command spec-request">
-        <span className="code-fade">a.</span>changelog v0.1.1-stable
+        <span className="code-fade">a.</span>changelog 1.0-alpha
       </code>
       <div className="release-card spec-reply">
-        <span className="release-card-title">v0.1.1-stable · 13/11/2026</span>
+        <span className="release-card-title">1.0-alpha · 19/12/2026</span>
         <p>
-          Primeira versão estável do bot do Fluxer — dez comandos novos, listas paginadas por reação e deploy automático.
+          Primeira prévia da 1.0: agente de IA por menção, acesso antecipado por servidor, cargos por reação e logs.
         </p>
       </div>
       <div className="oss-meta">

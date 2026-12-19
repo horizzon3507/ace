@@ -1,6 +1,6 @@
 {
   "name": "ace",
-  "version": "1.0.0-canary.0",
+  "version": "1.0.0-alpha",
   "private": true,
   "type": "module",
   "description": "Bot do Fluxer com Yuzuha: prefixo a., comandos de utilidade e moderação.",

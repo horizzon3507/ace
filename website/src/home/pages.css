@@ -3448,7 +3448,7 @@ html[data-theme="dark"] .ace-home .docs-palette-backdrop {
 }
 
 
-.ace-home .release-channel[data-channel="canary"] {
+.ace-home .release-channel[data-channel="alpha"] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-ink);

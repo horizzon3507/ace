@@ -669,7 +669,7 @@ export function HomeShell({
                       : "Ver novidades"
                   }
                 >
-                  v{ACE_META.version.replace(/^v/i, "")}
+                  {ACE_META.version}
                   {ACE_META.commit && (
                     <span className="sr-only"> (abre em nova aba)</span>
                   )}
@@ -772,7 +772,7 @@ export function HomeShell({
                   <div className="footer-bottom-right">
                     <nav className="footer-bottom-links" aria-label="Legal">
                       <span className="footer-version">
-                        {ACE_META.version.replace(/^v/i, "")}
+                        {ACE_META.version}
                         {ACE_META.commit ? ` (${ACE_META.commit})` : ""}
                       </span>
                       <a href={routeHref("docs", "seguranca")}>Segurança</a>

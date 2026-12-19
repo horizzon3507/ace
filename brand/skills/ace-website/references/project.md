@@ -4,7 +4,7 @@
 
 O Ace é um bot para o **Fluxer** (plataforma de comunidades com servidores, canais, cargos e emojis personalizados), construído sobre o framework **Yuzuha** (`yuzuha` 0.8). O nome aparece como `ace` nas respostas e `Ace` no início de frase. O prefixo padrão é `a.` e cada servidor troca o seu com `a.setprefix`.
 
-Autor/repositório: **horizzon3507** — `https://github.com/horizzon3507/ace`. Licença **AGPL-3.0-only**. Versão em desenvolvimento: `1.0.0-canary.0`; a branch `canary` é homologação e `main` é produção.
+Autor/repositório: **horizzon3507** — `https://github.com/horizzon3507/ace`. Licença **AGPL-3.0-only**. Versão em desenvolvimento: `1.0-alpha` (manifesto `1.0.0-alpha`, versionamento Hory `MAJOR.MINOR` sem `v`; só o Bot é versionado); a branch `canary` é homologação e `main` é produção.
 
 ## Stack e execução
 
