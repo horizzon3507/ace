@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { aceBrandHex } from "@/brand/ace-brand";
 import { AceButton } from "@/brand/ace-ui";
 import { copyText } from "@/lib/clipboard";
+import { encodeAnimatedTimeline } from "./studio-export-client";
 import {
   ACE_EXPRESSION_IDS,
   ACE_EXPRESSION_LABEL,
@@ -318,16 +319,16 @@ export function AceStudioPanel() {
     setBusy(true);
     try {
       const { width, height } = exportDimensions(format.width, format.height, exportScale);
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d", { willReadFrequently: kind !== "video" });
-      if (!ctx) throw new Error("Canvas indisponível.");
       const fps = kind === "video" ? VIDEO_FPS : SAMPLE_FPS;
       const total = timelineFrameCount(duration, fps);
       const base = `ace-${liveExpression}-${width}x${height}`;
 
       if (kind === "video") {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas indisponível.");
         if (typeof MediaRecorder === "undefined") throw new Error("MediaRecorder indisponível neste navegador.");
         const mime = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm"]
           .find((type) => MediaRecorder.isTypeSupported(type));
@@ -359,40 +360,20 @@ export function AceStudioPanel() {
         return;
       }
 
-      const delay = Math.round(1000 / fps);
-      const pixels = (index: number) => {
-        drawTimelineFrame(ctx, (index / total) * duration);
-        return ctx.getImageData(0, 0, width, height).data;
-      };
-      let output: BlobPart;
-      if (kind === "gif") {
-        const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
-        const gif = GIFEncoder();
-        for (let index = 0; index < total; index += 1) {
-          const data = pixels(index);
-          const palette = quantize(data, 256, { format: "rgba4444", oneBitAlpha: true });
-          const mapped = applyPalette(data, palette, "rgba4444");
-          const transparentIndex = palette.findIndex((color) => (color[3] ?? 255) === 0);
-          gif.writeFrame(mapped, width, height, {
-            palette,
-            delay,
-            transparent: transparentIndex >= 0,
-            transparentIndex: Math.max(0, transparentIndex),
-          });
-          await sleep(0);
-        }
-        gif.finish();
-        output = gif.bytes() as BlobPart;
-      } else {
-        const { default: UPNG } = await import("upng-js");
-        const frames: ArrayBuffer[] = [];
-        for (let index = 0; index < total; index += 1) {
-          frames.push(pixels(index).buffer as ArrayBuffer);
-          await sleep(0);
-        }
-        output = UPNG.encode(frames, width, height, 0, new Array(total).fill(delay));
-      }
-      downloadBlob(new Blob([output], { type: `image/${kind}` }), `${base}.${kind}`);
+      const output = await encodeAnimatedTimeline({
+        type: "init",
+        kind,
+        width,
+        height,
+        total,
+        delay: Math.round(1000 / fps),
+        duration,
+        keyframes: sortedKeyframes,
+        color: studioColor,
+        pose,
+        background: resolveBg(),
+      });
+      downloadBlob(new Blob(output, { type: `image/${kind}` }), `${base}.${kind}`);
       setStatus(`${kind.toUpperCase()} ${width}×${height} exportado (${total} quadros).`);
     } catch (error) {
       setStatus(`Falha ao exportar: ${error instanceof Error ? error.message : String(error)}`);
