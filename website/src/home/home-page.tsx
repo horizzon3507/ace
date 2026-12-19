@@ -13,6 +13,7 @@ import { DitherBand } from "./dither-band";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
 import { ArrowUpRightIcon } from "./icons";
+import { useReveal } from "./use-reveal";
 
 type BandVariant = "fade-down" | "fade-up" | "ridge";
 
@@ -167,11 +168,13 @@ function Band({
   readonly compact?: boolean;
 }) {
   const dark = useHomeDark();
+  const ref = useReveal<HTMLDivElement>();
 
   return (
     <div
       className={compact ? "band band-compact" : "band"}
       aria-hidden="true"
+      ref={ref}
     >
       <div className="band-dots">
         <DitherBand dark={dark} variant={variant} accent={accent} tone="body" />
@@ -193,8 +196,10 @@ function ChapterHead({
   readonly lede: ReactNode;
   readonly link: { readonly label: string; readonly href: string };
 }) {
+  const ref = useReveal<HTMLElement>();
+
   return (
-    <header className="chapter-head">
+    <header className="chapter-head" ref={ref}>
       <div className="chapter-heading">
         <span className="eyebrow">{eyebrow}</span>
         <h2 id={id}>{title}</h2>
@@ -210,6 +215,8 @@ function ChapterHead({
 }
 
 function ChatSection() {
+  const demoRef = useReveal<HTMLDivElement>();
+
   return (
     <section
       className="chapter chat-chapter"
@@ -230,7 +237,9 @@ function ChatSection() {
         link={{ label: "Conhecer o agente", href: routeHref("agent") }}
       />
 
-      <ChatDemo />
+      <div className="chat-reveal" ref={demoRef}>
+        <ChatDemo />
+      </div>
     </section>
   );
 }
@@ -446,6 +455,34 @@ const FEATURES: readonly {
   },
 ];
 
+type Feature = (typeof FEATURES)[number];
+
+function FeatureCell({ feature }: { readonly feature: Feature }) {
+  const ref = useReveal<HTMLElement>();
+  const Visual = feature.Visual;
+
+  return (
+    <article className="feature-cell" ref={ref}>
+      <FeatureVisual>
+        <Visual />
+      </FeatureVisual>
+      <span className="feature-tag">{feature.tag}</span>
+      <h3 className="feature-cell-title">{feature.title}</h3>
+      <p className="feature-cell-body">{feature.body}</p>
+      {feature.link && (
+        <a
+          className="text-link feature-link"
+          href={feature.link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {feature.link.label} <ArrowUpRightIcon />
+        </a>
+      )}
+    </article>
+  );
+}
+
 function Features() {
   return (
     <section
@@ -465,29 +502,9 @@ function Features() {
       />
 
       <div className="feature-grid">
-        {FEATURES.map((feature) => {
-          const Visual = feature.Visual;
-          return (
-            <article className="feature-cell" key={feature.title}>
-              <FeatureVisual>
-                <Visual />
-              </FeatureVisual>
-              <span className="feature-tag">{feature.tag}</span>
-              <h3>{feature.title}</h3>
-              <p>{feature.body}</p>
-              {feature.link && (
-                <a
-                  className="text-link feature-link"
-                  href={feature.link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {feature.link.label} <ArrowUpRightIcon />
-                </a>
-              )}
-            </article>
-          );
-        })}
+        {FEATURES.map((feature) => (
+          <FeatureCell feature={feature} key={feature.title} />
+        ))}
       </div>
     </section>
   );
@@ -495,6 +512,8 @@ function Features() {
 
 function Questions() {
   const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0]!.id);
+  const releaseRef = useReveal<HTMLDivElement>();
+  const faqRef = useReveal<HTMLDivElement>();
 
   return (
     <section
@@ -503,7 +522,7 @@ function Questions() {
       aria-labelledby="questions-title"
     >
       <div className="questions-cols">
-        <div className="release-block">
+        <div className="release-block" ref={releaseRef}>
           <header className="block-head">
             <span className="eyebrow">Novidades</span>
             <h2 id="questions-title">O que mudou por último.</h2>
@@ -533,7 +552,7 @@ function Questions() {
           </a>
         </div>
 
-        <div className="faq-block">
+        <div className="faq-block" ref={faqRef}>
           <header className="block-head">
             <span className="eyebrow">Perguntas</span>
             <h2>Antes de adicionar.</h2>
@@ -589,9 +608,10 @@ function Questions() {
 
 function FinalCta() {
   const dark = useHomeDark();
+  const ref = useReveal<HTMLElement>();
 
   return (
-    <section className="cta-band" aria-labelledby="cta-title">
+    <section className="cta-band" aria-labelledby="cta-title" ref={ref}>
       <div className="cta-sky" aria-hidden="true">
         <HalftoneSky seed={73} mode="horizon" dark={dark} />
       </div>

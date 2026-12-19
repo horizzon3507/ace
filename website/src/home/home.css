@@ -2044,6 +2044,199 @@ html[data-theme="dark"] .ace-home .pill-ghost:hover svg {
   }
 }
 
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--reveal-y, 16px), 0);
+  }
+}
+
+@keyframes reveal-wipe {
+  from {
+    opacity: 0;
+    clip-path: inset(0 50% 0 50%);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes reveal-settle {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ace-home [data-reveal] .chapter-heading .eyebrow,
+  .ace-home [data-reveal] .block-head .eyebrow {
+    --reveal-y: 10px;
+    --reveal-dur: 0.5s;
+  }
+
+  .ace-home [data-reveal] .chapter-heading h2,
+  .ace-home [data-reveal] .block-head h2 {
+    --reveal-y: 22px;
+    --reveal-at: 60ms;
+    --reveal-dur: 0.65s;
+  }
+
+  .ace-home [data-reveal] .chapter-aside p {
+    --reveal-y: 14px;
+    --reveal-at: 170ms;
+  }
+
+  .ace-home [data-reveal] .chapter-aside .text-link {
+    --reveal-y: 8px;
+    --reveal-at: 250ms;
+    --reveal-dur: 0.5s;
+  }
+
+  .ace-home [data-reveal] .chat-demo {
+    --reveal-y: 28px;
+    --reveal-at: 80ms;
+    --reveal-dur: 0.7s;
+  }
+
+  .ace-home [data-reveal] .feature-visual {
+    --reveal-y: 18px;
+  }
+
+  .ace-home [data-reveal] .feature-tag {
+    --reveal-y: 10px;
+    --reveal-at: 80ms;
+    --reveal-dur: 0.5s;
+  }
+
+  .ace-home [data-reveal] .feature-cell-title {
+    --reveal-y: 12px;
+    --reveal-at: 130ms;
+  }
+
+  .ace-home [data-reveal] .feature-cell-body {
+    --reveal-y: 12px;
+    --reveal-at: 190ms;
+  }
+
+  .ace-home [data-reveal] .feature-link {
+    --reveal-y: 8px;
+    --reveal-at: 250ms;
+    --reveal-dur: 0.5s;
+  }
+
+  .ace-home [data-reveal] :is(.release-row, .faq-item) {
+    --reveal-y: 12px;
+    --reveal-dur: 0.5s;
+  }
+
+  .ace-home [data-reveal] :is(.release-row, .faq-item):nth-child(1) {
+    --reveal-at: 160ms;
+  }
+
+  .ace-home [data-reveal] :is(.release-row, .faq-item):nth-child(2) {
+    --reveal-at: 215ms;
+  }
+
+  .ace-home [data-reveal] :is(.release-row, .faq-item):nth-child(3) {
+    --reveal-at: 260ms;
+  }
+
+  .ace-home [data-reveal] :is(.release-row, .faq-item):nth-child(4) {
+    --reveal-at: 300ms;
+  }
+
+  .ace-home [data-reveal] :is(.release-row, .faq-item):nth-child(n + 5) {
+    --reveal-at: 335ms;
+  }
+
+  .ace-home [data-reveal] .block-link {
+    --reveal-y: 8px;
+    --reveal-at: 360ms;
+    --reveal-dur: 0.5s;
+  }
+
+  .ace-home [data-reveal] .cta-inner h2 {
+    --reveal-y: 24px;
+    --reveal-at: 80ms;
+    --reveal-dur: 0.7s;
+  }
+
+  .ace-home [data-reveal] .cta-inner p {
+    --reveal-y: 14px;
+    --reveal-at: 200ms;
+  }
+
+  .ace-home [data-reveal] .cta-actions {
+    --reveal-y: 12px;
+    --reveal-at: 300ms;
+  }
+
+  .ace-home [data-reveal="pending"] :is(
+    .chapter-heading .eyebrow,
+    .chapter-heading h2,
+    .chapter-aside p,
+    .chapter-aside .text-link,
+    .chat-demo,
+    .feature-visual,
+    .feature-tag,
+    .feature-cell-title,
+    .feature-cell-body,
+    .feature-link,
+    .block-head .eyebrow,
+    .block-head h2,
+    .release-row,
+    .faq-item,
+    .block-link,
+    .cta-inner h2,
+    .cta-inner p,
+    .cta-actions,
+    .band-dots,
+    .cta-sky,
+    .cta-foot
+  ) {
+    opacity: 0;
+  }
+
+  .ace-home [data-reveal="shown"] :is(
+    .chapter-heading .eyebrow,
+    .chapter-heading h2,
+    .chapter-aside p,
+    .chapter-aside .text-link,
+    .chat-demo,
+    .feature-visual,
+    .feature-tag,
+    .feature-cell-title,
+    .feature-cell-body,
+    .feature-link,
+    .block-head .eyebrow,
+    .block-head h2,
+    .release-row,
+    .faq-item,
+    .block-link,
+    .cta-inner h2,
+    .cta-inner p,
+    .cta-actions
+  ) {
+    animation: reveal-rise var(--reveal-dur, 0.55s) var(--ease)
+      calc(var(--reveal-delay, 0ms) + var(--reveal-at, 0ms)) backwards;
+  }
+
+  .ace-home [data-reveal="shown"] .band-dots {
+    animation: reveal-wipe 1s var(--ease) var(--reveal-delay, 0ms) backwards;
+  }
+
+  .ace-home [data-reveal="shown"] .cta-sky {
+    animation: reveal-settle 1.2s var(--ease) var(--reveal-delay, 0ms) backwards;
+  }
+
+  .ace-home [data-reveal="shown"] .cta-foot {
+    animation: reveal-wipe 1s var(--ease) calc(var(--reveal-delay, 0ms) + 250ms) backwards;
+  }
+}
+
 
 .ace-home .questions-cols {
   display: grid;
