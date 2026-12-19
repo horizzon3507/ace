@@ -52,11 +52,13 @@ export function cancelAnimation(task: AnimationTask): void {
   }
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && frame !== 0) {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    return;
-  }
-  start();
-});
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && frame !== 0) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      return;
+    }
+    start();
+  });
+}
