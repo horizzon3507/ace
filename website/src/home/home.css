@@ -615,8 +615,6 @@ html:not([data-theme="dark"]) .ace-home .hero {
 }
 
 .ace-home .hero {
-  --hero-px: 0;
-  --hero-py: 0;
   position: relative;
   display: flex;
   align-items: center;
@@ -631,8 +629,6 @@ html:not([data-theme="dark"]) .ace-home .hero {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  translate: calc(var(--hero-px) * -10px) calc(var(--hero-py) * -6px);
-  transition: translate 0.5s var(--ease);
 }
 
 .ace-home .hero-halftone {
@@ -666,8 +662,6 @@ html[data-theme="dark"] .ace-home .hero-scrim {
   position: relative;
   z-index: 1;
   text-align: center;
-  translate: calc(var(--hero-px) * 3px) calc(var(--hero-py) * 2px);
-  transition: translate 0.5s var(--ease);
 }
 
 .ace-home .hero h1 {

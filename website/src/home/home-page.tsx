@@ -2,7 +2,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { ACE_COMMANDS, ACE_META } from "@/data/ace";
@@ -107,63 +106,15 @@ function HeroAce({ awake }: { readonly awake: boolean }) {
 function Hero() {
   const dark = useHomeDark();
   const [awake, setAwake] = useState(false);
-  const heroRef = useRef<HTMLElement | null>(null);
-  const parallaxFrameRef = useRef<number | null>(null);
-  const parallaxTargetRef = useRef({ x: 0, y: 0 });
-
-  useEffect(() => () => {
-    if (parallaxFrameRef.current !== null) {
-      cancelAnimationFrame(parallaxFrameRef.current);
-    }
-  }, []);
-
-  const setParallax = (x: number, y: number) => {
-    const hero = heroRef.current;
-    if (!hero) return;
-    hero.style.setProperty("--hero-px", x.toFixed(3));
-    hero.style.setProperty("--hero-py", y.toFixed(3));
-  };
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.pointerType === "touch") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const hero = heroRef.current;
-    if (!hero) return;
-    const rect = hero.getBoundingClientRect();
-    const x = Math.max(
-      -1,
-      Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1),
-    );
-    const y = Math.max(
-      -1,
-      Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1),
-    );
-    parallaxTargetRef.current = { x, y };
-    if (parallaxFrameRef.current !== null) return;
-    parallaxFrameRef.current = requestAnimationFrame(() => {
-      parallaxFrameRef.current = null;
-      setParallax(parallaxTargetRef.current.x, parallaxTargetRef.current.y);
-    });
-  };
-
-  const resetParallax = () => {
-    parallaxTargetRef.current = { x: 0, y: 0 };
-    setParallax(0, 0);
-  };
 
   return (
     <section
-      ref={heroRef}
       className="hero"
       aria-labelledby="hero-title"
       onPointerEnter={(event) => {
         if (event.pointerType !== "touch") setAwake(true);
       }}
-      onPointerLeave={() => {
-        setAwake(false);
-        resetParallax();
-      }}
-      onPointerMove={handlePointerMove}
+      onPointerLeave={() => setAwake(false)}
     >
       <div className="hero-sky" aria-hidden="true">
         <HalftoneSky
