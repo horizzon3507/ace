@@ -636,7 +636,6 @@ html:not([data-theme="dark"]) .ace-home .hero {
   height: 100%;
   display: block;
   opacity: 1;
-  image-rendering: pixelated;
 }
 
 .ace-home .hero-scrim {
@@ -742,15 +741,6 @@ html[data-theme="dark"] .ace-home .hero h1 {
   }
 }
 
-@keyframes hero-sky-drift {
-  from {
-    transform: translate3d(-1.8%, -0.8%, 0) scale(1.06);
-  }
-  to {
-    transform: translate3d(1.8%, 0.8%, 0) scale(1.06);
-  }
-}
-
 @keyframes hero-scrim-in {
   from {
     opacity: 0;
@@ -819,10 +809,6 @@ html[data-theme="dark"] .ace-home .hero h1 {
 @media (prefers-reduced-motion: no-preference) {
   .ace-home .hero-sky {
     animation: hero-sky-in 1.1s var(--ease) both;
-  }
-
-  .ace-home .hero-halftone {
-    animation: hero-sky-drift 18s ease-in-out infinite alternate;
   }
 
   .ace-home .hero-scrim {
@@ -2269,7 +2255,6 @@ html[data-theme="dark"] .ace-home .cta-band :focus-visible {
   height: 100%;
   display: block;
   opacity: 1;
-  image-rendering: pixelated;
 }
 
 .ace-home .cta-inner {
