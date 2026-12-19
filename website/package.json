@@ -11,7 +11,10 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "build:estudio": "vite build --config vite.estudio.config.ts"
+    "build:estudio": "vite build --config vite.estudio.config.ts",
+    "test:browser": "npm run build && playwright test",
+    "test:perf": "npm run build && playwright test --config playwright.perf.config.ts",
+    "test:perf:gate": "ACE_PERF_ENFORCE=1 npm run test:perf"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
@@ -22,6 +25,8 @@
     "upng-js": "^2.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.19.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
