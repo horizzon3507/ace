@@ -13,6 +13,7 @@ const DESKTOP_PITCH = 5.5;
 const MOBILE_PITCH = 5;
 const MAX_DPR = 1.5;
 const FRAME_MS = 1000 / 30;
+const CELL_FRAME_SECONDS = 1 / 10;
 const SQRT_HALF = Math.SQRT1_2;
 
 const VERTEX_SHADER = `
@@ -620,6 +621,7 @@ export function HalftoneSky({
     let isVisible = false;
     let contextLost = false;
     let lastFrame = 0;
+    let lastCellFrame = -Infinity;
     const startedAt = performance.now();
 
     const elapsed = () => (performance.now() - startedAt) / 1000;
@@ -633,6 +635,7 @@ export function HalftoneSky({
       if (nextWidth === width && nextHeight === height) return;
       width = canvas.width = nextWidth;
       height = canvas.height = nextHeight;
+      lastCellFrame = -Infinity;
     };
 
     const bindQuad = (info: ProgramInfo) => {
@@ -666,7 +669,13 @@ export function HalftoneSky({
         cols <= maxTextureSize &&
         rows <= maxTextureSize;
 
-      if (useCells && cellProgram && cellTarget) {
+      if (
+        useCells &&
+        cellProgram &&
+        cellTarget &&
+        time - lastCellFrame >= CELL_FRAME_SECONDS
+      ) {
+        lastCellFrame = time;
         gl.bindTexture(gl.TEXTURE_2D, cellTarget.texture);
         if (cellTarget.cols !== cols || cellTarget.rows !== rows) {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -782,6 +791,7 @@ export function HalftoneSky({
     const onContextRestored = () => {
       contextLost = false;
       setupWebgl();
+      lastCellFrame = -Infinity;
       startLoop();
     };
 
