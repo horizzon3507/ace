@@ -4,10 +4,32 @@ import { markAgentMessage } from './state.js';
 import type { AiAttachment, AiMessageLike, SourceLink } from './types.js';
 
 export type AgentReplyPayload = {
+  readonly progress?: Progress | undefined;
+  readonly footer?: string | undefined;
   readonly text: string;
   readonly embeds?: readonly Embed[];
   readonly files?: readonly AiAttachment[];
 };
+
+export function formatMetricsFooter(tokens: number, elapsedMs: number): string {
+  const seconds = elapsedMs / 1000;
+  const parts = tokens > 0 ? [`${tokens} tok`] : [];
+  if (tokens > 0 && seconds > 0) parts.push(`${Math.round(tokens / seconds)} tk/s`);
+  return `-# ${[...parts, `${seconds.toFixed(1)}s`].join(' · ')}`;
+}
+
+export type Progress = {
+  id?: string;
+  edit(payload: object): Promise<unknown>;
+  delete?(): Promise<unknown>;
+};
+
+export async function startProgress(message: AiMessageLike): Promise<Progress | undefined> {
+  const sent = await safeReply(message, '-# ⏳ pensando…') as Progress | undefined;
+  if (typeof sent?.edit === 'function') return sent;
+  await sent?.delete?.().catch(() => {});
+  return undefined;
+}
 
 const FLUXER_MESSAGE_CEILING = 2_000;
 const MESSAGE_FLAG_SUPPRESS_EMBEDS = SDK.MessageFlags.SuppressEmbeds;
@@ -179,6 +201,12 @@ export async function sendAgentReply(
   const suppressUnfurls = fluxerEmbeds.length === 0 ? { flags: MESSAGE_FLAG_SUPPRESS_EMBEDS } : {};
 
   const chunks = splitReplyChunks(reply.text);
+  if (reply.footer) {
+    const last = chunks.at(-1);
+    if (last && last.length + 1 + reply.footer.length <= FLUXER_MESSAGE_CEILING) {
+      chunks[chunks.length - 1] = `${last}\n${reply.footer}`;
+    } else chunks.push(reply.footer);
+  }
   if (!chunks.length && hasAttachments) chunks.push('');
   for (const [i, chunk] of chunks.entries()) {
     const attach = i === 0 && hasAttachments;
@@ -190,6 +218,15 @@ export async function sendAgentReply(
           ...(attach && fluxerFiles.length ? { files: fluxerFiles } : {}),
         }
       : chunk;
+    if (i === 0 && reply.progress) {
+      try {
+        await reply.progress.edit(typeof payload === 'string' ? { content: payload } : payload);
+        if (reply.progress.id) markAgentMessage(reply.progress.id);
+        continue;
+      } catch {
+        await reply.progress.delete?.().catch(() => {});
+      }
+    }
     const sentId = extractSentMessageId(await message.reply(payload, { ping: false }));
     if (sentId) markAgentMessage(sentId);
   }

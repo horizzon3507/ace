@@ -1,5 +1,7 @@
 import type { Store } from 'yuzuha';
+import { resetConfirmations } from './admin.js';
 import { AiPool } from './pool.js';
+import { resetConversations } from './social.js';
 import type { AiConfig, AiTurn, ToolExecutionContext } from './types.js';
 
 const DEDUP_TTL_MS = 2 * 60_000;
@@ -391,6 +393,8 @@ export function clearChannelTurns(channelId: string): void {
 }
 
 export function resetAiState(): void {
+  resetConversations();
+  resetConfirmations();
   store = undefined;
   sharedPool = undefined;
   seenMessages.clear();

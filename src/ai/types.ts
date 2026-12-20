@@ -70,6 +70,7 @@ export type ToolCall = {
 };
 
 export type ChatMessage = {
+  readonly vision?: { models: string[]; urls: string[] };
   readonly role: ChatRole;
   readonly content: string | null;
   readonly name?: string;
@@ -199,6 +200,7 @@ export type ToolDefinition = {
 };
 
 export type AiMessageLike = {
+  readonly attachments?: unknown;
   readonly id: string;
   readonly content?: string | null;
   readonly channelId?: string;
@@ -213,6 +215,7 @@ export type AiMessageLike = {
   };
   readonly mentions?: readonly { readonly id: string }[] | { some: (fn: (u: { id: string }) => boolean) => boolean };
   readonly referencedMessage?: {
+    readonly attachments?: unknown;
     readonly id?: string;
     readonly content?: string | null;
     readonly author?: {
@@ -239,6 +242,11 @@ export type AiMessageLike = {
 };
 
 export type AiBotLike = {
+  readonly resources?: {
+    channels: { create(guild: string, input: { name: string; type: 0 }): Promise<unknown> };
+    roles: { create(guild: string, input: { name: string }): Promise<unknown> };
+  };
+  readonly isOwner?: (id: string) => boolean;
   readonly client: {
     readonly user?: { readonly id: string } | null;
   };

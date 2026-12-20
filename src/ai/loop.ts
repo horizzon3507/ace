@@ -34,6 +34,7 @@ export type StepToolChoiceContext = {
 };
 
 export type AgentLoopParams = {
+  readonly report?: (name: string) => Promise<void>;
   readonly pool: AiPool;
   readonly config: AiConfig;
   readonly decision: RouteDecision;
@@ -295,6 +296,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
         tool_calls: result.toolCalls,
       });
 
+      await params.report?.(result.toolCalls[0]!.function.name);
       const executed = await executeToolCalls(result.toolCalls, activeToolNames, toolCtx, toolHistory);
       messages.push(...executed.messages);
       if (!executed.timings.length) {

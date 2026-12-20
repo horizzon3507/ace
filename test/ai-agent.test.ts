@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { socialTrigger, noteConversation, imageUrls } from '../src/ai/social.js';
+import { beliefPrompt } from '../src/ai/admin.js';
+import { formatMetricsFooter } from '../src/ai/delivery.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { MemoryStore, SDK } from 'yuzuha';
 
@@ -53,7 +56,7 @@ import {
   resetAiState,
   resetBotChain,
 } from '../src/ai/state.js';
-import { clearGuildAiCache, setGuildAiCache } from '../src/guild-ai.js';
+import { clearGuildAiCache, guildAiConfig, setGuildAiCache } from '../src/guild-ai.js';
 import { executeToolCalls, getToolSchemas, parseToolArguments } from '../src/ai/tools/index.js';
 import type {
   AiBotLike,
@@ -898,6 +901,122 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(noCreds.replies.length, 0);
 
     assert.equal(calls.length, 0);
+  });
+
+  it('responde à sequência do Canary sem inventar a identidade do modelo', async () => {
+    const bot = makeBot({ owners: ['user-1'] });
+    const { fetchImpl, calls } = createFetchRecorder(call => {
+      const body = JSON.parse(call.bodyText);
+      const classifier = body.messages[0].content.includes('Responda apenas SIM');
+      return jsonResponse(completionJson({ content: classifier ? 'NAO' : 'baseado em llama 3.1' }));
+    });
+    const run = async (content: string, reply = false) => {
+      const msg = makeMessage({ content, ...(reply ? { referencedMessage: {
+        author: { id: BOT_ID }, content: 'oi!', id: 'previous',
+      } } : {}) });
+      await handleAiMessage(msg.message, bot, { env: makeEnv(), fetchImpl });
+      return msg.replies[0]?.payload;
+    };
+    assert.ok(await run(`<@${BOT_ID}> como vai`));
+    const followup = await run('qual modelo vc usa?');
+    const model = JSON.parse(calls.at(-1)!.bodyText).model;
+    assert.equal(followup, `nesta resposta, estou usando \`${model}\`.`);
+    assert.ok(await run('HEIN ACE'));
+    const reply = await run('qual modelo vc usa', true);
+    assert.equal(reply, `nesta resposta, estou usando \`${JSON.parse(calls.at(-1)!.bodyText).model}\`.`);
+  });
+
+  it('classifica citação e continuação antes do working, usando o turno anterior', async () => {
+    const { fetchImpl, calls } = createFetchRecorder((_, i) =>
+      jsonResponse(completionJson({ content: ['NAO', 'Use Bun.', 'SIM', 'Sim, funciona.'][i]! })));
+    const bot = makeBot({ owners: ['user-1'] });
+    const options = { env: makeEnv(), fetchImpl };
+    const ignored = makeMessage({ content: 'ontem o Ace respondeu isso' });
+    assert.equal(await handleAiMessage(ignored.message, bot, options), false);
+    assert.equal(ignored.getTypingCount(), 0);
+    assert.equal(ignored.replies.length, 0);
+    const direct = makeMessage({ content: 'Ace, qual runtime?' });
+    assert.ok(await handleAiMessage(direct.message, bot, options));
+    const follow = makeMessage({ content: 'funciona no linux?' });
+    assert.ok(await handleAiMessage(follow.message, bot, options));
+    assert.match(calls[2]!.bodyText, /use bun/i);
+    assert.equal(calls.length, 4);
+  });
+
+  it('limita participação social', () => {
+    noteConversation('a', 100);
+    assert.equal(socialTrigger('e agora?', 'a', 101, {}), 'followup');
+    assert.equal(socialTrigger('e agora?', 'b', 101, {}), null);
+    assert.equal(socialTrigger('e agora?', 'a', 60100, {}), null);
+    assert.equal(socialTrigger('alguém sabe disso?', 'b', 101, {}), null);
+    assert.equal(socialTrigger('alguém sabe disso?', 'b', 101, { ACE_AI_INTERJECT_ENABLED: '1' }), 'interject');
+  });
+
+  it('limita imagens a anexos confiáveis', () => {
+    const pic = { contentType: 'image/png', size: 512, url: 'https://cdn.fluxer.app/attachments/1/a.png' };
+    assert.deepEqual(imageUrls([pic, { ...pic, url: 'https://example.org/a.png' }], [pic]), [pic.url]);
+  });
+
+  it('restringe administração ao dono e confirma por canal, uma única vez', async () => {
+    const store = new MemoryStore();
+    const created: unknown[] = [];
+    const bot = { ...makeBot({ owners: ['owner'] }), store, resources: {
+      channels: { create: async (...args: unknown[]) => created.push(args) },
+      roles: { create: async (...args: unknown[]) => created.push(args) },
+    } };
+    const { fetchImpl, calls } = createFetchRecorder(() => jsonResponse(completionJson({ content: 'ok' })));
+    let now = 1700000000000;
+    const run = async (text: string, channelId = 'abc', authorId = 'owner') => {
+      const msg = makeMessage({ content: `<@${BOT_ID}> ${text}`, authorId, channelId });
+      await handleAiMessage(msg.message, bot, {
+        env: makeEnv({ ACE_AI_ADMIN_TOOLS_ENABLED: '1' }), fetchImpl, now: () => now,
+      });
+      return replyText(msg.replies[0]?.payload);
+    };
+    const confirmation = (s: string) => s.match(/confirmar [a-f0-9]{8}/)![0];
+    const create = confirmation(await run('crie um canal avisos'));
+    assert.equal(created.length, 0);
+    await run(create);
+    await run(create);
+    await run(confirmation(await run('crie cargo leitor')));
+    assert.deepEqual(created, [['guild-1', { name: 'avisos', type: 0 }], ['guild-1', { name: 'leitor' }]]);
+    assert.doesNotMatch(await run('desative web', 'abc', 'normal'), /confirmar/);
+    const code = confirmation(await run('desative web'));
+    assert.match(await run(code, 'other'), /inválida/);
+    assert.notEqual((await guildAiConfig('guild-1'))?.web, false);
+    assert.match(await run(code), /atualizada/);
+    assert.equal((await guildAiConfig('guild-1'))?.web, false);
+    assert.match(await run(code), /inválida/);
+    const add = 'adicione gosto: café';
+    const expired = confirmation(await run(add));
+    now += 61000;
+    assert.match(await run(expired), /expirada/);
+    assert.equal(await beliefPrompt(store, 'guild-1'), '');
+    await run(confirmation(await run(add)));
+    assert.match(await run('liste crenças'), /café/);
+    assert.equal(await beliefPrompt(store, 'g'), '');
+    await run('oi');
+    assert.match(calls.at(-1)!.bodyText, /café/);
+    await run(confirmation(await run('remova crença 1')));
+    assert.equal(await beliefPrompt(store, 'guild-1'), '');
+  });
+
+  it('edita o working com métricas e mantém o id da resposta', async () => {
+    assert.equal(formatMetricsFooter(128, 2000), '-# 128 tok · 64 tk/s · 2.0s');
+    assert.equal(formatMetricsFooter(0, 1200), '-# 1.2s');
+    const { message } = makeMessage({ content: 'Ace, me ajuda?' });
+    const { fetchImpl } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'Claro!', usage: { prompt_tokens: 10, completion_tokens: 12 } })),
+    );
+    const events: unknown[] = [];
+    await handleAiMessage({ ...message, async reply(payload) {
+      events.push(payload);
+      return { id: 'working', async edit(data: { content: string }) { events.push(data.content); } };
+    } }, makeBot(), { env: makeEnv(), fetchImpl, progress: true });
+    assert.equal(events.length, 2);
+    assert.equal(events[0], '-# ⏳ pensando…');
+    assert.match(String(events[1]), /^claro!\n-# 12 tok · \d+ tk\/s · \d+\.\ds$/);
+    assert.ok(isAgentMessage('working'));
   });
 
   it('responde a menção com texto, reply em mensagem do agente e DM (respeitando ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY)', async () => {

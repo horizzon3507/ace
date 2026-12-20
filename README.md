@@ -87,6 +87,9 @@ Na branch `canary`, o Ace traz um agente conversacional com ferramentas — sem 
 - **Modo alternativo Cloudflare:** `CF_ACCOUNT_ID` + `CF_API_TOKEN` ativam Workers AI somente se nenhuma chave Cerebras, Groq ou NVIDIA estiver definida. Cloudflare não é adicionado ao pool externo como fallback final.
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
 - **Memória com retenção e privacidade:** turnos recentes ficam em RAM por `ACE_AI_MEMORY_TTL_MS`; resumos persistidos expiram em 7 dias e memos em 90 dias por padrão (`ACE_AI_MEMORY_SUMMARY_TTL_MS` / `ACE_AI_MEMORY_MEMO_TTL_MS`). `a.agente limpar eu` remove memos pessoais, turnos atribuídos ao autor e resumos participativos; `a.agente limpar canal|servidor` exige Gerenciar Servidor.
+- **Participação no canal beta:** em servidores com `a.beta`, o agente também responde por nome, continuação de conversa e interjeição opcional (`ACE_AI_NAME_MENTION_ENABLED`, `ACE_AI_FOLLOWUP_ENABLED`, `ACE_AI_INTERJECT_ENABLED`, `ACE_AI_SOCIAL_CLASSIFIER_ENABLED`).
+- **Visão e administração:** `ACE_AI_VISION_MODELS` habilita imagens nos modelos escolhidos; `ACE_AI_ADMIN_TOOLS_ENABLED=1` libera, para o dono do bot, criar canal/cargo, alternar toggles e gerenciar crenças do servidor por menção com confirmação por código.
+- **Progresso:** `ACE_AI_PROGRESS_ENABLED` (ligado no `dev`/`start`) edita uma mensagem com o passo em andamento e anexa tokens, velocidade e tempo ao final.
 - **Sem credenciais:** se nenhuma chave de IA estiver definida, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
 
 ## Website
