@@ -11,7 +11,7 @@
   "scripts": {
     "start": "tsx src/cli.ts start",
     "start:bun": "bun src/cli.ts start",
-    "dev": "bun src/cli.ts dev",
+    "dev": "bun --no-env-file src/cli.ts dev",
     "dev:node": "tsx src/cli.ts dev",
     "status": "tsx src/cli.ts status",
     "commands": "tsx src/cli.ts commands",

@@ -47,9 +47,9 @@ type LoadedConfig = {
   commandsPath: string;
 };
 
-async function loadDotEnv(root: string): Promise<{ loaded: boolean; error?: unknown }> {
+async function loadDotEnv(root: string, file = '.env'): Promise<{ loaded: boolean; error?: unknown }> {
   try {
-    fillMissingEnv(await readFile(join(root, '.env'), 'utf8'), process.env);
+    fillMissingEnv(await readFile(join(root, file), 'utf8'), process.env);
     return { loaded: true };
   } catch (error) {
     const code = typeof error === 'object' && error && 'code' in error ? error.code : undefined;
@@ -319,9 +319,10 @@ async function main(): Promise<void> {
     return;
   }
   const shellEnv = new Set(Object.keys(process.env));
-  const envResult = await loadDotEnv(root);
+  const file = mode === 'dev' ? '.env.canary' : '.env';
+  const envResult = await loadDotEnv(root, file);
   if (envResult.error) {
-    emit('erro', `não deu para ler o .env: ${explain(envResult.error)}`);
+    emit('erro', `não deu para ler o ${file}: ${explain(envResult.error)}`);
     process.exitCode = 1;
     return;
   }

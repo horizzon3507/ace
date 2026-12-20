@@ -64,7 +64,7 @@ export function classifyChange(input: string, commandsDir = 'commands'): ReloadK
     if (IGNORED_DIRS.has(parts[i]!)) return 'ignore';
   }
   if (path.endsWith('.map') || path.endsWith('~') || path.endsWith('.swp')) return 'ignore';
-  if (path === '.env') return 'env';
+  if (path === '.env.canary') return 'env';
   if (CONFIG_RE.test(path)) return 'restart';
   if (parts[0] === 'test' || TEST_RE.test(path)) return 'ignore';
   const commands = normalize(commandsDir);

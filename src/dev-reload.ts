@@ -11,17 +11,23 @@ import { classifyChange, RUNTIME_FILES, type ReloadKind } from './watch-plan.js'
 
 let reloadSeq = 0;
 
-async function rewriteSnapshotLiveImports(snapshotSrc: string, liveUrl: string): Promise<void> {
+async function rewriteSnapshotLiveImports(snapshotSrc: string, original: string, base = snapshotSrc): Promise<void> {
   const entries = await readdir(snapshotSrc, { withFileTypes: true });
   for (const entry of entries) {
     const path = join(snapshotSrc, entry.name);
     if (entry.isDirectory()) {
-      await rewriteSnapshotLiveImports(path, liveUrl);
+      await rewriteSnapshotLiveImports(path, original, base);
       continue;
     }
     if (!entry.isFile() || !/\.(?:[cm]?js|ts|mts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
     const text = await readFile(path, 'utf8');
-    const rewritten = text.replace(/(['"])\.\/live\.js\1/g, `'${liveUrl}'`);
+    // @external O Yuzuha vincula as stores no setup, sem repetir o vínculo na recarga.
+    const rewritten = text.replace(/(['"])(\.\.?\/(?:ai\/)?(?:live|guild-beta|guild-ai|state))\.js\1/g,
+      (match, _quote, specifier) => {
+        const file = relative(base, resolve(snapshotSrc, `${specifier}.ts`)).replaceAll('\\', '/');
+        if (!['live.ts', 'guild-beta.ts', 'guild-ai.ts', 'ai/state.ts'].includes(file)) return match;
+        return `'${pathToFileURL(resolve(original, file)).href}'`;
+      });
     if (rewritten !== text) await writeFile(path, rewritten, 'utf8');
   }
 }
@@ -34,7 +40,7 @@ export async function prepareRuntimeSnapshot(root: string, stamp: string): Promi
   await cp(resolve(root, 'src'), resolve(snapshotRoot, 'src'), { recursive: true });
   await rewriteSnapshotLiveImports(
     resolve(snapshotRoot, 'src'),
-    pathToFileURL(resolve(root, 'src/live.ts')).href,
+    resolve(root, 'src'),
   );
   return snapshotRoot;
 }
@@ -199,15 +205,15 @@ export async function applyChanges(root: string, bot: Yuzuha, commandsPath: stri
   const envFiles = kinds.get('env') ?? [];
   if (envFiles.length) {
     try {
-      const plan = planEnv(await readFile(join(root, '.env'), 'utf8'), process.env, shellEnv);
+      const plan = planEnv(await readFile(join(root, '.env.canary'), 'utf8'), process.env, shellEnv);
       applyEnvPlan(plan, process.env);
       if (plan.prefix) emit('prefixo', plan.prefix);
       const keys = plan.assignments.filter((item) => item.key !== 'PREFIX').map((item) => item.key);
       if (keys.length) emit('env', keys.join(', '));
-      if (plan.tokenChanged) emit('token', 'FLUXER_BOT_TOKEN mudou no .env. Este processo segue com o token anterior. Reinicie para aplicar.');
+      if (plan.tokenChanged) emit('token', 'FLUXER_BOT_TOKEN mudou no .env.canary. Este processo segue com o token anterior. Reinicie para aplicar.');
     } catch (error) {
       const code = typeof error === 'object' && error && 'code' in error ? error.code : undefined;
-      if (code === 'ENOENT') emit('env', 'o .env sumiu — nada mudou.');
+      if (code === 'ENOENT') emit('env', 'o .env.canary sumiu — nada mudou.');
       else emit('erro', explain(error));
     }
   }
