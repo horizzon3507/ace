@@ -5,7 +5,7 @@ import {
   COMMAND_CATEGORY_DESCRIPTIONS,
   type AceCommand,
   type CommandCategory,
-} from "@/data/ace";
+} from "@/data/commands";
 import { routeHref } from "@/lib/router";
 import { Search } from "./ui-icons";
 

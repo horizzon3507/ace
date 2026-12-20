@@ -4,7 +4,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ACE_COMMANDS, ACE_META } from "@/data/ace";
+import { ACE_META } from "@/data/ace";
+import { ACE_COMMANDS } from "@/data/commands";
 import { CHANGELOG_RELEASES, type ChangelogRelease } from "@/data/changelog";
 import { routeHref } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";

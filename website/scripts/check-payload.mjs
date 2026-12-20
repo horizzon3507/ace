@@ -34,5 +34,5 @@ console.log(JSON.stringify({
   routes: Object.entries(manifest).filter(([, chunk]) => chunk.isDynamicEntry)
     .map(([source, chunk]) => ({ source, file: chunk.file, bytes: statSync(path.join(dist, chunk.file)).size, css: chunk.css ?? [] })),
 }, null, 2));
-assert.ok(jsBytes <= 54_490, `Shared app JS ${jsBytes} exceeds 54,490 bytes`);
+assert.ok(jsBytes <= 40_000, `Shared app JS ${jsBytes} exceeds 40,000 bytes`);
 assert.ok(cssBytes <= 54_600, `Shared CSS ${cssBytes} exceeds 54,600 bytes`);
