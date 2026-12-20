@@ -8,7 +8,8 @@ export const brand = Object.freeze({
   onlineText: 0x1f9e60,
   error: 0xe53e3e,
   unstable: 0x8c919a,
-  canary: 0xf5841f,
+  canary: 0x165df5,
+  canaryDeprecated: 0xf5841f,
 } as const);
 
 export type BrandPalette = typeof brand;

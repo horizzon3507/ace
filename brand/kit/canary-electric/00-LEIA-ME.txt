@@ -1,0 +1,19 @@
+ACE CANARY ELECTRIC — BRAND KIT ATIVO
+====================================
+O novo Ace Canary usa Electric #165DF5. O Ace padrão permanece Ace Blue #648DE5.
+Olhos Ace Eye #F1F1F1, neutros e estados online/erro/instável permanecem inalterados.
+A esfera é chapada, sem anel, contorno, sombra, brilho, degradê interno ou texto.
+
+ESTRUTURA
+01-guia          ace-canary-manual-de-marca.pdf
+02-logo          Logos PNG 1024 × 1024: transparente, Ink e branco
+03-cores         Paleta JSON, CSS e TXT
+04-expressoes    Folha oficial de expressões em Electric
+05-avatar        ace-avatar-electric-discord.png — 512 × 512, esfera Electric sobre Ink
+06-banners       ace-banner-electric-discord.png — 1500 × 600, esfera Electric sobre Ink
+                 ace-banner-electric-gradient-discord.png — 1500 × 600, somente fundo gradiente
+                 Gradiente diagonal: superior direito #ECF2FD → inferior esquerdo #165DF5
+
+LEGADO
+../canary/ é o kit Canary Orange deprecated. Seus arquivos não foram recoloridos nem apagados.
+Não confundir os banners Discord 5:2 deste kit com os banners Fluxer 1000 × 500 do kit padrão.

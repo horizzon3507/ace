@@ -1,0 +1,112 @@
+{
+  "cores": [
+    {
+      "nome": "Canary Electric",
+      "hex": "#165DF5",
+      "rgb": [
+        22,
+        93,
+        245
+      ],
+      "uso": "Cor do novo Ace Canary; substitui a família azul somente nessa variante."
+    },
+    {
+      "nome": "Canary Deep",
+      "hex": "#0E4CD8",
+      "rgb": [
+        14,
+        76,
+        216
+      ],
+      "uso": "Electric profundo, detalhe e contraste."
+    },
+    {
+      "nome": "Canary Light",
+      "hex": "#E3EDFF",
+      "rgb": [
+        227,
+        237,
+        255
+      ],
+      "uso": "Electric claro, apoio e detalhes."
+    },
+    {
+      "nome": "Ink",
+      "hex": "#171717",
+      "rgb": [
+        23,
+        23,
+        23
+      ],
+      "uso": "Fundo escuro e texto principal."
+    },
+    {
+      "nome": "Ace Eye",
+      "hex": "#F1F1F1",
+      "rgb": [
+        241,
+        241,
+        241
+      ],
+      "uso": "Única cor de olhos e traços sobre o Ace."
+    },
+    {
+      "nome": "White",
+      "hex": "#FFFFFF",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "uso": "Fundo claro."
+    },
+    {
+      "nome": "Online",
+      "hex": "#34B878",
+      "rgb": [
+        52,
+        184,
+        120
+      ],
+      "uso": "Estado online (Ace verde)."
+    },
+    {
+      "nome": "Online Text",
+      "hex": "#1F9E60",
+      "rgb": [
+        31,
+        158,
+        96
+      ],
+      "uso": "Texto \"online\" sobre fundo claro."
+    },
+    {
+      "nome": "Error",
+      "hex": "#E53E3E",
+      "rgb": [
+        229,
+        62,
+        62
+      ],
+      "uso": "Estado de erro ou offline (Ace vermelho, olhos em x)."
+    },
+    {
+      "nome": "Unstable",
+      "hex": "#8C919A",
+      "rgb": [
+        140,
+        145,
+        154
+      ],
+      "uso": "Estado instável (Ace cinza, olhos em traço)."
+    }
+  ],
+  "gradientes": [
+    {
+      "nome": "Gradiente Canary Electric",
+      "de": "#ECF2FD",
+      "para": "#165DF5",
+      "direcao": "diagonal: canto superior direito -> inferior esquerdo"
+    }
+  ]
+}

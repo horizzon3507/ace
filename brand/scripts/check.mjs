@@ -25,6 +25,9 @@ const primitives = {
   canaryDeep: tokens.character.canary.canaryDeep.hex,
   canaryLight: tokens.character.canary.canaryLight.hex,
   electric: tokens.ui.electric.hex,
+  canaryDeprecated: tokens.character.deprecatedCanary.canary.hex,
+  warning: tokens.ui.warning.hex,
+  warningLight: tokens.ui.warning.light,
 };
 
 const css = readFileSync(join(root, "website/src/brand/ace-brand.css"), "utf8");
@@ -54,6 +57,7 @@ const botKeys = {
   error: "error",
   unstable: "unstable",
   canary: "canary",
+  canaryDeprecated: "canaryDeprecated",
 };
 for (const [key, primitive] of Object.entries(botKeys)) {
   const match = bot.match(new RegExp(`${key}:\\s*0x([0-9a-fA-F]{6})`));
@@ -80,9 +84,9 @@ for (const entry of kit.cores) {
   else expect(`kit ace-colors.json ${entry.nome}`, entry.hex, primitives[key]);
 }
 
-const canary = JSON.parse(readFileSync(join(root, "brand/kit/canary/03-cores/ace-colors.json"), "utf8"));
+const canary = JSON.parse(readFileSync(join(root, "brand/kit/canary-electric/03-cores/ace-colors.json"), "utf8"));
 const canaryNames = {
-  "Canary Orange": "canary",
+  "Canary Electric": "canary",
   "Canary Deep": "canaryDeep",
   "Canary Light": "canaryLight",
   Ink: "ink",
@@ -97,6 +101,27 @@ for (const entry of canary.cores) {
   const key = canaryNames[entry.nome];
   if (!key) errors.push(`kit canary ace-colors.json: cor desconhecida ${entry.nome}`);
   else expect(`kit canary ace-colors.json ${entry.nome}`, entry.hex, primitives[key]);
+}
+
+expect("Ace Canary Electric", primitives.canary, primitives.electric);
+expect("gradiente Canary início", tokens.character.gradients.canary.from, "#ECF2FD");
+expect("gradiente Canary fim", tokens.character.gradients.canary.to, primitives.electric);
+for (const name of Object.keys(canaryNames)) {
+  if (!canary.cores.some((entry) => entry.nome === name)) errors.push(`kit ativo: ${name} ausente`);
+}
+const gradient = css.match(/--ace-grad-canary:\s*([^;]+);/);
+if (gradient?.[1].toLowerCase() !== tokens.ui.gradients.canary.css.toLowerCase()) errors.push("gradiente Canary CSS desatualizado");
+const badges = readFileSync(join(root, "website/src/brand/ace-ui/components.css"), "utf8");
+if (badges.split("\n").some((line) => line.includes('data-variant="warn"') && line.includes("var(--ace-canary"))) errors.push("aviso da UI não pode depender da identidade Canary");
+if (tokens.character.deprecatedCanary.deprecated !== true) errors.push("Canary Orange precisa continuar deprecated");
+const legacy = JSON.parse(readFileSync(join(root, "brand/kit/canary/03-cores/ace-colors.json"), "utf8"));
+for (const entry of legacy.cores) {
+  const key = entry.nome === "Canary Orange" ? "canary" : entry.nome === "Canary Deep" ? "canaryDeep" : entry.nome === "Canary Light" ? "canaryLight" : undefined;
+  if (key) expect(`kit deprecated ${entry.nome}`, entry.hex, tokens.character.deprecatedCanary[key].hex);
+}
+for (const name of ["ace-bot", "ace-website"]) {
+  const copy = JSON.parse(readFileSync(join(root, `brand/skills/${name}/assets/tokens.json`), "utf8"));
+  if (JSON.stringify(copy) !== JSON.stringify(tokens)) errors.push(`tokens da skill ${name} estão desatualizados`);
 }
 
 if (errors.length) {

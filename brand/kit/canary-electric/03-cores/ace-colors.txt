@@ -1,0 +1,10 @@
+Canary Electric: #165DF5 rgb(22, 93, 245) — Cor do novo Ace Canary; substitui a família azul somente nessa variante.
+Canary Deep: #0E4CD8 rgb(14, 76, 216) — Electric profundo, detalhe e contraste.
+Canary Light: #E3EDFF rgb(227, 237, 255) — Electric claro, apoio e detalhes.
+Ink: #171717 rgb(23, 23, 23) — Fundo escuro e texto principal.
+Ace Eye: #F1F1F1 rgb(241, 241, 241) — Única cor de olhos e traços sobre o Ace.
+White: #FFFFFF rgb(255, 255, 255) — Fundo claro.
+Online: #34B878 rgb(52, 184, 120) — Estado online (Ace verde).
+Online Text: #1F9E60 rgb(31, 158, 96) — Texto "online" sobre fundo claro.
+Error: #E53E3E rgb(229, 62, 62) — Estado de erro ou offline (Ace vermelho, olhos em x).
+Unstable: #8C919A rgb(140, 145, 154) — Estado instável (Ace cinza, olhos em traço).

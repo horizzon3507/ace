@@ -1,0 +1,13 @@
+:root {
+  --ace-canary: #165DF5;
+  --ace-canary-deep: #0E4CD8;
+  --ace-canary-light: #E3EDFF;
+  --ace-ink: #171717;
+  --ace-ace-eye: #F1F1F1;
+  --ace-white: #FFFFFF;
+  --ace-online: #34B878;
+  --ace-online-text: #1F9E60;
+  --ace-error: #E53E3E;
+  --ace-unstable: #8C919A;
+  --ace-grad-canary: linear-gradient(225deg, #ECF2FD 0%, #165DF5 100%);
+}
