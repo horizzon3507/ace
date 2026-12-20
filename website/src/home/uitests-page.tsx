@@ -49,10 +49,10 @@ const PRIMITIVES: readonly Primitive[] = [
   { name: "Online Text", token: "--ace-online-text", hex: aceBrandHex.onlineText, bot: "brand.onlineText", use: "Específica: texto “online” no claro.", layer: "Específica" },
   { name: "Error", token: "--ace-error", hex: aceBrandHex.error, bot: "brand.error", use: "Específica: erro (olhos em X).", layer: "Específica" },
   { name: "Unstable", token: "--ace-unstable", hex: aceBrandHex.unstable, bot: "brand.unstable", use: "Específica: instável (traços).", layer: "Específica" },
-  { name: "Canary", token: "--ace-canary", hex: aceBrandHex.canary, bot: "brand.canary", use: "Específica do canal canary.", layer: "Específica" },
+  { name: "Canary Electric", token: "--ace-canary", hex: aceBrandHex.canary, bot: "brand.canary", use: "Esfera do novo Ace Canary.", layer: "Específica" },
   { name: "Canary Deep", token: "--ace-canary-deep", hex: aceBrandHex.canaryDeep, bot: "—", use: "Detalhe do canary.", layer: "Específica" },
   { name: "Canary Light", token: "--ace-canary-light", hex: aceBrandHex.canaryLight, bot: "—", use: "Apoio do canary.", layer: "Específica" },
-  { name: "Electric", token: "--ace-electric", hex: aceBrandHex.electric, bot: "— (não existe no bot)", use: "Interface: acento do site, docs, dashboard e componentes.", layer: "Interface" },
+  { name: "Electric", token: "--ace-electric", hex: aceBrandHex.electric, bot: "brand.canary (variante)", use: "Interface: acento de ação; também identifica o novo Canary.", layer: "Interface" },
 ];
 
 type Role = {

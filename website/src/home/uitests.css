@@ -266,7 +266,7 @@
 
 .uitests .uit-layer[data-layer="especifica"] {
   border-color: var(--ace-canary);
-  color: var(--ace-canary-deep, #a94a0c);
+  color: var(--ace-canary-deep);
 }
 
 .uitests .uit-layer[data-layer="interface"] {

@@ -30,7 +30,7 @@ import "./uitests.css";
 
 const STUDIO_COLORS: readonly { readonly label: string; readonly hex: string }[] = [
   { label: "Ace Blue", hex: aceBrandHex.blue },
-  { label: "Canary", hex: aceBrandHex.canary },
+  { label: "Canary Electric", hex: aceBrandHex.canary },
   { label: "Online", hex: aceBrandHex.online },
   { label: "Erro", hex: aceBrandHex.error },
   { label: "Instável", hex: aceBrandHex.unstable },
