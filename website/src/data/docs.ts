@@ -722,7 +722,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "painel-autorole",
         heading: "Configurar pelo painel",
         paragraphs: [
-          "No painel, o módulo Autorole tem três cartões: Pessoas, Bots e Todos. Cada cartão tem um switch próprio, lista de cargos do servidor e campo para adicionar cargo por ID numérico.",
+          "No painel, o módulo Autorole tem três cartões: Pessoas, Bots e Todos. Cada cartão tem um switch próprio e a lista de cargos do servidor.",
           "Um grupo ligado precisa de pelo menos um cargo para salvar. O ponto verde no menu indica que existe pelo menos uma categoria ativa.",
         ],
         bullets: [
@@ -1568,7 +1568,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "Cargos por Reação",
         paragraphs: [
           "O módulo Cargos por Reação liga emojis de mensagens a cargos. Quem reagir recebe o cargo; ao tirar a reação, perde o cargo. O mesmo sistema está disponível pelo comando a.reactionrole.",
-          "Cada painel é uma mensagem identificada pelo ID, com o canal escolhido no seletor e uma lista de ligações de emoji para cargo. O canal pode ser de texto, anúncio ou de voz, inclusive o chat de canais de voz. O cargo sai do seletor de cargos; o campo ID manual do cargo atende casos fora da lista. O painel mostra o nome quando o cargo está disponível.",
+          "Cada painel é uma mensagem identificada pelo ID, com o canal escolhido no seletor e uma lista de ligações de emoji para cargo. O canal pode ser de texto, anúncio ou de voz, inclusive o chat de canais de voz. O cargo sai do seletor de cargos; o painel mostra o nome quando o cargo está disponível.",
           "Ao salvar, o Ace reage na mensagem com cada emoji configurado e retira a reação quando uma ligação é removida. O mesmo acontece pelo comando a.reactionrole.",
         ],
         bullets: [
@@ -1774,7 +1774,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "selecionar-cargos",
         heading: "Selecionar cargos",
         paragraphs: [
-          "Escolha cargos na lista do servidor ou adicione um cargo por ID numérico. Cada categoria aceita até 15 cargos.",
+          "Escolha cargos na lista do servidor. Cada categoria aceita até 15 cargos.",
           "O contador e os chips mostram o que está selecionado. Remover todos os cargos de um grupo ligado faz a validação pedir pelo menos um cargo.",
         ],
         bullets: [
@@ -1854,7 +1854,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         },
         paragraphs: [
           "O módulo Novato entrega um cargo ao entrar no servidor e o remove automaticamente depois do tempo definido. A duração aceita de 1 minuto (1m) a 30 dias (30d), com atalhos de 10m, 1h, 24h, 3d, 7d e 30d.",
-          "Escolha o cargo na lista de cargos do servidor ou informe o ID numérico no campo manual.",
+          "Escolha o cargo na lista de cargos do servidor.",
         ],
         bullets: [
           "O switch principal liga ou desliga o cargo temporário sem apagar a configuração.",
@@ -2430,7 +2430,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "canais",
         heading: "Canais permitidos",
         paragraphs: [
-          "Sem nenhum canal selecionado, o agente responde em todos os canais. A lista aceita até 20 canais, escolhidos na lista de recursos ou adicionados por ID numérico.",
+          "Sem nenhum canal selecionado, o agente responde em todos os canais. A lista aceita até 20 canais, escolhidos na lista de recursos.",
           "No modo real, o servidor recusa IDs de canais que não pertencem ao servidor ou que não aceitam mensagens de texto.",
         ],
       },

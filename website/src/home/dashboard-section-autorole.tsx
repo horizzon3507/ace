@@ -1,24 +1,18 @@
 import type { Dispatch, SetStateAction } from "react";
 import {
-  AceButton, AceCard, AceCardContent, AceCardDescription, AceCardHeader, AceCardTitle,
-  AceFieldGroup, AceFieldLabel, AceInput, AceSwitch,
+  AceCard, AceCardContent, AceCardDescription, AceCardHeader, AceCardTitle, AceSwitch,
 } from "@/brand/ace-ui";
 import {
-  AUTOROLE_META, ID_RE,
+  AUTOROLE_META,
   type AutoroleCategory, type GuildSettings,
 } from "@/home/dashboard-model";
 import { ResourceChoices } from "@/home/resource-choices";
 import type { RoleChoiceMap } from "@/home/dashboard-hooks";
 
-export function DashboardSectionAutorole({ draft, setDraft, isLive, roleMap, customRole, setCustomRole, inputHint, setInputHint }: {
+export function DashboardSectionAutorole({ draft, setDraft, roleMap }: {
   readonly draft: GuildSettings;
   readonly setDraft: Dispatch<SetStateAction<GuildSettings>>;
-  readonly isLive: boolean;
   readonly roleMap: RoleChoiceMap;
-  readonly customRole: string;
-  readonly setCustomRole: (value: string) => void;
-  readonly inputHint: string | null;
-  readonly setInputHint: (value: string | null) => void;
 }) {
   const setAutoroleEnabled = (category: AutoroleCategory, enabled: boolean) => {
     setDraft((prev) => ({
@@ -50,21 +44,6 @@ export function DashboardSectionAutorole({ draft, setDraft, isLive, roleMap, cus
         },
       };
     });
-  };
-
-  const addCustomAutorole = (category: AutoroleCategory) => {
-    const clean = customRole.trim();
-    if (!clean) return;
-    if (isLive && !ID_RE.test(clean)) {
-      setInputHint("Informe o ID numérico do cargo.");
-      return;
-    }
-    setInputHint(null);
-    const formatted = clean.startsWith("@") || ID_RE.test(clean) ? clean : `@${clean}`;
-    const roles = draft.autorole[category];
-    if (roles !== "off" && roles.length >= 15) return setInputHint("Selecione até 15 cargos por grupo.");
-    if (roles === "off" || !roles.includes(formatted)) toggleAutoroleItem(category, formatted);
-    setCustomRole("");
   };
 
   return (
@@ -111,7 +90,7 @@ export function DashboardSectionAutorole({ draft, setDraft, isLive, roleMap, cus
                   />
                 ) : (
                   <p className="dash-caption">
-                    Nenhum cargo carregado ainda. Informe o ID numérico abaixo.
+                    Nenhum cargo carregado ainda.
                   </p>
                 )}
               </AceCardContent>
@@ -119,52 +98,6 @@ export function DashboardSectionAutorole({ draft, setDraft, isLive, roleMap, cus
           </AceCard>
         );
       })}
-
-      <AceCard variant="surface" className="ace-card-pad-md">
-        <div className="dash-stack dash-gap-2">
-          <div className="dash-role-add-row">
-            <div className="dash-role-field">
-              <AceFieldGroup name="custom-role">
-                <AceFieldLabel>Adicionar cargo por ID numérico</AceFieldLabel>
-                <AceInput
-                  value={customRole}
-                  onValueChange={(val) => {
-                    setCustomRole(val);
-                    if (inputHint) setInputHint(null);
-                  }}
-                  placeholder="ID numérico do cargo"
-                />
-              </AceFieldGroup>
-            </div>
-            <AceButton
-              variant="outline"
-              size="sm"
-              onClick={() => addCustomAutorole("user")}
-            >
-              + Pessoas
-            </AceButton>
-            <AceButton
-              variant="outline"
-              size="sm"
-              onClick={() => addCustomAutorole("app")}
-            >
-              + Bots
-            </AceButton>
-            <AceButton
-              variant="outline"
-              size="sm"
-              onClick={() => addCustomAutorole("all")}
-            >
-              + Todos
-            </AceButton>
-          </div>
-          {inputHint && (
-            <p role="alert" className="dash-hint dash-hint-error">
-              {inputHint}
-            </p>
-          )}
-        </div>
-      </AceCard>
     </div>
   );
 }

@@ -6,26 +6,21 @@ import {
   AceIcon, AceInput, AceSegmented, AceSegmentedItem, AceSeparator, AceSwitch,
 } from "@/brand/ace-ui";
 import {
-  ID_RE, isVoiceChannelType,
+  isVoiceChannelType,
   type AiRuntimeInfo, type GuildAiStyle, type GuildSettings,
 } from "@/home/dashboard-model";
 import { ResourceChoices } from "@/home/resource-choices";
 import type { ChannelChoiceMap } from "@/home/dashboard-hooks";
 
-export function DashboardSectionAi({ draft, setDraft, isLive, busy, channelMap, activeAiRuntime, activeMemos, clearingMemos, onClearMemos, customChannel, setCustomChannel, inputHint, setInputHint }: {
+export function DashboardSectionAi({ draft, setDraft, busy, channelMap, activeAiRuntime, activeMemos, clearingMemos, onClearMemos }: {
   readonly draft: GuildSettings;
   readonly setDraft: Dispatch<SetStateAction<GuildSettings>>;
-  readonly isLive: boolean;
   readonly busy: boolean;
   readonly channelMap: ChannelChoiceMap;
   readonly activeAiRuntime: AiRuntimeInfo | null;
   readonly activeMemos: readonly string[];
   readonly clearingMemos: boolean;
   readonly onClearMemos: () => void;
-  readonly customChannel: string;
-  readonly setCustomChannel: (value: string) => void;
-  readonly inputHint: string | null;
-  readonly setInputHint: (value: string | null) => void;
 }) {
   const aiChannelIds = useMemo(
     () => [
@@ -52,22 +47,6 @@ export function DashboardSectionAi({ draft, setDraft, isLive, busy, channelMap, 
         },
       };
     });
-  };
-
-  const addCustomChannel = () => {
-    const clean = customChannel.trim();
-    if (!clean) return;
-    if (isLive && !ID_RE.test(clean)) {
-      setInputHint("Informe o ID numérico do canal.");
-      return;
-    }
-    setInputHint(null);
-    const formatted = clean.startsWith("#") || ID_RE.test(clean) ? clean : `#${clean}`;
-    if (draft.ai.channels.length >= 20) return setInputHint("Selecione até 20 canais.");
-    if (!draft.ai.channels.includes(formatted)) {
-      toggleAiChannel(formatted);
-    }
-    setCustomChannel("");
   };
 
   return (
@@ -206,31 +185,7 @@ export function DashboardSectionAi({ draft, setDraft, isLive, busy, channelMap, 
               />
             ) : (
               <p className="dash-caption">
-                Nenhum canal listado. Informe um ID numérico abaixo se quiser restringir.
-              </p>
-            )}
-
-            <div className="dash-input-row">
-              <AceInput
-                aria-label="Adicionar canal por ID numérico"
-                value={customChannel}
-                onValueChange={(val) => {
-                  setCustomChannel(val);
-                  if (inputHint) setInputHint(null);
-                }}
-                placeholder="Adicionar por ID do canal"
-              />
-              <AceButton
-                variant="outline"
-                size="sm"
-                onClick={addCustomChannel}
-              >
-                Adicionar
-              </AceButton>
-            </div>
-            {inputHint && (
-              <p role="alert" className="dash-hint dash-hint-error">
-                {inputHint}
+                Nenhum canal disponível. Atualize o painel.
               </p>
             )}
           </div>

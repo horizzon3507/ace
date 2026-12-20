@@ -68,9 +68,6 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
   const [previewStart] = useState(Date.now);
   const [draft, setDraft] = useState<GuildSettings>(() => savedGuilds[0]!);
   const [clearedPreviews, setClearedPreviews] = useState<string[]>([]);
-  const [customChannel, setCustomChannel] = useState("");
-  const [customRole, setCustomRole] = useState("");
-  const [customIgnoredChannel, setCustomIgnoredChannel] = useState("");
   const [newReactionMessage, setNewReactionMessage] = useState("");
   const [newReactionChannel, setNewReactionChannel] = useState("");
   const [inputHint, setInputHint] = useState<string | null>(null);
@@ -119,9 +116,6 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
   useEffect(() => {
     setInputHint(null);
     setLogsTestFeedback(null);
-    setCustomChannel("");
-    setCustomIgnoredChannel("");
-    setCustomRole("");
     setNoticeVisible(false);
   }, [selectedId, activeSection]);
 
@@ -428,7 +422,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
         ) : (
           <>
             {resourcesUnavailable && isLive && (
-              <p role="status">Não foi possível listar os canais e cargos. Use os IDs ou atualize o painel.</p>
+              <p role="status">Não foi possível listar os canais e cargos. Atualize o painel.</p>
             )}
             <div inert={saving} key={selectedId} data-section={activeSection}>
             {activeSection === "overview" && (
@@ -449,17 +443,12 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
               <DashboardSectionAi
                 draft={draft}
                 setDraft={setDraft}
-                isLive={isLive}
                 busy={busy}
                 channelMap={channelMap}
                 activeAiRuntime={activeAiRuntime}
                 activeMemos={activeMemos}
                 clearingMemos={clearingMemos}
                 onClearMemos={() => void handleClearMemos()}
-                customChannel={customChannel}
-                setCustomChannel={setCustomChannel}
-                inputHint={inputHint}
-                setInputHint={setInputHint}
               />
             )}
 
@@ -467,12 +456,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
               <DashboardSectionAutorole
                 draft={draft}
                 setDraft={setDraft}
-                isLive={isLive}
                 roleMap={roleMap}
-                customRole={customRole}
-                setCustomRole={setCustomRole}
-                inputHint={inputHint}
-                setInputHint={setInputHint}
               />
             )}
 
@@ -500,10 +484,6 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                 logsTestFeedback={logsTestFeedback}
                 onSendTest={() => void handleSendLogsTest()}
                 clearTestFeedback={() => setLogsTestFeedback(null)}
-                customIgnoredChannel={customIgnoredChannel}
-                setCustomIgnoredChannel={setCustomIgnoredChannel}
-                inputHint={inputHint}
-                setInputHint={setInputHint}
               />
             )}
 
