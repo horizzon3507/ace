@@ -724,7 +724,7 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
     }
   }
   if (invalidId(draft.newbie.role) || (draft.newbie.enabled && !draft.newbie.role.trim())) {
-    return { section: "newbie", text: "Escolha um cargo de novato ou informe o ID numérico." };
+    return { section: "newbie", text: "Escolha um cargo de novato." };
   }
   const duration = parseDurationToMs(draft.newbie.duration);
   if (draft.newbie.role.trim() && (duration < 60_000 || duration > 30 * 86_400_000)) {
@@ -740,7 +740,7 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
         return { section: "reactionrole", text: "Informe um ID numérico para a mensagem." };
       }
       if (!ID_RE.test(panel.channelId.trim())) {
-        return { section: "reactionrole", text: "Informe um ID numérico para o canal." };
+        return { section: "reactionrole", text: "Escolha o canal da mensagem." };
       }
       if (panel.entries.length === 0) {
         return { section: "reactionrole", text: "Adicione pelo menos uma ligação de emoji e cargo." };
@@ -753,7 +753,7 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
         const emoji = entry.emoji.trim();
         if (!emoji) return { section: "reactionrole", text: "Informe o emoji de cada ligação." };
         if (!ID_RE.test(entry.roleId.trim())) {
-          return { section: "reactionrole", text: "Informe um ID numérico para o cargo." };
+          return { section: "reactionrole", text: "Escolha um cargo para cada ligação." };
         }
         if (seen.has(emoji)) {
           return { section: "reactionrole", text: "Use um emoji único por ligação na mesma mensagem." };
@@ -765,7 +765,7 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
   const logs = draft.logs;
   if (logs === saved.logs) return null;
   if ([logs.channelId, ...Object.values(logs.channels)].some(invalidId)) {
-    return { section: "logs", text: "Informe um ID numérico para cada canal de logs." };
+    return { section: "logs", text: "Escolha canais válidos para os logs." };
   }
   if (logs.enabled && !LOG_CATEGORIES.some(({ id }) =>
     !logs.disabled.includes(id) && (logs.channelId.trim() || logs.channels[id]?.trim()))) {

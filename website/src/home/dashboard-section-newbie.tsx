@@ -66,11 +66,11 @@ export function DashboardSectionNewbie({ draft, setDraft, roleMap, formatRoleLab
               <span className="dash-hint">
                 {draft.newbie.role.trim()
                   ? `Selecionado: ${formatRoleLabel(draft.newbie.role.trim())}`
-                  : "Escolha um cargo abaixo ou informe o ID numérico."}
+                  : "Escolha um cargo abaixo."}
               </span>
             </div>
 
-            {newbieRoleIds.length > 0 && (
+            {newbieRoleIds.length > 0 ? (
               <ResourceChoices
                 ids={newbieRoleIds}
                 selected={[draft.newbie.role.trim()]}
@@ -78,23 +78,9 @@ export function DashboardSectionNewbie({ draft, setDraft, roleMap, formatRoleLab
                 roles={roleMap}
                 toggle={(id) => setDraft({ ...draft, newbie: { ...draft.newbie, role: draft.newbie.role.trim() === id ? "" : id } })}
               />
+            ) : (
+              <p className="dash-caption">Nenhum cargo disponível. Atualize o painel.</p>
             )}
-
-            <div className="dash-max-xs">
-              <AceFieldGroup name="newbie-role">
-                <AceFieldLabel>ID manual do cargo (opcional)</AceFieldLabel>
-                <AceInput
-                  value={draft.newbie.role}
-                  onValueChange={(value) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      newbie: { ...prev.newbie, role: value },
-                    }))
-                  }
-                  placeholder="ID numérico do cargo"
-                />
-              </AceFieldGroup>
-            </div>
           </div>
 
           <div className="dash-stack dash-gap-25">

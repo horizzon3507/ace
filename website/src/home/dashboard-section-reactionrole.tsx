@@ -242,7 +242,7 @@ export function DashboardSectionReactionrole({ draft, setDraft, busy, channelMap
                               />
                             ) : (
                               <p className="dash-caption">
-                                Nenhum cargo listado. Informe o ID manual abaixo.
+                                Nenhum cargo listado.
                               </p>
                             )}
                           </AceFieldGroup>
@@ -257,20 +257,10 @@ export function DashboardSectionReactionrole({ draft, setDraft, busy, channelMap
                           Remover
                         </AceButton>
                       </div>
-                      <div className="dash-max-xs">
-                        <AceFieldGroup name={`reaction-role-manual-${messageId}-${index}`}>
-                          <AceFieldLabel>ID manual do cargo (opcional)</AceFieldLabel>
-                          <AceInput
-                            value={entry.roleId}
-                            onValueChange={(value) => updateReactionEntry(messageId, index, { roleId: value })}
-                            placeholder="Ex.: 123456789012345678"
-                          />
-                        </AceFieldGroup>
-                      </div>
                       <span className="dash-hint">
                         {entry.roleId.trim()
                           ? `Cargo: ${formatRoleLabel(entry.roleId.trim())}`
-                          : "Escolha um cargo ou informe o ID numérico."}
+                          : "Escolha um cargo."}
                       </span>
                     </div>
                   ))

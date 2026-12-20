@@ -3,7 +3,7 @@ import { Send } from "@/brand/ace-icons";
 import {
   AceAccordion, AceAccordionContent, AceAccordionItem, AceAccordionTrigger,
   AceBadge, AceButton, AceCard, AceCardContent, AceCardDescription, AceCardFooter,
-  AceCardHeader, AceCardTitle, AceChip, AceFieldGroup, AceFieldLabel, AceIcon, AceInput,
+  AceCardHeader, AceCardTitle, AceChip, AceIcon,
   AceSeparator, AceSwitch,
 } from "@/brand/ace-ui";
 import {
@@ -13,7 +13,7 @@ import {
 import { ResourceChoices } from "@/home/resource-choices";
 import type { ChannelChoiceMap, LogsTestFeedback } from "@/home/dashboard-hooks";
 
-export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, formatChannelLabel, resolvedDraftLogChannel, testingLogs, logsTestFeedback, onSendTest, clearTestFeedback, customIgnoredChannel, setCustomIgnoredChannel, inputHint, setInputHint }: {
+export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, formatChannelLabel, resolvedDraftLogChannel, testingLogs, logsTestFeedback, onSendTest, clearTestFeedback }: {
   readonly draft: GuildSettings;
   readonly setDraft: Dispatch<SetStateAction<GuildSettings>>;
   readonly isLive: boolean;
@@ -24,10 +24,6 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
   readonly logsTestFeedback: LogsTestFeedback | null;
   readonly onSendTest: () => void;
   readonly clearTestFeedback: () => void;
-  readonly customIgnoredChannel: string;
-  readonly setCustomIgnoredChannel: (value: string) => void;
-  readonly inputHint: string | null;
-  readonly setInputHint: (value: string | null) => void;
 }) {
   const logsChannelIds = useMemo(
     () => [
@@ -129,22 +125,6 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
     });
   };
 
-  const addCustomIgnoredChannel = () => {
-    const clean = customIgnoredChannel.trim();
-    if (!clean) return;
-    if (isLive && !ID_RE.test(clean)) {
-      setInputHint("Informe o ID numérico do canal a ignorar.");
-      return;
-    }
-    setInputHint(null);
-    const formatted = clean.startsWith("#") || ID_RE.test(clean) ? clean : `#${clean}`;
-    if (draft.logs.ignoredChannels.length >= 30) return setInputHint("Selecione até 30 canais.");
-    if (!draft.logs.ignoredChannels.includes(formatted)) {
-      toggleIgnoredLogChannel(formatted);
-    }
-    setCustomIgnoredChannel("");
-  };
-
   return (
     <div className="dash-stack dash-gap-5">
       <AceCard variant="outline" className="ace-card-pad-lg">
@@ -185,7 +165,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
               </span>
             </div>
 
-            {logsChannelIds.length > 0 && (
+            {logsChannelIds.length > 0 ? (
               <ResourceChoices
                 ids={logsChannelIds}
                 selected={[draft.logs.channelId.trim()]}
@@ -193,24 +173,9 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
                 channels={channelMap}
                 toggle={selectLogsDefaultChannel}
               />
+            ) : (
+              <p className="dash-caption">Nenhum canal disponível. Atualize o painel.</p>
             )}
-
-            <div className="dash-max-xs">
-              <AceFieldGroup name="logs-default-channel">
-                <AceFieldLabel>ID manual do canal (opcional)</AceFieldLabel>
-                <AceInput
-                  value={draft.logs.channelId}
-                  onValueChange={(value) => {
-                    clearTestFeedback();
-                    setDraft((prev) => ({
-                      ...prev,
-                      logs: { ...prev.logs, channelId: value },
-                    }));
-                  }}
-                  placeholder="ID numérico do canal"
-                />
-              </AceFieldGroup>
-            </div>
           </div>
 
           <div className="dash-stack dash-gap-25">
@@ -295,16 +260,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
                               placeholder="Selecionar canal"
                             />
                           ) : (
-                            <div className="dash-max-xs">
-                              <AceInput
-                                aria-label={`Canal dedicado para ${cat.label}`}
-                                value={currentOverride}
-                                onValueChange={(val) =>
-                                  setLogCategoryChannel(cat.id, val.trim())
-                                }
-                                placeholder="ID numérico do canal"
-                              />
-                            </div>
+                            <p className="dash-caption">Nenhum canal disponível.</p>
                           )}
                         </div>
                       );
@@ -326,7 +282,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
               </span>
             </div>
 
-            {logsIgnoredIds.length > 0 && (
+            {logsIgnoredIds.length > 0 ? (
               <ResourceChoices
                 ids={logsIgnoredIds}
                 selected={draft.logs.ignoredChannels}
@@ -335,30 +291,8 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
                 toggle={toggleIgnoredLogChannel}
                 limit={30}
               />
-            )}
-
-            <div className="dash-input-row">
-              <AceInput
-                aria-label="Adicionar canal ignorado por ID numérico"
-                value={customIgnoredChannel}
-                onValueChange={(val) => {
-                  setCustomIgnoredChannel(val);
-                  if (inputHint) setInputHint(null);
-                }}
-                placeholder="Ignorar por ID do canal"
-              />
-              <AceButton
-                variant="outline"
-                size="sm"
-                onClick={addCustomIgnoredChannel}
-              >
-                Adicionar
-              </AceButton>
-            </div>
-            {inputHint && (
-              <p role="alert" className="dash-hint dash-hint-error">
-                {inputHint}
-              </p>
+            ) : (
+              <p className="dash-caption">Nenhum canal disponível. Atualize o painel.</p>
             )}
           </div>
 
