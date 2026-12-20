@@ -211,7 +211,7 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
       >
         {chosen.length === 1 && marker(chosen[0])}
         <span>{selectionLabel}</span>
-        {limit && <small>{chosen.length}/{limit}</small>}
+        {limit && <small> {chosen.length}/{limit}</small>}
         <ChevronDown size={16} />
       </button>
       {open && container && createPortal(

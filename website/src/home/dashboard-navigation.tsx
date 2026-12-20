@@ -95,8 +95,8 @@ export function DashboardNavigation({ guild, guilds, current, invite, live }: {
     <button className="dash-picker" aria-haspopup="dialog" onClick={() => {
       close();
       picker.current?.showModal();
-    }} aria-label={`Trocar servidor, atual ${guild.name}`}>
-      <AceAvatar src={guild.iconUrl ?? undefined} name={guild.name} size="sm" />
+    }} title={`Trocar servidor, atual ${guild.name}`}>
+      <span aria-hidden="true"><AceAvatar src={guild.iconUrl ?? undefined} name={guild.name} size="sm" /></span>
       <span>{guild.name}</span>
       <ChevronsUpDown size={16} />
     </button>
