@@ -154,7 +154,6 @@ export default defineConfig({
         }
         return;
       }
-      if (message.guildId && !mentioned && message.referencedMessage?.author?.id !== me.id) return;
       await handleAiMessage(message, bot, { commandPrefix: p });
     });
 

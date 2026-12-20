@@ -239,6 +239,7 @@ export type AiMessageLike = {
 };
 
 export type AiBotLike = {
+  readonly isOwner?: (id: string) => boolean;
   readonly client: {
     readonly user?: { readonly id: string } | null;
   };

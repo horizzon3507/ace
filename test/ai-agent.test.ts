@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { socialTrigger, noteConversation } from '../src/ai/social.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { MemoryStore, SDK } from 'yuzuha';
 
@@ -858,6 +859,55 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(noCreds.replies.length, 0);
 
     assert.equal(calls.length, 0);
+  });
+
+  it('responde à sequência do Canary sem inventar a identidade do modelo', async () => {
+    const bot = makeBot({ owners: ['user-1'] });
+    const { fetchImpl, calls } = createFetchRecorder(call => {
+      const body = JSON.parse(call.bodyText);
+      const classifier = body.messages[0].content.includes('Responda apenas SIM');
+      return jsonResponse(completionJson({ content: classifier ? 'NAO' : 'baseado em llama 3.1' }));
+    });
+    const run = async (content: string, reply = false) => {
+      const msg = makeMessage({ content, ...(reply ? { referencedMessage: {
+        author: { id: BOT_ID }, content: 'oi!', id: 'previous',
+      } } : {}) });
+      await handleAiMessage(msg.message, bot, { env: makeEnv(), fetchImpl });
+      return msg.replies[0]?.payload;
+    };
+    assert.ok(await run(`<@${BOT_ID}> como vai`));
+    const followup = await run('qual modelo vc usa?');
+    const model = JSON.parse(calls.at(-1)!.bodyText).model;
+    assert.equal(followup, `nesta resposta, estou usando \`${model}\`.`);
+    assert.ok(await run('HEIN ACE'));
+    const reply = await run('qual modelo vc usa', true);
+    assert.equal(reply, `nesta resposta, estou usando \`${JSON.parse(calls.at(-1)!.bodyText).model}\`.`);
+  });
+
+  it('classifica citação e continuação antes do working, usando o turno anterior', async () => {
+    const { fetchImpl, calls } = createFetchRecorder((_, i) =>
+      jsonResponse(completionJson({ content: ['NAO', 'Use Bun.', 'SIM', 'Sim, funciona.'][i]! })));
+    const bot = makeBot({ owners: ['user-1'] });
+    const options = { env: makeEnv(), fetchImpl };
+    const ignored = makeMessage({ content: 'ontem o Ace respondeu isso' });
+    assert.equal(await handleAiMessage(ignored.message, bot, options), false);
+    assert.equal(ignored.getTypingCount(), 0);
+    assert.equal(ignored.replies.length, 0);
+    const direct = makeMessage({ content: 'Ace, qual runtime?' });
+    assert.ok(await handleAiMessage(direct.message, bot, options));
+    const follow = makeMessage({ content: 'funciona no linux?' });
+    assert.ok(await handleAiMessage(follow.message, bot, options));
+    assert.match(calls[2]!.bodyText, /use bun/i);
+    assert.equal(calls.length, 4);
+  });
+
+  it('limita participação social', () => {
+    noteConversation('a', 100);
+    assert.equal(socialTrigger('e agora?', 'a', 101, {}), 'followup');
+    assert.equal(socialTrigger('e agora?', 'b', 101, {}), null);
+    assert.equal(socialTrigger('e agora?', 'a', 60100, {}), null);
+    assert.equal(socialTrigger('alguém sabe disso?', 'b', 101, {}), null);
+    assert.equal(socialTrigger('alguém sabe disso?', 'b', 101, { ACE_AI_INTERJECT_ENABLED: '1' }), 'interject');
   });
 
   it('responde a menção com texto, reply em mensagem do agente e DM (respeitando ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY)', async () => {

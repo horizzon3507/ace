@@ -6,6 +6,7 @@ import { prefix } from '../prefix.js';
 import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
 import { loadAiConfig } from './config.js';
 import { formatSourcesFooter, safeReply, sendAgentReply } from './delivery.js';
+import { asksModel, noteConversation, personality, shouldAnswer, socialTrigger } from './social.js';
 import {
   extractFirstUrl,
   extractSimpleMarketSymbol,
@@ -54,7 +55,7 @@ import { guildBeta } from '../guild-beta.js';
 export { splitReplyChunks } from './delivery.js';
 export { tryFastCalculate } from './fast-path.js';
 
-export type AiTrigger = 'mention' | 'reply' | 'dm';
+export type AiTrigger = 'mention' | 'reply' | 'dm' | 'name' | 'followup' | 'interject';
 
 export type ExtractedAiPrompt = {
   readonly prompt: string;
@@ -182,18 +183,23 @@ export async function handleAiMessage(
   if (message.author.id === selfId) return false;
 
   const guildId = message.guildId ?? message.guildID ?? null;
-  if (guildId && !(await guildBeta(guildId))) return false;
-  if (guildId && message.referencedMessage?.author?.id !== selfId && !message.content?.includes('<@')) return false;
-
   const commandPrefix = options?.commandPrefix ?? prefix();
-  const extracted = extractAiPrompt(message, selfId, commandPrefix);
+  const env = options?.env ?? process.env;
+  const key = JSON.stringify([selfId, guildId, message.channelId ?? message.channelID, message.author.id]);
+  const text = message.content?.trim() ?? '';
+  const explicit = extractAiPrompt(message, selfId, commandPrefix);
+  const trigger = !explicit && guildId && !message.author.bot && !message.referencedMessage &&
+    !text.includes('<@') && !message.mentions?.some(() => true) && !(commandPrefix && text.startsWith(commandPrefix))
+    ? socialTrigger(text, key, (options?.now ?? Date.now)(), env) : null;
+  const extracted = explicit ?? (trigger ? { prompt: text, trigger } : null);
   if (!extracted) return false;
+  if (guildId && !(await guildBeta(guildId))) return false;
 
   const config = loadAiConfig(options?.env);
   if (!config.enabled) return false;
   if (!guildId && !config.allowDms) return false;
 
-  const isOwner = Boolean(bot.owners?.includes(message.author.id));
+  const isOwner = bot.isOwner?.(message.author.id) ?? Boolean(bot.owners?.includes(message.author.id));
   if (config.ownersOnly && !isOwner) return false;
 
   const channelId =
@@ -217,6 +223,7 @@ export async function handleAiMessage(
       ? { ...config, userCooldownMs: guildCfg.cooldownSec * 1_000 }
       : config;
   const memoryEnabled = guildCfg?.memory !== false;
+  if (!memoryEnabled && trigger === 'followup') return false;
   const canvasAllowed = guildCfg?.canvas !== false;
   const webAllowed = guildCfg?.web !== false;
 
@@ -237,6 +244,7 @@ export async function handleAiMessage(
     maxConcurrentAuthors: effectiveConfig.maxConcurrentAuthors,
   });
   if (!admission.admitted) {
+    if (trigger) return false;
     const notice =
       admission.reason === 'flood'
         ? `${emoji.unhappy} calma aí, já tô respondendo tua última mensagem...`
@@ -261,6 +269,7 @@ export async function handleAiMessage(
   });
   if (!rateLimit.allowed) {
     releaseSlot();
+    if (trigger) return false;
     const secs = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 1_000));
     const notice =
       rateLimit.scope === 'guild'
@@ -275,6 +284,13 @@ export async function handleAiMessage(
   const turnStartedAt = performance.now();
 
   try {
+    const pool = getSharedPool(config, {
+      ...(options?.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      ...(options?.now ? { now: options.now } : {}),
+      onWarn: logAiWarn,
+    });
+    if (trigger && !await shouldAnswer(pool, config, trigger, key, text,
+      env.ACE_AI_SOCIAL_CLASSIFIER_ENABLED !== '0')) return false;
     if (typeof message.channel?.sendTyping === 'function') {
       const triggerTyping = (): void => {
         void message.channel?.sendTyping?.().catch(() => {});
@@ -296,13 +312,10 @@ export async function handleAiMessage(
       message.referencedMessage?.author?.username?.trim() ||
       null;
 
-    const pool = getSharedPool(config, {
-      ...(options?.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-      ...(options?.now ? { now: options.now } : {}),
-      onWarn: logAiWarn,
-    });
     const remember = (assistantText: string): void => {
       if (!memoryEnabled) return;
+      if (guildId && !message.author.bot) noteConversation(key, nowFn(),
+        `Usuário: ${extracted.prompt.slice(0, 200)}\nAce: ${assistantText.slice(0, 360)}`);
       try {
         recordTurnAndMaybeCompact({
           channelId,
@@ -410,7 +423,7 @@ export async function handleAiMessage(
       authorName,
     });
 
-    const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt }];
+    const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt + personality(extracted.trigger, env) }];
     if (prefetched) messages.push({ role: 'system', content: prefetched.content });
     messages.push(...conversation.historyMessages);
 
@@ -434,7 +447,9 @@ export async function handleAiMessage(
     if (prefetched) allToolTimings.push({ name: prefetched.name, ms: prefetched.ms, ok: true });
     allToolTimings.push(...loopResult.toolTimings);
 
-    const parsedMemos = parseMemos(loopResult.finalText);
+    const parsedMemos = parseMemos(asksModel(extracted.prompt)
+      ? `nesta resposta, estou usando \`${loopResult.lastModel}\`.`
+      : loopResult.finalText);
     if (memoryEnabled && parsedMemos.memos.length > 0) {
       void saveParsedMemos(message.author.id, guildId, parsedMemos.memos).catch(() => {});
     }
