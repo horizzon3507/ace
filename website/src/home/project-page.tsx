@@ -1,4 +1,5 @@
 import { ACE_META } from "@/data/ace";
+import { aceBrandHex } from "@/brand/ace-brand";
 import { ACE_COMMANDS } from "@/data/commands";
 import "./pages.css";
 import { routeHref } from "@/lib/router";
@@ -311,7 +312,7 @@ npm run dev`}</code>
                 aria-hidden="true"
               />
               <span className="swatch-name">Ace Canary</span>
-              <span className="swatch-hex">#F5841F</span>
+              <span className="swatch-hex">{aceBrandHex.canary.toUpperCase()}</span>
             </div>
           </div>
 

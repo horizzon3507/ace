@@ -10,9 +10,12 @@
   --ace-online-text: #1f9e60;
   --ace-error: #e53e3e;
   --ace-unstable: #8c919a;
-  --ace-canary: #f5841f;
-  --ace-canary-deep: #a94a0c;
-  --ace-canary-light: #f9c697;
+  --ace-canary: #165df5;
+  --ace-canary-deep: #0e4cd8;
+  --ace-canary-light: #e3edff;
+  --ace-canary-deprecated: #f5841f;
+  --ace-warning: #f5841f;
+  --ace-warning-light: #f9c697;
 
   --ace-electric: #165df5;
 
@@ -29,7 +32,7 @@
 
   --ace-grad-blue: linear-gradient(225deg, #ecf2fd 0%, #165df5 100%);
   --ace-grad-light: linear-gradient(225deg, #ffffff 0%, #cfddf5 100%);
-  --ace-grad-canary: linear-gradient(225deg, #fff3e9 0%, #f5841f 100%);
+  --ace-grad-canary: linear-gradient(225deg, #ecf2fd 0%, #165df5 100%);
 }
 
 [data-theme="dark"] {

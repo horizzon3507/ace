@@ -1,6 +1,6 @@
 # Casos de uso
 
-Escolha a superfície e a peça antes de produzir. A regra que atravessa todos os casos: **o personagem mantém a cor da marca/estado; a interface usa Electric como acento; Canary e as cores de estado são específicas e nunca protagonistas**.
+Escolha a superfície e a peça antes de produzir. A regra que atravessa todos os casos: **o personagem mantém a cor da marca/estado; a interface usa Electric como acento; o novo Canary usa Electric no próprio perfil e nas suas peças; cores de estado ficam no próprio estado**.
 
 **Dither/halftone:** só nas páginas editoriais do site (home, projetos, security, contribuições, termos e afins). Nunca em `uitests`, docs, dashboard e outras páginas técnicas.
 
@@ -39,7 +39,7 @@ Pertencem à skill `ace-website`: Electric como acento do site/docs/dashboard/co
 
 - Banner 1000 × 500: chamada 56–64 px (700), apoio 24–28 px (500); evite texto abaixo de 20 px.
 - Anúncios e peças de destaque: protagonistas são Electric, Ace Blue e o branco de complemento. Canary e cores de estado só aparecem quando o anúncio é sobre aquele canal/estado.
-- Rosto do bot: Ace Blue; perfil do canary: Canary (específico do canal).
+- Rosto do bot: Ace Blue; perfil do novo canary: Electric (específico do canal).
 - Slide/apresentação: display 48/56 px, título 32/40 px, subtítulo 24/32 px, corpo 16/24 px.
 - Papel de parede ou capa: aceita a paleta complementar (roxo, rosa, laranja, verde-água, índigo, âmbar) em formas, nunca no Ace padrão.
 - Gradientes sempre diagonais (canto superior direito mais claro → inferior esquerdo mais escuro).
@@ -52,4 +52,4 @@ Pertencem à skill `ace-website`: Electric como acento do site/docs/dashboard/co
 
 ## Quando recusar ou propor alternativa
 
-Se o pedido exigir boca, sobrancelha, lágrima, olhos de outra cor, sombra ou brilho na esfera, ou texto sobre a esfera, explique a regra e proponha o equivalente mais próximo (por exemplo, tristeza com cápsulas inclinadas para fora em vez de lágrima). Se o pedido usar Electric na esfera do Ace, proponha Electric só na UI e a esfera em Ace Blue.
+Se o pedido exigir boca, sobrancelha, lágrima, olhos de outra cor, sombra ou brilho na esfera, ou texto sobre a esfera, explique a regra e proponha o equivalente mais próximo (por exemplo, tristeza com cápsulas inclinadas para fora em vez de lágrima). Electric na esfera é oficial para o novo Ace Canary. Não acrescente anéis, brilho, contorno ou efeitos não pedidos.

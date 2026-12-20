@@ -1052,7 +1052,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Manual de marca",
     group: "Projeto",
     summary:
-      "Resumo oficial de BRAND.md: geometria da esfera, paleta Ace Blue e Canary Orange, tipografia, voz e onde ficam os assets.",
+      "Resumo oficial de BRAND.md: geometria da esfera, Ace Blue, novo Canary Electric e legado laranja deprecated, tipografia, voz e assets.",
     related: ["inicio", "agente-ia"],
     sections: [
       {
@@ -1060,13 +1060,13 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "Regras do símbolo",
         paragraphs: [
           "O Ace é uma esfera chapada com dois olhos e sem boca. Toda a expressividade vem dos olhos, que permanecem sempre em Ace Eye (#F1F1F1).",
-          "A variante Ace Canary troca apenas a família azul por Canary Orange (#F5841F), mantendo as cores de estado idênticas.",
+          "O novo Ace Canary troca apenas a família azul por Electric (#165DF5), mantendo olhos, neutros e estados idênticos. Canary Orange (#F5841F) é deprecated e permanece no kit histórico.",
         ],
         bullets: [
           "Esfera inteira, sem boca, sem contorno, sem sombra e sem degradê na marca.",
           "A cor da esfera indica o estado: azul é o Ace padrão; verde, vermelho e cinza são online, erro e instável.",
-          "Electric (#165DF5) é a cor da interface (site, docs, dashboard e componentes); Ace Blue (#648DE5) é a do personagem, bot, embeds, emojis, arte, motion e vídeo.",
-          "Canary, Online, Error e Unstable são cores específicas: só no próprio cenário, nunca protagonistas de anúncios nem do rosto do bot.",
+          "Electric (#165DF5) é o acento da interface e a cor da esfera do novo Ace Canary; Ace Blue (#648DE5) permanece a cor do Ace padrão.",
+          "Canary só aparece no seu canal, perfil e peças; Online, Error e Unstable só no próprio estado. O tema da interface não muda a cor da esfera.",
           "No código do bot, importe tokens de src/brand.ts em vez de escrever hex manualmente.",
         ],
       },
@@ -1081,7 +1081,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
           headers: ["Uso", "Nome", "Hex"],
           rows: [
             ["Ace padrão", "Ace Blue", "#648DE5"],
-            ["Ace Canary", "Canary Orange", "#F5841F"],
+            ["Ace Canary", "Canary Electric", "#165DF5"],
+            ["Canary legado (deprecated)", "Canary Orange", "#F5841F"],
             ["Olhos", "Ace Eye", "#F1F1F1"],
             ["Fundo escuro e texto", "Ink", "#171717"],
             ["Online", "Online", "#34B878"],
@@ -1115,14 +1116,15 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "assets",
         heading: "Assets e manual completo",
         paragraphs: [
-          "O resumo fica em BRAND.md. O manual completo está em brand/kit/01-guia/ace-manual-de-marca.pdf, com a variante laranja em brand/kit/canary/01-guia/ace-canary-manual-de-marca.pdf.",
+          "O resumo fica em BRAND.md. O manual padrão está em brand/kit/01-guia/ace-manual-de-marca.pdf e o novo Canary em brand/kit/canary-electric/01-guia/ace-canary-manual-de-marca.pdf. O PDF de brand/kit/canary/ é laranja legado, deprecated.",
         ],
         bullets: [
           "brand/kit/02-logo/: logo em SVG e PNG.",
           "brand/kit/03-cores/: paleta e tokens em CSS, JSON, TXT e PNG.",
           "brand/kit/04-expressoes/: as 11 expressões.",
           "brand/kit/08-emojis/: emojis 512×512 para o Fluxer.",
-          "brand/kit/canary/: o mesmo kit na variante Ace Canary.",
+          "brand/kit/canary-electric/: novo Ace Canary, avatar 512×512 e banners Discord 1500×600.",
+          "brand/kit/canary/: Canary Orange deprecated; arquivos históricos preservados.",
         ],
       },
     ],

@@ -1,13 +1,13 @@
 ---
 name: ace-bot
-description: Sistema de marca do Ace para o bot e o personagem: esfera Ace Blue, olhos Ace Eye, Canary e estados específicos, tipografia, 11 expressões, criação e animação de expressões, movimento, vídeo sincronizado, embeds, emojis do Fluxer e ferramentas oficiais de renderização.
+description: Sistema de marca do Ace para o bot e o personagem: esfera Ace Blue, olhos Ace Eye, Canary Electric, legado laranja deprecated e estados específicos, tipografia, 11 expressões, criação e animação de expressões, movimento, vídeo sincronizado, embeds, emojis do Fluxer e ferramentas oficiais de renderização.
 ---
 
 # Marca do Ace — bot e personagem
 
 O Ace é uma esfera chapada com dois olhos e sem boca. Toda a expressividade vem dos olhos. Esta skill cobre o **bot e o personagem**: esfera, embeds, emojis do Fluxer, arte, motion, vídeo e expressões.
 
-A interface do site, docs, dashboard e componentes pertence à skill irmã **`ace-website`** (Electric como acento, Ace Blue como personagem, branco de complemento). Aqui os principais são **Ace Blue** (personagem) e **Ace Eye** (olhos/contraste); **Ink** é apoio. **Canary, Online, Error e Unstable são cores específicas**: aparecem só no seu cenário (canal canary, perfil do canary, status, embed de erro/instabilidade) e nunca são protagonistas de anúncios nem do rosto do bot.
+A interface do site, docs, dashboard e componentes pertence à skill irmã **`ace-website`** (Electric como acento, Ace Blue como personagem, branco de complemento). Aqui os principais são **Ace Blue** (personagem) e **Ace Eye** (olhos/contraste); **Ink** é apoio. **Canary, Online, Error e Unstable são cores específicas**: aparecem só no seu cenário (canal canary, perfil do canary, status, embed de erro/instabilidade) e não substituem o Ace padrão; o perfil e as peças do novo Canary usam Electric.
 
 **Dither/halftone:** pertencem às páginas editoriais do site, não ao bot nem à arte do personagem. Páginas técnicas — `uitests`, docs, dashboard etc. — são limpas.
 
@@ -38,10 +38,10 @@ Estas regras existem para o Ace continuar reconhecível em qualquer tamanho e em
 1. **Forma:** esfera inteira, sem boca. Nenhum contorno, sombra, degradê ou brilho dentro da esfera. A sensação de volume vem somente da perspectiva dos olhos sobre a esfera.
 2. **Olhos com uma única cor, padronizada:** Ace Eye `#F1F1F1`, em todas as expressões, cores e estados. Nunca use olhos pretos, coloridos ou com contorno.
 3. **A cor da esfera indica o estado.** Azul `#648DE5` é o Ace padrão; verde `#34B878`, vermelho `#E53E3E` e cinza `#8C919A` indicam online, erro e instável.
-4. **Ace Canary** é a variante laranja: apenas as cores da família azul são trocadas por laranja (`#F5841F`). As cores de estado, olhos e neutros permanecem iguais. Canary é cor **específica** de canal, nunca padrão nem protagonista de anúncio.
+4. **Ace Canary** usa Electric `#165DF5`, substituindo somente a família azul. Estados, olhos e neutros permanecem iguais. Ace Blue continua sendo o padrão. Canary Orange `#F5841F` é deprecated e fica apenas no kit histórico.
 5. **No mesmo desenho, o Ace central e os Aces das faixas laterais usam a mesma cor de estado.**
-6. **Electric é só interface.** Botões, foco, CTA e links de ação usam `--ace-accent` (Electric `#165DF5`, ou `#2B78FF` no escuro). A esfera do Ace nunca fica Electric.
-7. **Cores específicas nunca são protagonistas.** Canary, Online, Error e Unstable só aparecem no seu cenário (canal/perfil canary, status, embed de erro/instabilidade). O rosto do bot é Ace Blue; anúncios usam Electric, Ace Blue e o branco de complemento.
+6. **Electric também é Ace Canary.** Botões, foco, CTA e links usam `--ace-accent` (Electric `#165DF5`, ou `#2B78FF` no escuro); a esfera do novo Canary usa `#165DF5`, sem variar com o tema.
+7. **Respeite o contexto.** O bot padrão usa Ace Blue; o novo Canary usa Electric no seu perfil e nas suas peças. Online, Error e Unstable só aparecem no próprio estado. Anúncios gerais usam Electric, Ace Blue e o branco de complemento.
 8. **Dither/halftone só em página editorial do site.** Home, projetos, security, contribuições e termos podem usar; `uitests`, docs, dashboard e outras páginas técnicas são limpas.
 9. **Texto formal e profissional** em manuais, guias e documentos: sem gírias nem apelidos. Use "faixas laterais", não termos coloquiais. Português do Brasil, com acentuação correta.
 10. **Nunca coloque texto sobre a esfera do Ace.** Texto ao lado, em Ink ou Ace Eye sobre o fundo.
@@ -51,7 +51,8 @@ Estas regras existem para o Ace continuar reconhecível em qualquer tamanho e em
 | Uso | Nome | Hex |
 |---|---|---|
 | Ace padrão | Ace Blue | `#648DE5` |
-| Ace Canary | Canary Orange | `#F5841F` |
+| Ace Canary | Canary Electric | `#165DF5` |
+| Canary legado (deprecated) | Canary Orange | `#F5841F` |
 | Olhos (sempre) | Ace Eye | `#F1F1F1` |
 | Fundo escuro e texto | Ink | `#171717` |
 | Fundo claro | White | `#FFFFFF` |
@@ -66,7 +67,7 @@ Paleta completa, Canary, extras, gradientes e contraste: `references/colors.md`.
 ## Casos de uso
 
 - **Bot no Fluxer:** avatar, banners, emojis, stickers, mensagens e embeds, status online/erro/instável, comandos. Use a expressão pelo significado e a cor pelo estado. Detalhes em `references/use-cases.md` e `references/fluxer.md`.
-- **Site e painel (Ace UI):** pertencem à skill `ace-website`. Electric é o acento da UI; a esfera do Ace é sempre Ace Blue. Use os componentes e tokens de `website/src/brand/`, nunca hex manual; o Estúdio fica no manual de marca (`#/docs/marca`, seção Estúdio).
+- **Site e painel (Ace UI):** pertencem à skill `ace-website`. Electric é o acento da UI; a esfera do Ace padrão é Ace Blue; a do novo Canary é Electric. Use os componentes e tokens de `website/src/brand/`, nunca hex manual; o Estúdio fica no manual de marca (`#/docs/marca`, seção Estúdio).
 - **Documentos e manuais:** Geist, capitalização de frase, tom formal, contraste AA, Ace à esquerda do texto. Detalhes em `references/typography.md` e `references/use-cases.md`.
 - **Peças gráficas e vídeo:** banners 1000 × 500, folhas de expressão, GIF/APNG, vídeos sincronizados à música. Detalhes em `references/use-cases.md`, `references/states-and-motion.md` e `references/motion-video-*.md`.
 - **Expressões novas ou animadas:** método, primitivas, animação e validação em `references/expression-*.md`; ferramentas em `scripts/`.
@@ -79,7 +80,7 @@ Paleta completa, Canary, extras, gradientes e contraste: `references/colors.md`.
    ```bash
    python scripts/render_ace.py --expr normal --color "#648DE5" --size 512 --out ace.png
    python scripts/render_ace.py --expr instavel --color "#8C919A" --bg "#171717" --out ace-instavel.png
-   python scripts/render_ace.py --sheet --color "#F5841F" --out folha-canary.png
+   python scripts/render_ace.py --sheet --color "#165DF5" --out folha-canary.png
    ```
    Ele desenha os olhos sobre a esfera, com a geometria exata do kit. Em animações, importe `render_ace.draw_ace` e varie `gaze` e a expressão quadro a quadro. Os PNGs prontos ficam em `assets/kit/04-expressoes/`.
 4. **Aplique tipografia e layout** conforme `references/typography.md` (Geist; sentence case; contrastes). Em documentos, o Ace fica à esquerda do texto.
@@ -108,7 +109,7 @@ Specs e modelos: `assets/specs/expressions.json`, `assets/specs/animations/`, `a
 
 - Os olhos estão em `#F1F1F1` e a esfera inteira aparece, sem corte indevido?
 - Não há boca, contorno, sombra, brilho ou degradê na esfera?
-- A cor da esfera corresponde ao estado (e ao Canary, se for o caso)? A esfera continua Ace Blue mesmo quando a UI usa Electric?
+- A cor corresponde ao contexto: Ace Blue no padrão, Electric no novo Canary, ou a cor do estado? Olhos e estados permanecem inalterados?
 - Texto em Geist (ou alternativa documentada), em capitalização de frase, com contraste adequado?
 - Texto ao lado do Ace, nunca sobre a esfera?
 - A peça cabe no tamanho e no peso exigidos (emoji: 512 × 512 px, 128 × 128 px recomendado)?
@@ -116,6 +117,8 @@ Specs e modelos: `assets/specs/expressions.json`, `assets/specs/animations/`, `a
 - Em vídeos: BPM e drop medidos, sem strobo, largura e altura pares?
 - Linguagem formal e sem gírias em qualquer texto de manual ou documento?
 - Em código: tokens de `assets/tokens.json` via espelhos (`src/brand.ts`, `var(--ace-*)`), sem hex manual?
+
+- Identidade ativa e legado: `references/canary.md` (novo Canary Electric; laranja deprecated).
 
 ## Referências (leia só o que for necessário)
 

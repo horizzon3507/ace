@@ -26,7 +26,7 @@ Meia batida (`--gap-beats`). Fundo escuro, esfera na cor do fundo e só os olhos
 Uma batida: o Ace diminui 30%, troca para `normal` após 60% e escurece até o fundo escuro.
 
 ## Variações úteis
-- Canary: `--color "#F5841F"` (e `--light "#FFF1E6"` para o fundo claro).
+- Canary Electric: `--color "#165DF5"` (e `--light "#ECF2FD"` para o fundo claro).
 - Vertical (1080×1920): os minis continuam cobrindo o quadro; o Ace central usa `U = largura`.
 - Cena limpa: `--no-minis` deixa só o Ace, anéis e fundo.
 - Outra sequência de expressões: edite as listas `seq` e `mini_expr` em `scripts/render_video.py`. Use só expressões do kit.

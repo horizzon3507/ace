@@ -4,6 +4,7 @@ import PDFDocument from "pdfkit";
 
 const root = new URL("../../", import.meta.url).pathname;
 const source = readFileSync(join(root, "brand/docs/manual-de-marca.md"), "utf8");
+const tokens = JSON.parse(readFileSync(join(root, "brand/tokens.json"), "utf8"));
 
 const SANS = "/usr/share/fonts/liberation/LiberationSans-Regular.ttf";
 const SANS_BOLD = "/usr/share/fonts/liberation/LiberationSans-Bold.ttf";
@@ -131,10 +132,10 @@ function build(target, accent, label, logo, sheet) {
 }
 
 const mainLogo = join(root, "brand/kit/02-logo/ace-logo-transparente-1024.png");
-const canaryLogo = join(root, "brand/kit/canary/02-logo/ace-logo-transparente-1024.png");
+const canaryLogo = join(root, "brand/kit/canary-electric/02-logo/ace-logo-transparente-1024.png");
 const mainSheet = join(root, "brand/kit/04-expressoes/ace-expressoes-folha.png");
-const canarySheet = join(root, "brand/kit/canary/04-expressoes/ace-expressoes-folha.png");
+const canarySheet = join(root, "brand/kit/canary-electric/04-expressoes/ace-expressoes-folha.png");
 
-build(join(root, "brand/kit/01-guia/ace-manual-de-marca.pdf"), "#648DE5", "Ace", mainLogo, mainSheet);
-build(join(root, "brand/kit/canary/01-guia/ace-canary-manual-de-marca.pdf"), "#F5841F", "Ace Canary", canaryLogo, canarySheet);
+build(join(root, "brand/kit/01-guia/ace-manual-de-marca.pdf"), tokens.character.core.aceBlue.hex, "Ace", mainLogo, mainSheet);
+build(join(root, "brand/kit/canary-electric/01-guia/ace-canary-manual-de-marca.pdf"), tokens.character.canary.canary.hex, "Ace Canary Electric", canaryLogo, canarySheet);
 console.log("manuais gerados");
