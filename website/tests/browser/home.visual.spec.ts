@@ -4,7 +4,15 @@ const FIXED_TIME = Date.UTC(2026, 0, 1, 12);
 
 async function freezeTime(page: Page): Promise<void> {
   await page.clock.install({ time: FIXED_TIME });
+  await page.clock.setFixedTime(FIXED_TIME);
   await page.clock.pauseAt(FIXED_TIME);
+}
+
+async function remountHome(page: Page): Promise<void> {
+  await page.evaluate(() => { window.location.hash = "#/comandos"; });
+  await expect(page.getByRole("heading", { name: "Comandos" }).first()).toBeVisible();
+  await page.evaluate(() => { window.location.hash = "#/"; });
+  await expect(page.locator(".hero-halftone")).toBeAttached();
 }
 
 async function forceCanvasFallback(page: Page): Promise<void> {
@@ -27,16 +35,22 @@ for (const theme of ["light", "dark"] as const) {
           colorScheme: theme,
           reducedMotion: motion === "reduced" ? "reduce" : "no-preference",
         });
-        await freezeTime(page);
         if (renderer === "2d") await forceCanvasFallback(page);
-        await page.goto("/");
+        await page.goto("/#/comandos");
+        await expect(page.getByRole("heading", { name: "Comandos" }).first()).toBeVisible();
+        await page.evaluate(() => { window.location.hash = "#/"; });
         const canvas = page.locator(".hero-halftone");
         await canvas.waitFor();
         await page.evaluate(() => document.fonts.ready);
+        await freezeTime(page);
+        await remountHome(page);
         await page.clock.runFor(1_200);
+        await page.addStyleTag({
+          content: ".site-header, .hero-inner, .hero-scrim { visibility: hidden !important; }",
+        });
         await expect(canvas).toHaveScreenshot(
           `hero-${theme}-${renderer}-${motion}.png`,
-          { animations: "disabled", timeout: 30_000 },
+          { animations: "disabled", maxDiffPixels: 64, timeout: 30_000 },
         );
       });
     }

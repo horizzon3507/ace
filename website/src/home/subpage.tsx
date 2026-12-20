@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { DitherBand, type DitherBandVariant } from "./dither-band";
 import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
+import "./shared-page.css";
 
 export { ArrowUpRightIcon } from "./icons";
 

@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import "./pages.css";
+import "./shared-page.css";
 import { aceBrandHex } from "@/brand/ace-brand";
 import {
   AceButton,

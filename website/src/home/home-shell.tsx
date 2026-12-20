@@ -6,13 +6,13 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import "./home.css";
-import "./dashboard.css";
+import "./shell.css";
+import "./dashboard-shell.css";
 import type { DashboardHeaderSession } from "@/lib/dashboard-session";
 import { ACE_META } from "@/data/ace";
 import type { DocGroupId } from "@/data/docs";
 import { routeHref, type RouteId } from "@/lib/router";
-import { AceIdleSvg } from "./ace-studio";
+import { AceStaticSvg } from "./ace-static";
 import { HomeThemeContext } from "./home-theme";
 import { ArrowUpRightIcon } from "./icons";
 import { ArrowLeft } from "./ui-icons";
@@ -223,7 +223,7 @@ function BrandLockup({
       onPointerEnter={blink}
       onFocus={blink}
     >
-      <AceIdleSvg size={size} className={iconClassName} still blink={false} blinkAt={blinkAt} />
+      <AceStaticSvg size={size} className={iconClassName} blinkAt={blinkAt} />
       <span className="brand-word" aria-hidden="true"><span>A</span><span>c</span><span>e</span></span>
     </a>
   );
@@ -711,11 +711,9 @@ export function HomeShell({
                       onPointerEnter={() => setFooterBlinkAt(performance.now())}
                       onFocus={() => setFooterBlinkAt(performance.now())}
                     >
-                      <AceIdleSvg
+                      <AceStaticSvg
                         size={24}
                         className="footer-ace"
-                        still
-                        blink={false}
                         blinkAt={footerBlinkAt}
                       />
                       <b>Ace</b>

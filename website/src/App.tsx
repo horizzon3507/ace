@@ -4,7 +4,9 @@ import type { DashboardHeaderSession } from "@/lib/dashboard-session";
 import { HomeShell } from "@/home/home-shell";
 import { PageSkeleton } from "@/home/page-skeleton";
 import { useRoute } from "@/lib/router";
-import { HomePage } from "@/pages/home-page";
+const HomePage = lazy(() =>
+  import("@/pages/home-page").then((mod) => ({ default: mod.HomePage })),
+);
 
 const AgentPage = lazy(() =>
   import("@/pages/agent-page").then((mod) => ({ default: mod.AgentPage })),
@@ -106,13 +108,6 @@ export function App() {
     };
   }, [dark, themeMode]);
 
-  useEffect(() => {
-    if (route.page !== "home" || !route.anchor) return;
-    const element = document.getElementById(route.anchor);
-    if (!element) return;
-    element.scrollIntoView({ behavior: "auto", block: "start" });
-  }, [route]);
-
   const applyTheme = (next: "light" | "dark") => {
     setThemeMode(next);
     try {
@@ -161,7 +156,7 @@ export function App() {
   return (
     <HomeShell {...shell} activePage={route.page} dashboardSession={dashboardSession}>
       <Suspense fallback={loading}>
-        {route.page === "home" && <HomePage />}
+        {route.page === "home" && <HomePage anchor={route.anchor} />}
         {route.page === "commands" && <CommandsPage />}
         {route.page === "project" && <ProjectPage />}
         {route.page === "agent" && <AgentPage />}

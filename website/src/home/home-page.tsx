@@ -14,6 +14,8 @@ import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
 import { ArrowUpRightIcon } from "./icons";
 import { useReveal } from "./use-reveal";
+import "./home.css";
+import "./shared-page.css";
 
 type BandVariant = "fade-down" | "fade-up" | "ridge";
 
@@ -649,7 +651,11 @@ function FinalCta() {
   );
 }
 
-export function HomePage() {
+export function HomePage({ anchor = "" }: { readonly anchor?: string }) {
+  useEffect(() => {
+    if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior: "auto", block: "start" });
+  }, [anchor]);
+
   return (
     <main id="conteudo" tabIndex={-1}>
       <Hero />

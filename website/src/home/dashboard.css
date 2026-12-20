@@ -1,22 +1,4 @@
 .ace-home .dashboard-home-scope {
-  --bar: 64px;
-  --side: clamp(240px, 19vw, 272px);
-  --gutter: clamp(24px, 4vw, 72px);
-  --on-accent: #ffffff;
-  --side-bg: color-mix(in srgb, var(--surface) 70%, var(--page));
-  --accent-soft: var(--accent-wash);
-  --accent-ink: var(--accent-line);
-  min-height: 100dvh;
-  font-size: 14px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-
-  svg { flex: none; stroke-width: 1.8; }
-  button { font: inherit; }
-  h1, h2, strong { color: var(--fg); font-weight: 600; }
-  h1 { font-size: 30px; line-height: 1.25; letter-spacing: -.045em; }
-  h2 { font-size: 17px; letter-spacing: -.025em; }
-  p { color: var(--fg-2); }
   [data-slot="card-title"] { font-size: 16px; letter-spacing: -.02em; }
   [data-slot="button"], [data-slot="chip"] { font-size: 14px; font-weight: 500; }
   [data-slot="button"] { border-radius: 9px; }
@@ -48,69 +30,13 @@
   }
 }
 
-.dash-actions, .dash-account, .dash-picker, .dash-nav a, .dash-icon,
-.dash-top, .dash-drawer-head, .dash-title, .dash-chooser header, .dash-chooser a, .dash-directory a,
+.dash-picker, .dash-nav a,
+.dash-top, .dash-drawer-head, .dash-chooser header, .dash-chooser a, .dash-directory a,
 .dash-stats dt, .dash-row, .dash-row a, .dash-extra strong, .dash-extra > span, .dash-save {
   display: flex;
   align-items: center;
 }
 
-.dash-bar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  height: var(--bar);
-  padding-inline: 24px;
-  gap: 16px;
-  border-bottom: 1px solid var(--nav-glass-border);
-  background: var(--nav-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
-}
-
-.dash-bar-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
-
-.dash-layout {
-  display: grid;
-  grid-template-columns: var(--side) minmax(0, 1fr);
-  align-items: start;
-}
-.dash-layout:has(.dash-sidebar:empty) { grid-template-columns: minmax(0, 1fr); }
-
-.dash-sidebar {
-  position: sticky;
-  top: var(--bar);
-  height: calc(100dvh - var(--bar));
-  overflow-y: auto;
-  padding: 16px 12px;
-  border-right: 1px solid var(--line);
-  background: var(--surface);
-}
-.dash-sidebar:empty { display: none; }
-.ace-home .dash-bar .brand-word { font-size: 23px; }
-.dash-label { border-left: 1px solid var(--line-strong); padding-left: 16px; font-weight: 500; color: var(--fg-2); }
-.dash-actions { gap: 18px; font-size: 13px; }
-.dash-account { max-width: 160px; gap: 8px; }
-.dash-docs:hover { text-decoration: underline; }
-.dash-preview { color: var(--fg-2); border-left: 1px solid var(--line); padding-left: 18px; }
-.ace-home .dash-actions .dash-action {
-  padding: 8px 14px;
-  background: var(--ink);
-  color: var(--fg-inverse);
-  font-weight: 500;
-  border-radius: var(--radius-pill);
-  &:hover { background: var(--ink-hover); }
-}
-.dash-icon { justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-pill); flex: none; }
-.dash-icon:hover { background: var(--surface-2); }
-.dash-menu { display: none; }
-
-.dashboard-editor {
-  min-height: calc(100dvh - var(--bar));
-}
 .dash-top {
   display: flex;
   flex-direction: column;
@@ -314,17 +240,6 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
   }
 }
 
-.dashboard-content, .dash-frame {
-  width: 100%;
-  max-width: calc(1090px + 2 * var(--gutter));
-  min-width: 0;
-  padding: clamp(28px, 4vw, 54px) var(--gutter);
-  margin-inline: auto;
-}
-.dash-frame { max-width: 840px; }
-.dash-frame > [data-slot="card"] { max-width: 460px; margin: 6vh auto 0; }
-.dash-title { justify-content: space-between; gap: 12px; margin-bottom: 28px; }
-.ace-home .dash-title p { margin-top: 6px; color: var(--fg-3); }
 .dash-directory {
   display: grid;
   gap: 18px;
@@ -448,16 +363,7 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
 .dash-toast { position: fixed; right: 16px; top: calc(var(--bar) + 12px); max-width: calc(100% - 32px); }
 .dash-toast[role="alert"] { color: var(--danger-text); }
 
-@media (max-width: 1420px) {
-  .dash-label { display: none; }
-}
-@media (max-width: 1320px) {
-  .dash-account .nav-session-name, .dash-preview { display: none; }
-}
 @media (max-width: 1120px) {
-  .dash-layout { grid-template-columns: minmax(0, 1fr); }
-  .dash-sidebar { display: none; }
-  .dash-menu { display: flex; }
   .dash-drawer .dash-drawer-switcher { display: block; margin-bottom: 12px; }
   .dash-drawer-switcher .dash-picker { width: 100%; max-width: none; }
 }
@@ -471,19 +377,11 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
   }
 }
 @media (max-width: 900px) {
-  .ace-home .dashboard-home-scope { --bar: 56px; --gutter: 20px; }
-  .dash-bar { padding-inline: var(--gutter); gap: 10px; }
-  .dash-docs { display: none; }
-  .dash-menu { display: flex; }
-  .dash-actions { gap: 10px; }
-  .dash-preview { padding-left: 10px; }
   .dash-title { margin-bottom: 20px; }
   .dash-summary { gap: 24px; }
 }
 @media (max-width: 640px) {
   .ace-home .dashboard-home-scope {
-    --gutter: 16px;
-    h1 { font-size: 25px; }
     [data-slot="card"] { padding: 16px; }
     [data-slot="card-header"] > div:has([data-slot="switch"]) {
       flex-wrap: nowrap;
@@ -491,12 +389,6 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
     }
     [data-slot="segmented-item"] { padding-inline: 5px; font-size: 13px; }
   }
-  .dash-label, .dash-account .nav-session-name, .dash-action span, .dash-preview { display: none; }
-  .dash-bar { gap: 8px; padding-inline: var(--gutter); }
-  .dash-menu { width: 34px; height: 34px; }
-  .dash-bar .brand img,
-  .dash-bar .brand svg { width: 25px; height: 25px; }
-  .dash-actions { gap: 6px; font-size: 12px; }
   .dash-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding-block: 0;
