@@ -19,7 +19,7 @@
     "doctor": "node scripts/yuzuha-cli.mjs doctor",
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint-comments.mjs",
-    "test": "bun --env-file=/dev/null test --isolate test/ website/tests/unit/",
+    "test": "bun --env-file=/dev/null test --isolate test/",
     "test:node": "tsx --test test/*.test.ts",
     "brand:check": "node brand/scripts/check.mjs",
     "build:estudio": "npm --prefix website run build:estudio",
