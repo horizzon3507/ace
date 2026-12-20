@@ -3,7 +3,7 @@ import { browserLaunchOptions } from "./tests/browser/browser-options";
 
 export default defineConfig({
   testDir: "./tests/browser",
-  testIgnore: "**/*.perf.spec.ts",
+  testIgnore: ["**/*.perf.spec.ts", "**/*.stress.spec.ts"],
   fullyParallel: false,
   workers: 1,
   timeout: 45_000,

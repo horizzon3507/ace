@@ -7,6 +7,7 @@ import type {
 export function encodeAnimatedTimeline(
   init: AnimatedExportInit,
   onProgress?: (done: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<BlobPart[]> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./studio-export.worker.ts", import.meta.url), {
@@ -18,7 +19,11 @@ export function encodeAnimatedTimeline(
     let localIndex = 0;
     let settled = false;
 
-    const stop = () => worker.terminate();
+    const abort = () => fail(new DOMException("Exportação cancelada.", "AbortError"));
+    const stop = () => {
+      signal?.removeEventListener("abort", abort);
+      worker.terminate();
+    };
     const fail = (error: unknown) => {
       if (settled) return;
       settled = true;
@@ -38,7 +43,8 @@ export function encodeAnimatedTimeline(
       worker.postMessage({ type: "frame", data }, [data.buffer as ArrayBuffer]);
     };
 
-    worker.onmessage = (event: MessageEvent<AnimatedExportEvent>) => {
+    const onMessage = (event: MessageEvent<AnimatedExportEvent>) => {
+      if (settled) return;
       const message = event.data;
       if ("chunk" in message && message.chunk) {
         chunks.push(message.chunk.buffer as ArrayBuffer);
@@ -75,7 +81,24 @@ export function encodeAnimatedTimeline(
       if (localContext) postLocalFrame();
       else worker.postMessage({ type: "next" });
     };
+    worker.onmessage = (event) => {
+      try {
+        onMessage(event);
+      } catch (error) {
+        fail(error);
+      }
+    };
     worker.onerror = (event) => fail(new Error(event.message || "Falha no worker de exportação."));
-    worker.postMessage(init);
+    worker.onmessageerror = () => fail(new Error("Resposta inválida do worker de exportação."));
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      worker.postMessage(init);
+    } catch (error) {
+      fail(error);
+    }
   });
 }

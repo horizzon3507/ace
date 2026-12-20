@@ -3,6 +3,7 @@ import { aceBrandHex } from "@/brand/ace-brand";
 import { AceButton } from "@/brand/ace-ui";
 import { copyText } from "@/lib/clipboard";
 import { encodeAnimatedTimeline } from "./studio-export-client";
+import { recordVideoTimeline } from "./studio-video";
 import {
   ACE_EXPRESSION_IDS,
   ACE_EXPRESSION_LABEL,
@@ -78,8 +79,6 @@ const FORMATS: readonly Format[] = [
 const SAMPLE_FPS = 12;
 const VIDEO_FPS = 15;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -91,15 +90,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 function svgDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
@@ -136,9 +126,25 @@ export function AceStudioPanel() {
   const [toast, setToast] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const nextKeyframeId = useRef(2);
   const toastTimer = useRef<number | null>(null);
+  const downloadUrls = useRef(new Map<string, number>());
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    const timer = window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      downloadUrls.current.delete(url);
+    }, 1500);
+    downloadUrls.current.set(url, timer);
+  };
 
   const format = FORMATS.find((item) => item.id === formatId) ?? FORMATS[3]!;
   const gesture = gestureMode === "excited" ? "excited" : gestureMode === "sleepy" ? "sleepy" : null;
@@ -150,6 +156,13 @@ export function AceStudioPanel() {
 
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    exportAbort.current?.abort();
+    exportAbort.current = null;
+    for (const [url, timer] of downloadUrls.current) {
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(url);
+    }
+    downloadUrls.current.clear();
   }, []);
 
   useEffect(() => {
@@ -316,12 +329,18 @@ export function AceStudioPanel() {
   };
 
   const exportTimeline = async (kind: "gif" | "apng" | "video") => {
+    exportAbort.current?.abort();
+    const controller = new AbortController();
+    exportAbort.current = controller;
     setBusy(true);
+    setExportProgress({ done: 0, total: 0 });
+    const onProgress = (done: number, total: number) => setExportProgress({ done, total });
     try {
       const { width, height } = exportDimensions(format.width, format.height, exportScale);
       const fps = kind === "video" ? VIDEO_FPS : SAMPLE_FPS;
       const total = timelineFrameCount(duration, fps);
       const base = `ace-${liveExpression}-${width}x${height}`;
+      onProgress(0, total);
 
       if (kind === "video") {
         const canvas = document.createElement("canvas");
@@ -330,33 +349,18 @@ export function AceStudioPanel() {
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("Canvas indisponível.");
         if (typeof MediaRecorder === "undefined") throw new Error("MediaRecorder indisponível neste navegador.");
-        const mime = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm"]
-          .find((type) => MediaRecorder.isTypeSupported(type));
-        if (!mime) throw new Error("Gravação de vídeo não suportada neste navegador.");
-        const stream = canvas.captureStream(fps);
-        try {
-          const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
-          const chunks: BlobPart[] = [];
-          recorder.ondataavailable = (event) => {
-            if (event.data.size > 0) chunks.push(event.data);
-          };
-          const stopped = new Promise<void>((resolve) => {
-            recorder.onstop = () => resolve();
-          });
-          recorder.start();
-          const start = performance.now();
-          for (let index = 0; index < total; index += 1) {
-            drawTimelineFrame(ctx, (index / total) * duration);
-            await sleep(Math.max(0, start + (index + 1) * 1000 / fps - performance.now()));
-          }
-          recorder.stop();
-          await stopped;
-          const extension = mime.startsWith("video/mp4") ? "mp4" : "webm";
-          downloadBlob(new Blob(chunks, { type: mime }), `${base}.${extension}`);
-          setStatus(`Vídeo ${extension.toUpperCase()} ${width}×${height} exportado.`);
-        } finally {
-          stream.getTracks().forEach((track) => track.stop());
-        }
+        const { blob, extension } = await recordVideoTimeline({
+          canvas,
+          draw: (time) => drawTimelineFrame(ctx, time),
+          duration,
+          total,
+          delay: 1000 / fps,
+          fps,
+          signal: controller.signal,
+          onProgress,
+        });
+        downloadBlob(blob, `${base}.${extension}`);
+        setStatus(`Vídeo ${extension.toUpperCase()} ${width}×${height} exportado.`);
         return;
       }
 
@@ -372,13 +376,21 @@ export function AceStudioPanel() {
         color: studioColor,
         pose,
         background: resolveBg(),
-      });
+      }, onProgress, controller.signal);
       downloadBlob(new Blob(output, { type: `image/${kind}` }), `${base}.${kind}`);
       setStatus(`${kind.toUpperCase()} ${width}×${height} exportado (${total} quadros).`);
     } catch (error) {
-      setStatus(`Falha ao exportar: ${error instanceof Error ? error.message : String(error)}`);
+      if (exportAbort.current !== controller) return;
+      const aborted = error instanceof DOMException && error.name === "AbortError";
+      setStatus(aborted
+        ? "Exportação cancelada."
+        : `Falha ao exportar: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
-      setBusy(false);
+      if (exportAbort.current === controller) {
+        exportAbort.current = null;
+        setExportProgress(null);
+        setBusy(false);
+      }
     }
   };
 
@@ -840,6 +852,19 @@ export function AceStudioPanel() {
                 Copiar JSON
               </AceButton>
             </div>
+            {exportProgress && (
+              <div className="uit-field-row">
+                <progress
+                  aria-label="Progresso da exportação"
+                  max={Math.max(1, exportProgress.total)}
+                  value={exportProgress.done}
+                />
+                <span className="uit-field-hint">{exportProgress.done}/{exportProgress.total} quadros</span>
+                <AceButton size="sm" variant="outline" onClick={() => exportAbort.current?.abort()}>
+                  Cancelar exportação
+                </AceButton>
+              </div>
+            )}
             {status && <p className="uit-field-hint" role="status">{status}</p>}
           </fieldset>
         </div>
