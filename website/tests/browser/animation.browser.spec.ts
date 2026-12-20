@@ -76,6 +76,14 @@ test("visible characters share one frame queue and pause when hidden", async ({ 
     .first()
     .locator("path")
     .first();
+  let restingPath = await path.getAttribute("d");
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await page.waitForTimeout(150);
+    const current = await path.getAttribute("d");
+    if (current === restingPath) break;
+    restingPath = current;
+    if (attempt === 19) throw new Error("chat avatar did not reach its resting animation");
+  }
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", {
       configurable: true,
