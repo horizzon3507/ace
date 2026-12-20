@@ -56,14 +56,45 @@ function sanitizeHost(raw?: string): string | null {
   return first;
 }
 
+function requestHost(req?: IncomingMessage): string | null {
+  if (!req) return null;
+  return (
+    sanitizeHost(forwardedHeader(req, 'x-forwarded-host')) ||
+    sanitizeHost(req.headers.host)
+  );
+}
+
+function configuredEntries(raw: string): string[] {
+  return raw.split(',').map((entry) => entry.trim()).filter(Boolean);
+}
+
+function urlHost(value: string): string | null {
+  try {
+    return new URL(value).host;
+  } catch {
+    return null;
+  }
+}
+
+function selectConfiguredEntry(raw: string, req?: IncomingMessage): string | null {
+  const entries = configuredEntries(raw);
+  const host = requestHost(req);
+  if (host) {
+    const match = entries.find((entry) => urlHost(entry) === host);
+    if (match) return match;
+  }
+  return entries[0] ?? null;
+}
+
 export function getWebOrigin(req?: IncomingMessage): string {
   const configured = process.env.ACE_DASHBOARD_WEB_ORIGIN?.trim();
-  if (configured) return configured.replace(/\/+$/, '');
+  if (configured) {
+    const selected = selectConfiguredEntry(configured, req);
+    if (selected) return selected.replace(/\/+$/, '');
+  }
   if (req) {
     const proto = sanitizeProto(forwardedHeader(req, 'x-forwarded-proto'));
-    const host =
-      sanitizeHost(forwardedHeader(req, 'x-forwarded-host')) ||
-      sanitizeHost(req.headers.host);
+    const host = requestHost(req);
     if (host) return `${proto}://${host}`;
   }
   return 'http://localhost:5173';
@@ -71,12 +102,12 @@ export function getWebOrigin(req?: IncomingMessage): string {
 
 export function getRedirectUri(req: IncomingMessage): string {
   const configured = process.env.FLUXER_REDIRECT_URI?.trim();
-  if (configured) return configured;
+  if (configured) {
+    const selected = selectConfiguredEntry(configured, req);
+    if (selected) return selected;
+  }
   const proto = sanitizeProto(forwardedHeader(req, 'x-forwarded-proto'));
-  const host =
-    sanitizeHost(forwardedHeader(req, 'x-forwarded-host')) ||
-    sanitizeHost(req.headers.host) ||
-    `localhost:${DEFAULT_PORT}`;
+  const host = requestHost(req) || `localhost:${DEFAULT_PORT}`;
   return `${proto}://${host}/api/auth/callback`;
 }
 

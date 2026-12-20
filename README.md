@@ -114,7 +114,7 @@ FLUXER_REDIRECT_URI=https://ace.seudominio/api/auth/callback
 ACE_DASHBOARD_TRUST_PROXY=1
 ```
 
-Cadastre a mesma `FLUXER_REDIRECT_URI` no app OAuth do Fluxer.
+Cadastre a mesma `FLUXER_REDIRECT_URI` no app OAuth do Fluxer. `ACE_DASHBOARD_WEB_ORIGIN` e `FLUXER_REDIRECT_URI` aceitam listas separadas por vírgula para domínios legados: a API escolhe a entrada correspondente ao `Host` da requisição e usa a primeira quando não há correspondência.
 
 2. O Worker precisa alcançar a API do bot por um endereço público. Em hospedagem como a Altare, use a allocation do servidor e deixe o painel escutando nela: `ACE_DASHBOARD_HOST=0.0.0.0` e `ACE_DASHBOARD_PORT=<porta da allocation>`; o `ACE_API_ORIGIN` do Worker vira `http://<host-da-allocation>:<porta>`.
 
