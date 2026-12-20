@@ -9,7 +9,7 @@ import { brand, mentionMessage, prefix, unknownCommandMessage } from '../src/liv
 
 test('watchProject agrupa mudanças de raiz, runtime e comandos sem recarregar pelo site', { timeout: 3000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'ace-watch-'));
-  const files = ['.env', 'src/ai/agent.ts', 'commands/admin/ping.ts', 'website/src/index.ts'];
+  const files = ['.env.canary', 'src/ai/agent.ts', 'commands/admin/ping.ts', 'website/src/index.ts', '.env'];
   for (const dir of ['src/ai', 'commands/admin', 'website/src']) mkdirSync(join(root, dir), { recursive: true });
   let deliver!: (changes: string[]) => void;
   const batch = new Promise<string[]>((resolve) => { deliver = resolve; });
@@ -22,7 +22,7 @@ test('watchProject agrupa mudanças de raiz, runtime e comandos sem recarregar p
   assert.deepEqual((await batch).sort(), files.slice(0, 3).sort());
 });
 
-test('applyChanges aplica .env e recarrega comandos quando modificado', async (t) => {
+test('applyChanges lê apenas .env.canary no dev', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'ace-reload-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const prevExtra = process.env.ACE_TEST_VAR;
@@ -31,7 +31,8 @@ test('applyChanges aplica .env e recarrega comandos quando modificado', async (t
     else process.env.ACE_TEST_VAR = prevExtra;
   });
 
-  writeFileSync(join(dir, '.env'), 'ACE_TEST_VAR=ok123\n', 'utf8');
+  writeFileSync(join(dir, '.env'), 'ACE_TEST_VAR=prod\n', 'utf8');
+  writeFileSync(join(dir, '.env.canary'), 'ACE_TEST_VAR=ok123\n', 'utf8');
   let reloaded = false;
   const fakeBot = {
     async reload() { reloaded = true; },
@@ -39,6 +40,8 @@ test('applyChanges aplica .env e recarrega comandos quando modificado', async (t
   } as unknown as Yuzuha;
 
   await applyChanges(dir, fakeBot, join(dir, 'commands'), new Set(), [join(dir, '.env')]);
+  assert.equal(process.env.ACE_TEST_VAR, prevExtra);
+  await applyChanges(dir, fakeBot, join(dir, 'commands'), new Set(), [join(dir, '.env.canary')]);
   assert.equal(process.env.ACE_TEST_VAR, 'ok123');
   assert.equal(reloaded, false);
 });

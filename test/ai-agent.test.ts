@@ -63,6 +63,10 @@ import type {
   ToolSchema,
 } from '../src/ai/types.js';
 import { setGuildBetaCache } from '../src/guild-beta.js';
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { prepareRuntimeSnapshot } from '../src/dev-reload.js';
 
 const BOT_ID = '999000111222';
 
@@ -2659,5 +2663,27 @@ describe('memory.ts + MemoryStore', () => {
       updatedAt: baseNow + 5_000,
       compactedCount: 8,
     });
+  });
+});
+
+describe('dev-reload snapshot', () => {
+  it('recarga do Canary acompanha beta e configuração do servidor', async () => {
+    const dir = await prepareRuntimeSnapshot(resolve('.'), `test-beta-${process.pid}`);
+    try {
+      const { handleAiMessage: handle } = await import(pathToFileURL(resolve(dir, 'src/ai/agent.ts')).href);
+      const { fetchImpl } = createFetchRecorder(() => jsonResponse(completionJson({ content: 'oi!' })));
+      const bot = makeBot({ owners: ['user-1'] });
+      const run = (content: string) => handle(makeMessage({ content }).message, bot, {
+        commandPrefix: 'c.', env: makeEnv({ ACE_AI_OWNERS_ONLY: '1' }), fetchImpl,
+      });
+      setGuildBetaCache('guild-1', false);
+      assert.equal(await run(`<@${BOT_ID}> eai`), false);
+      setGuildBetaCache('guild-1', true);
+      assert.equal(await run(`<@${BOT_ID}> eai`), true);
+      setGuildAiCache('guild-1', { enabled: false });
+      assert.equal(await run(`<@${BOT_ID}> eai`), false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
