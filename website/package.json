@@ -13,6 +13,7 @@
     "typecheck": "tsc -b --noEmit",
     "build:estudio": "vite build --config vite.estudio.config.ts",
     "test:unit": "tsx --test tests/unit/*.test.ts",
+    "test:payload": "npm run build && node scripts/check-payload.mjs",
     "test:browser": "npm run build && playwright test",
     "test:perf": "npm run build && playwright test --config playwright.perf.config.ts",
     "test:perf:gate": "ACE_PERF_ENFORCE=1 npm run test:perf",
