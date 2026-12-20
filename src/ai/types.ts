@@ -242,6 +242,10 @@ export type AiMessageLike = {
 };
 
 export type AiBotLike = {
+  readonly resources?: {
+    channels: { create(guild: string, input: { name: string; type: 0 }): Promise<unknown> };
+    roles: { create(guild: string, input: { name: string }): Promise<unknown> };
+  };
   readonly isOwner?: (id: string) => boolean;
   readonly client: {
     readonly user?: { readonly id: string } | null;

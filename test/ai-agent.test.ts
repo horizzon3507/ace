@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { socialTrigger, noteConversation, imageUrls } from '../src/ai/social.js';
+import { beliefPrompt } from '../src/ai/admin.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { MemoryStore, SDK } from 'yuzuha';
 
@@ -54,7 +55,7 @@ import {
   resetAiState,
   resetBotChain,
 } from '../src/ai/state.js';
-import { clearGuildAiCache, setGuildAiCache } from '../src/guild-ai.js';
+import { clearGuildAiCache, guildAiConfig, setGuildAiCache } from '../src/guild-ai.js';
 import { executeToolCalls, getToolSchemas, parseToolArguments } from '../src/ai/tools/index.js';
 import type {
   AiBotLike,
@@ -913,6 +914,50 @@ describe('agent.ts (end-to-end)', () => {
   it('limita imagens a anexos confiáveis', () => {
     const pic = { contentType: 'image/png', size: 512, url: 'https://cdn.fluxer.app/attachments/1/a.png' };
     assert.deepEqual(imageUrls([pic, { ...pic, url: 'https://example.org/a.png' }], [pic]), [pic.url]);
+  });
+
+  it('restringe administração ao dono e confirma por canal, uma única vez', async () => {
+    const store = new MemoryStore();
+    const created: unknown[] = [];
+    const bot = { ...makeBot({ owners: ['owner'] }), store, resources: {
+      channels: { create: async (...args: unknown[]) => created.push(args) },
+      roles: { create: async (...args: unknown[]) => created.push(args) },
+    } };
+    const { fetchImpl, calls } = createFetchRecorder(() => jsonResponse(completionJson({ content: 'ok' })));
+    let now = 1700000000000;
+    const run = async (text: string, channelId = 'abc', authorId = 'owner') => {
+      const msg = makeMessage({ content: `<@${BOT_ID}> ${text}`, authorId, channelId });
+      await handleAiMessage(msg.message, bot, {
+        env: makeEnv({ ACE_AI_ADMIN_TOOLS_ENABLED: '1' }), fetchImpl, now: () => now,
+      });
+      return replyText(msg.replies[0]?.payload);
+    };
+    const confirmation = (s: string) => s.match(/confirmar [a-f0-9]{8}/)![0];
+    const create = confirmation(await run('crie um canal avisos'));
+    assert.equal(created.length, 0);
+    await run(create);
+    await run(create);
+    await run(confirmation(await run('crie cargo leitor')));
+    assert.deepEqual(created, [['guild-1', { name: 'avisos', type: 0 }], ['guild-1', { name: 'leitor' }]]);
+    assert.doesNotMatch(await run('desative web', 'abc', 'normal'), /confirmar/);
+    const code = confirmation(await run('desative web'));
+    assert.match(await run(code, 'other'), /inválida/);
+    assert.notEqual((await guildAiConfig('guild-1'))?.web, false);
+    assert.match(await run(code), /atualizada/);
+    assert.equal((await guildAiConfig('guild-1'))?.web, false);
+    assert.match(await run(code), /inválida/);
+    const add = 'adicione gosto: café';
+    const expired = confirmation(await run(add));
+    now += 61000;
+    assert.match(await run(expired), /expirada/);
+    assert.equal(await beliefPrompt(store, 'guild-1'), '');
+    await run(confirmation(await run(add)));
+    assert.match(await run('liste crenças'), /café/);
+    assert.equal(await beliefPrompt(store, 'g'), '');
+    await run('oi');
+    assert.match(calls.at(-1)!.bodyText, /café/);
+    await run(confirmation(await run('remova crença 1')));
+    assert.equal(await beliefPrompt(store, 'guild-1'), '');
   });
 
   it('responde a menção com texto, reply em mensagem do agente e DM (respeitando ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY)', async () => {

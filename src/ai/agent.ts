@@ -5,6 +5,7 @@ import { logAiTurn, logAiWarn } from '../metrics.js';
 import { prefix } from '../prefix.js';
 import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
 import { loadAiConfig } from './config.js';
+import { beliefPrompt, manageAgent } from './admin.js';
 import { formatSourcesFooter, safeReply, sendAgentReply } from './delivery.js';
 import { asksModel, imageUrls, noteConversation, personality, shouldAnswer, socialTrigger } from './social.js';
 import {
@@ -32,6 +33,7 @@ import {
   admitConversation,
   botChainDepth,
   checkAiRateLimit,
+  getAiStore,
   getSharedPool,
   isAgentMessage,
   isDuplicateMessage,
@@ -284,6 +286,16 @@ export async function handleAiMessage(
   const turnStartedAt = performance.now();
 
   try {
+    const store = bot.store ?? getAiStore();
+    if (guildId && explicit?.trigger === 'mention' && !message.author.bot &&
+        isOwner && env.ACE_AI_ADMIN_TOOLS_ENABLED === '1' && store &&
+        (message.channelId || message.channelID)) {
+      const response = await manageAgent(store, guildId, key, explicit.prompt, nowMs, bot.resources);
+      if (response !== null) {
+        await sendAgentReply(message, { text: response });
+        return true;
+      }
+    }
     const pool = getSharedPool(config, {
       ...(options?.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       ...(options?.now ? { now: options.now } : {}),
@@ -375,7 +387,7 @@ export async function handleAiMessage(
       shouldUseClef(extracted.prompt, baseDecision) &&
       (!options?.fetchImpl || options?.env?.ACE_AI_CLASSIFIER_ENABLED === '1');
     const speculative = !hasReferencedMessage && (options?.speculativePrefetch ?? !options?.fetchImpl);
-    const [conversation, prefetched, clefResult] = await Promise.all([
+    const [conversation, prefetched, clefResult, beliefs] = await Promise.all([
       buildConversationMessages({
         channelId,
         authorName,
@@ -392,6 +404,8 @@ export async function handleAiMessage(
         ? prefetchTool(extracted.prompt, baseDecision.tools, webAllowed, speculative, toolCtx).catch(() => null)
         : null,
       runClef ? classifyWithClef(pool, config, extracted.prompt, { now: nowFn }) : null,
+      guildId && store && env.ACE_AI_BELIEFS_ENABLED !== '0'
+        ? beliefPrompt(store, guildId).catch(() => '') : '',
     ]);
 
     const decision = mergeRouteWithClef(baseDecision, clefResult);
@@ -423,7 +437,7 @@ export async function handleAiMessage(
       authorName,
     });
 
-    const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt + personality(extracted.trigger, env) }];
+    const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt + personality(extracted.trigger, env) + beliefs }];
     if (prefetched) messages.push({ role: 'system', content: prefetched.content });
     messages.push(...conversation.historyMessages);
     const models = env.ACE_AI_VISION_MODELS?.split(',').map(model => model.trim()).filter(Boolean);
