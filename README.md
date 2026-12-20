@@ -102,7 +102,7 @@ bun run typecheck  # tsc sem gerar build
 
 ## Deploy do website (Cloudflare Workers)
 
-O Worker em `worker/index.ts` serve o build estático de `website/dist` e encaminha `/api/*` para o bot, mantendo o painel e o login OAuth2 na mesma origem do site.
+O Worker em `worker/index.ts` serve o build estático de `website/dist` e encaminha `/api/*` para o bot, mantendo o painel e o login OAuth2 na mesma origem do site. Em produção, `https://tryace.site` é a origem canônica; `ace.hory.one` e `www.tryace.site` redirecionam para ela com HTTP 308, preservando caminho, query e método.
 
 1. No bot (produção), deixe configurado:
 
@@ -129,7 +129,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-No Workers Builds conectado ao repositório: root `/`, build `npm --prefix website ci && npm --prefix website run build` e deploy `npx wrangler deploy`. Aponte o domínio `ace.seudominio` para o Worker e use a mesma URL em `ACE_DASHBOARD_WEB_ORIGIN` e `FLUXER_REDIRECT_URI`.
+No Workers Builds conectado ao repositório: root `/`, build `npm --prefix website ci && npm --prefix website run build` e deploy `npx wrangler deploy`. Aponte o domínio canônico para o Worker e use a mesma URL em `ACE_DASHBOARD_WEB_ORIGIN` e `FLUXER_REDIRECT_URI`. No Ace, `wrangler.jsonc` mantém `tryace.site` como domínio principal e `www.tryace.site`/`ace.hory.one` apenas como entradas de redirect.
 
 Teste rápido: `https://ace.seudominio/api/status` deve responder com a API do bot.
 

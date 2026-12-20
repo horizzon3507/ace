@@ -7,6 +7,12 @@ type Env = {
   ACE_API_ORIGIN?: string;
 };
 
+const canonicalHost = 'tryace.site';
+const redirectHosts: Record<string, true> = {
+  'ace.hory.one': true,
+  'www.tryace.site': true,
+};
+
 function jsonError(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -17,6 +23,12 @@ function jsonError(message: string, status: number): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (Object.hasOwn(redirectHosts, url.hostname)) {
+      url.hostname = canonicalHost;
+      url.protocol = 'https:';
+      url.port = '';
+      return Response.redirect(url.toString(), 308);
+    }
     const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
     if (!isApi) return env.ASSETS.fetch(request);
 
