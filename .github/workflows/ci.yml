@@ -41,5 +41,17 @@ jobs:
       - name: Testes
         run: npm test
 
+      - name: Instalar dependências do website
+        run: npm --prefix website ci
+
+      - name: Typecheck do website
+        run: npm --prefix website run typecheck
+
+      - name: Testes unitários do website
+        run: npm --prefix website run test:unit
+
+      - name: Orçamento de payload do website
+        run: npm --prefix website run test:payload
+
       - name: Verificação estática do yuzuha
         run: npm run check
