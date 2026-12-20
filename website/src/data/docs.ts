@@ -248,8 +248,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
           headers: ["Termo", "O que é"],
           rows: [
             ["Painel", "A página web para configurar o Ace sem usar comandos."],
-            ["Rota", "O endereço de uma tela do site, como #/dashboard."],
-            ["#/dashboard/<id>", "Uma rota do painel para um servidor específico; o <id> é o número do servidor."],
+            ["Rota", "O endereço de uma tela do painel, como https://dash.tryace.site/#/dashboard."],
+            ["https://dash.tryace.site/#/dashboard/<id>", "Uma rota do painel para um servidor específico; o <id> é o número do servidor."],
             ["Prévia local", "Um modo de teste do painel que salva as mudanças só no navegador."],
             ["OAuth2", "O sistema de login com a sua conta do Fluxer."],
           ],
@@ -1489,7 +1489,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Você não precisa programar para usar o painel. Se você não vai hospedar o bot, ignore a página Login e hospedagem.",
         paragraphs: [
-          "O painel fica em #/dashboard (o alias #/painel também funciona). A barra superior mostra a marca, o botão de menu no celular e as ações (Documentação, tema e conta).",
+          "O painel fica em https://dash.tryace.site/#/dashboard (o alias #/painel também funciona). A barra superior mostra a marca, o botão de menu no celular e as ações (Documentação, tema e conta).",
           "O menu lateral reúne o seletor de servidores, Visão geral, Prefixo e os módulos Agente, Autorole, Novato, Logs e Cargos por Reação.",
           "Na tela Meus servidores (#/dashboard/servidores), a busca filtra pelo nome. Você só vê servidores em que tem a permissão Gerenciar servidor; servidores onde o Ace ainda não está aparecem em Adicionar Ace com o convite já apontando para o servidor.",
         ],
@@ -1509,7 +1509,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         ],
         bullets: [
           "Use a prévia para conhecer os módulos e testar a interface antes de configurar o login OAuth2.",
-          "O botão Entrar com Fluxer na tela #/dashboard/entrar inicia o login real.",
+          "O botão Entrar com Fluxer na tela https://dash.tryace.site/#/dashboard/entrar inicia o login real.",
           "Ao sair da conta, o painel volta para a tela de login (ou para a prévia local em desenvolvimento).",
         ],
       },
@@ -1608,7 +1608,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         visual: {
           type: "flow",
           steps: [
-            { label: "Entrar com Fluxer", detail: "Abrir #/dashboard/entrar" },
+            { label: "Entrar com Fluxer", detail: "Abrir https://dash.tryace.site/#/dashboard/entrar" },
             { label: "Autorizar a conta", detail: "Ace pede identify e guilds" },
             { label: "Escolher servidor", detail: "Só aparecem onde você gerencia" },
             { label: "Configurar", detail: "Salvar alterações no painel" },
@@ -1623,7 +1623,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         ],
         bullets: [
           "Rotas do fluxo: /api/auth/login, /api/auth/callback e /api/auth/logout.",
-          "Erros comuns voltam para #/dashboard com auth_error=missing_secret, invalid_state, token_exchange, profile_fetch ou oauth_failed.",
+          "Erros comuns voltam para https://dash.tryace.site/#/dashboard com auth_error=missing_secret, invalid_state, token_exchange, profile_fetch ou oauth_failed.",
           "O login real só aparece quando FLUXER_CLIENT_SECRET está definido e a API responde.",
         ],
       },
@@ -1639,10 +1639,10 @@ export const DOCS_PAGES: readonly DocPage[] = [
           rows: [
             ["FLUXER_CLIENT_ID", "1565400101596172288", "ID do aplicativo OAuth2 no Fluxer."],
             ["FLUXER_CLIENT_SECRET", "Obrigatório para login", "Segredo do aplicativo; sem ele a tela de login mostra o aviso de configuração."],
-            ["FLUXER_REDIRECT_URI", "<origem>/api/auth/callback", "URL de retorno registrada no Fluxer; use a mesma nos dois lados. Com vários domínios, liste uma por origem, separadas por vírgula."],
+            ["FLUXER_REDIRECT_URI", "https://dash.tryace.site/api/auth/callback", "URL de retorno registrada no Fluxer; use a mesma nos dois lados. Com vários domínios, liste uma por origem, separadas por vírgula."],
             ["ACE_DASHBOARD_ENABLED", "1", "Com 0, a API e o login não sobem."],
             ["ACE_DASHBOARD_PORT", "3480", "Porta local da API do painel."],
-            ["ACE_DASHBOARD_WEB_ORIGIN", "http://localhost:5173", "Origem do site para redirects e checagem de mesma origem. Aceita lista separada por vírgula; a primeira é a principal."],
+            ["ACE_DASHBOARD_WEB_ORIGIN", "https://dash.tryace.site", "Origem do painel para redirects e checagem de mesma origem. Aceita lista separada por vírgula; a primeira é a principal."],
             ["ACE_DASHBOARD_TRUST_PROXY", "0", "Com 1, aceita X-Forwarded-Proto, X-Forwarded-Host e X-Forwarded-For de um proxy confiável."],
           ],
         },
@@ -1723,7 +1723,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "erros",
         heading: "Erros de login",
         paragraphs: [
-          "Quando o OAuth2 falha, o painel volta para #/dashboard com um código em auth_error. Use a tabela para saber onde olhar.",
+          "Quando o OAuth2 falha, o painel volta para https://dash.tryace.site/#/dashboard com um código em auth_error. Use a tabela para saber onde olhar.",
         ],
         table: {
           caption: "Códigos de auth_error",

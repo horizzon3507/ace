@@ -27,6 +27,17 @@ test('worker entrega assets para rotas fora de /api', async () => {
   assert.equal(assets.seen[0]?.url, request.url);
 });
 
+test('worker entrega assets nos subdomínios de docs e dashboard sem redirecionar', async () => {
+  for (const input of ['https://docs.tryace.site/', 'https://dash.tryace.site/']) {
+    const assets = assetsRecorder();
+    const response = await worker.fetch(new Request(input), assets as WorkerEnv);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), 'asset');
+    assert.equal(assets.seen.length, 1);
+    assert.equal(assets.seen[0]?.url, input);
+  }
+});
+
 test('worker redireciona hosts legados para o domínio canônico', async () => {
   const cases = [
     {

@@ -12,6 +12,8 @@
   "routes": [
     { "pattern": "tryace.site", "custom_domain": true },
     { "pattern": "www.tryace.site", "custom_domain": true },
+    { "pattern": "docs.tryace.site", "custom_domain": true },
+    { "pattern": "dash.tryace.site", "custom_domain": true },
     { "pattern": "ace.hory.one", "custom_domain": true }
   ],
   "vars": {
