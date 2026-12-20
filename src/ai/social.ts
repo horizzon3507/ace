@@ -8,6 +8,21 @@ export function resetConversations() {
   recent.clear();
 }
 
+export function imageUrls(...collections: unknown[]): string[] {
+  const urls = new Set<string>();
+  for (const collection of collections) {
+    if (!collection || typeof collection !== 'object' || !('values' in collection) ||
+        typeof collection.values !== 'function') continue;
+    for (const item of collection.values()) {
+      if (typeof item?.url !== 'string' || !/^https:\/\/(?:cdn|media)\.fluxer\.app\/attachments\//i.test(item.url)) continue;
+      if (!(item.size > 0 && item.size <= 5_000_000) || !/^image\/(?:png|jpeg|webp)$/i.test(item.contentType ?? item.content_type)) continue;
+      urls.add(item.url);
+      if (urls.size === 2) return [...urls];
+    }
+  }
+  return [...urls];
+}
+
 export function noteConversation(key: string, now: number, context = '') {
   recent.delete(key);
   recent.set(key, { at: now, context: context.slice(-600) });

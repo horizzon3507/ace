@@ -100,12 +100,25 @@ export function buildChatCompletionsUrl(credential: AiCredential, gateway?: stri
   return buildWorkersAiUrl(credential.accountId, gateway);
 }
 
-function payloadForAccount(payload: ChatCompletionPayload, account: PreparedAccount, effectiveModel: string): ChatCompletionPayload {
+function payloadForAccount(input: ChatCompletionPayload, account: PreparedAccount, effectiveModel: string) {
+  const payload = input.messages.some(m => m.vision) ? {
+    ...input,
+    messages: input.messages.map(({ vision, ...message }) => {
+      if (!vision) return message;
+      if (!vision.models.includes(effectiveModel)) {
+        return { ...message, content: `${message.content}\n[Imagem indisponível neste modelo.]` };
+      }
+      return { ...message, content: [
+        { type: 'text', text: message.content },
+        ...vision.urls.map(url => ({ type: 'image_url', image_url: { url } })),
+      ] };
+    }),
+  } : input;
   if (account.provider === 'cloudflare') {
     return effectiveModel === payload.model ? payload : { ...payload, model: effectiveModel };
   }
   const adapted: {
-    -readonly [K in keyof ChatCompletionPayload]: ChatCompletionPayload[K];
+    -readonly [K in keyof typeof payload]: (typeof payload)[K];
   } = { ...payload, model: effectiveModel };
   delete adapted.chat_template_kwargs;
   if (account.provider === 'nvidia') {

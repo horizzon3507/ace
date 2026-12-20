@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { socialTrigger, noteConversation } from '../src/ai/social.js';
+import { socialTrigger, noteConversation, imageUrls } from '../src/ai/social.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { MemoryStore, SDK } from 'yuzuha';
 
@@ -908,6 +908,11 @@ describe('agent.ts (end-to-end)', () => {
     assert.equal(socialTrigger('e agora?', 'a', 60100, {}), null);
     assert.equal(socialTrigger('alguém sabe disso?', 'b', 101, {}), null);
     assert.equal(socialTrigger('alguém sabe disso?', 'b', 101, { ACE_AI_INTERJECT_ENABLED: '1' }), 'interject');
+  });
+
+  it('limita imagens a anexos confiáveis', () => {
+    const pic = { contentType: 'image/png', size: 512, url: 'https://cdn.fluxer.app/attachments/1/a.png' };
+    assert.deepEqual(imageUrls([pic, { ...pic, url: 'https://example.org/a.png' }], [pic]), [pic.url]);
   });
 
   it('responde a menção com texto, reply em mensagem do agente e DM (respeitando ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY)', async () => {

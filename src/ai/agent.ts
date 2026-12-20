@@ -6,7 +6,7 @@ import { prefix } from '../prefix.js';
 import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
 import { loadAiConfig } from './config.js';
 import { formatSourcesFooter, safeReply, sendAgentReply } from './delivery.js';
-import { asksModel, noteConversation, personality, shouldAnswer, socialTrigger } from './social.js';
+import { asksModel, imageUrls, noteConversation, personality, shouldAnswer, socialTrigger } from './social.js';
 import {
   extractFirstUrl,
   extractSimpleMarketSymbol,
@@ -426,6 +426,12 @@ export async function handleAiMessage(
     const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt + personality(extracted.trigger, env) }];
     if (prefetched) messages.push({ role: 'system', content: prefetched.content });
     messages.push(...conversation.historyMessages);
+    const models = env.ACE_AI_VISION_MODELS?.split(',').map(model => model.trim()).filter(Boolean);
+    if (models?.length && env.ACE_AI_MULTIMODAL_ENABLED !== '0' && !trigger) {
+      const urls = imageUrls(message.attachments, message.referencedMessage?.attachments);
+      const last = messages.at(-1);
+      if (urls.length && last?.role === 'user') messages[messages.length - 1] = { ...last, vision: { models, urls } };
+    }
 
     const loopResult = await runAgentLoop({
       pool,
