@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { aceBrandHex } from "@/brand/ace-brand";
-import { aceEyePaths } from "./ace-sphere";
+import { aceStaticEyePaths } from "./ace-eyes";
 import { cancelAnimation, scheduleAnimation } from "./animation-scheduler";
 
 export function AceStaticSvg({
@@ -35,7 +35,7 @@ export function AceStaticSvg({
       aria-label={decorative ? undefined : "Ace em SVG"}
       style={{ display: "block", maxWidth: "100%", height: "auto" }}>
       <circle cx={50} cy={50} r={44} fill={color} />
-      {aceEyePaths("normal", "ass", [0, 0], 1 - 0.93 * blink).map((d, i) => (
+      {aceStaticEyePaths(1 - 0.93 * blink).map((d, i) => (
         <path key={i} d={d} fill={aceBrandHex.eye} />
       ))}
     </svg>

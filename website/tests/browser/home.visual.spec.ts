@@ -8,6 +8,22 @@ async function freezeTime(page: Page): Promise<void> {
   await page.clock.pauseAt(FIXED_TIME);
 }
 
+async function normalizeAnimationTime(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const originalNow = performance.now.bind(performance);
+    const frozenNow = originalNow();
+    const originalRaf = window.requestAnimationFrame.bind(window);
+    let firstRaf: number | null = null;
+    let visualElapsed = 0;
+    window.requestAnimationFrame = (callback) => originalRaf((time) => {
+      if (firstRaf === null) firstRaf = time;
+      visualElapsed = time - firstRaf;
+      callback(visualElapsed);
+    });
+    performance.now = () => frozenNow + visualElapsed;
+  });
+}
+
 async function remountHome(page: Page): Promise<void> {
   await page.evaluate(() => { window.location.hash = "#/comandos"; });
   await expect(page.getByRole("heading", { name: "Comandos" }).first()).toBeVisible();
@@ -43,6 +59,7 @@ for (const theme of ["light", "dark"] as const) {
         await canvas.waitFor();
         await page.evaluate(() => document.fonts.ready);
         await freezeTime(page);
+        await normalizeAnimationTime(page);
         await remountHome(page);
         await page.clock.runFor(1_200);
         await page.addStyleTag({

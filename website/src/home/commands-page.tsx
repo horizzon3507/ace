@@ -1,5 +1,5 @@
 import "./pages.css";
-import { ACE_COMMANDS } from "@/data/ace";
+import { ACE_COMMANDS } from "@/data/commands";
 import { CommandCatalog } from "./command-catalog";
 import { SubpageHero } from "./subpage";
 

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ACE_COMMANDS } from "@/data/ace";
+import { ACE_COMMANDS } from "@/data/commands";
 import type { DocVisual } from "@/data/docs";
 import { routeHref } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";
