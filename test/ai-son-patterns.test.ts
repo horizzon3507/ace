@@ -354,6 +354,16 @@ test('sanitizeAssistantText e polishAssistantVoice deformalizam markdown e ajust
   assert.ok(polished.includes('pronto! IA e AI com LLM em PNG/SVG usando TS/JS, CLI, SDK, HTML, CSS, TCP/UDP.'));
   assert.ok(polished.endsWith('-# Fontes: [Open-Meteo](https://open-meteo.com/)'));
 
+  const fluxerMarkdown = sanitizeAssistantText(
+    'O evento começa <t:1794679200:R>. Fica ligado.\n> [!WARNING]\n> Começa uma hora depois.\n| Dia | Hora |\n| --- | --- |\n| Sábado | 18h |\nO final é ||Ele morre||.',
+    { lowercaseVoice: true },
+  );
+  assert.equal(
+    fluxerMarkdown,
+    'o evento começa <t:1794679200:R>. fica ligado.\n> [!WARNING]\n> Começa uma hora depois.\n| Dia | Hora |\n| --- | --- |\n| Sábado | 18h |\no final é ||Ele morre||.',
+  );
+  assert.equal(polishAssistantVoice('Começa às. <t:1794679200:F>'), 'começa às. <t:1794679200:F>');
+
   const unclosedFence = 'O exemplo:\n```bash\n# Heading no shell\nEcho Olá';
   assert.equal(
     polishAssistantVoice(unclosedFence),
@@ -370,9 +380,13 @@ test('buildSystemPrompt cobre calibração de voz por modelo, reforça pós-tool
   assert.match(gemmaPrompt, /calibração de voz \(gemma\)/);
   assert.match(gemmaPrompt, /mesmo depois de usar tool ou citar fonte/);
   assert.ok(
-    gemmaPrompt.length < 2_200,
-    `prompt enxuto esperado (<2200 chars), veio ${gemmaPrompt.length}`,
+    gemmaPrompt.length < 2_950,
+    `prompt enxuto esperado (<2950 chars), veio ${gemmaPrompt.length}`,
   );
+  assert.match(gemmaPrompt, /markdown do fluxer/);
+  for (const syntax of ['||spoiler||', '-# ', '```latex', '> [!TIP]', '<t:UNIX:R>']) {
+    assert.ok(gemmaPrompt.includes(syntax), `prompt deveria ensinar ${syntax}`);
+  }
 
   const glmPrompt = buildSystemPrompt({
     model: '@cf/zai-org/glm-4.7-flash',
