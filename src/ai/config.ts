@@ -22,6 +22,8 @@ export const DEFAULT_CLASSIFIER_MODEL = '@cf/cloudflare/clef-flash';
 export const DEFAULT_GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 export const DEFAULT_NVIDIA_NIM_BASE_URL = 'https://integrate.api.nvidia.com/v1';
 export const DEFAULT_NVIDIA_NIM_MODEL = 'moonshotai/kimi-k3.1-pro';
+export const DEFAULT_CEREBRAS_BASE_URL = 'https://api.cerebras.ai/v1';
+export const DEFAULT_CEREBRAS_MODEL = 'inkling-2-small';
 
 const MAX_TAVILY_KEYS = 5;
 
@@ -147,6 +149,18 @@ function readProviderCredentials(env: Readonly<NodeJS.ProcessEnv>): {
   readonly credentials: readonly AiCredential[];
   readonly cloudflareCredentials: readonly AiCredential[];
 } {
+  const cerebrasBaseUrl = normalizeBaseUrl(
+    pickTrimmed(env, 'CEREBRAS_BASE_URL', 'CEREBRAS_API_BASE_URL'),
+    DEFAULT_CEREBRAS_BASE_URL,
+  );
+  const cerebrasModel = pickTrimmed(env, 'CEREBRAS_MODEL') ?? DEFAULT_CEREBRAS_MODEL;
+  const cerebras = readOpenAiCredentials(
+    env,
+    'cerebras',
+    ['CEREBRAS_API_KEY'],
+    cerebrasBaseUrl,
+    cerebrasModel,
+  );
   const groqBaseUrl = normalizeBaseUrl(
     pickTrimmed(env, 'GROQ_BASE_URL', 'GROQ_API_BASE_URL'),
     DEFAULT_GROQ_BASE_URL,
@@ -164,8 +178,11 @@ function readProviderCredentials(env: Readonly<NodeJS.ProcessEnv>): {
     nvidiaBaseUrl,
     nvidiaModel,
   );
-  if (groq.length + nvidia.length > 0) {
-    return { credentials: Object.freeze([...groq, ...nvidia]), cloudflareCredentials: Object.freeze([]) };
+  if (cerebras.length + groq.length + nvidia.length > 0) {
+    return {
+      credentials: Object.freeze([...cerebras, ...groq, ...nvidia]),
+      cloudflareCredentials: Object.freeze([]),
+    };
   }
 
   const { accountIds, apiTokens } = readCredentialLists(env);
@@ -189,6 +206,7 @@ export function credentialProvider(credential: AiCredential): AiProvider {
 
 const PROVIDER_LABELS: Readonly<Record<AiProvider, string>> = Object.freeze({
   cloudflare: 'Cloudflare',
+  cerebras: 'Cerebras',
   groq: 'Groq',
   nvidia: 'NVIDIA NIM',
 });
@@ -218,6 +236,7 @@ export function summarizeAiProviders(credentials: readonly AiCredential[]): stri
 
 export function hasOpenAiCredential(env: Readonly<NodeJS.ProcessEnv>): boolean {
   return (
+    parseCommaList(env.CEREBRAS_API_KEY).length > 0 ||
     parseCommaList(env.GROQ_API_KEY).length > 0 ||
     parseCommaList(env.NVIDIA_NIM_API_KEY).length > 0 ||
     parseCommaList(env.NVIDIA_API_KEY).length > 0
