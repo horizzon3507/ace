@@ -24,6 +24,7 @@
     "brand:check": "node brand/scripts/check.mjs",
     "build:estudio": "npm --prefix website run build:estudio",
     "build:manual": "node brand/scripts/build-manual.mjs",
+    "build:social": "node scripts/build-social-card.mjs",
     "worker:dev": "npx wrangler dev",
     "worker:deploy": "npx wrangler deploy"
   },
