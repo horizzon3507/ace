@@ -38,6 +38,25 @@ test('worker entrega assets nos subdomínios de docs e dashboard sem redireciona
   }
 });
 
+test('worker redireciona aliases de path para docs e dashboard', async () => {
+  const cases = [
+    { input: 'https://tryace.site/dashboard', expected: 'https://dash.tryace.site/' },
+    { input: 'https://tryace.site/console/?aba=geral', expected: 'https://dash.tryace.site/?aba=geral' },
+    { input: 'https://tryace.site/dash', expected: 'https://dash.tryace.site/' },
+    { input: 'https://tryace.site/docs?secao=marca', expected: 'https://docs.tryace.site/?secao=marca' },
+    { input: 'https://www.tryace.site/dashboard', expected: 'https://dash.tryace.site/' },
+    { input: 'https://www.tryace.site/docs', expected: 'https://docs.tryace.site/' },
+  ];
+
+  for (const { input, expected } of cases) {
+    const assets = assetsRecorder();
+    const response = await worker.fetch(new Request(input), assets as WorkerEnv);
+    assert.equal(response.status, 308);
+    assert.equal(response.headers.get('location'), expected);
+    assert.equal(assets.seen.length, 0);
+  }
+});
+
 test('worker redireciona hosts legados para o domínio canônico', async () => {
   const cases = [
     {

@@ -108,7 +108,7 @@ export function parseRoute(rawHash: string, hostname?: string): ParsedRoute {
       hash: "#/agente",
     };
   }
-  if (head === "dashboard" || head === "painel") {
+  if (head === "dashboard" || head === "painel" || head === "console" || head === "dash") {
     return {
       page: "dashboard",
       docSlug: DEFAULT_DOC_SLUG,
@@ -172,7 +172,12 @@ export function hashHref(rawHash: string, hostname?: string): string {
   const hash = rawHash.startsWith("#") ? rawHash : `#${rawHash}`;
   const host = currentHostname(hostname);
   if (!isTryAceHost(host)) return hash;
-  if (hash.startsWith("#/dashboard") || hash.startsWith("#/painel")) {
+  if (
+    hash.startsWith("#/dashboard") ||
+    hash.startsWith("#/painel") ||
+    hash.startsWith("#/console") ||
+    hash.startsWith("#/dash")
+  ) {
     return host === DASH_HOST ? hash : `${DASH_ORIGIN}/${hash}`;
   }
   if (hash.startsWith("#/docs")) {

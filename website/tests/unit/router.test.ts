@@ -28,6 +28,9 @@ test("dedicated subdomains open docs and dashboard and keep links on their host"
   assert.equal(parseRoute("", DASH_HOST).page, "dashboard");
   assert.equal(parseRoute("#/docs/marca", DOCS_HOST).docSlug, "marca");
   assert.equal(parseRoute("#/dashboard/123/ai", DASH_HOST).page, "dashboard");
+  assert.equal(parseRoute("#/console").page, "dashboard");
+  assert.equal(parseRoute("#/dash").page, "dashboard");
+  assert.equal(hostRedirect(parseRoute("#/console"), MAIN_HOST), "https://dash.tryace.site/#/console");
   assert.equal(routeHref("docs", "marca", MAIN_HOST), "https://docs.tryace.site/#/docs/marca");
   assert.equal(routeHref("docs", "marca", DOCS_HOST), "#/docs/marca");
   assert.equal(routeHref("dashboard", undefined, MAIN_HOST), "https://dash.tryace.site/#/dashboard");
