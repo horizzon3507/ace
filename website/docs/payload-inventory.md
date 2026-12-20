@@ -58,11 +58,11 @@ The production build transformed 116 modules, down from 121 in the original audi
 
 ## Verification
 
-- `npm run typecheck`: passed.
-- `npm run test:unit`: 12/12 passed.
+- `npm --prefix website run typecheck`: passed.
+- `npm --prefix website run test:unit`: 12/12 passed.
 - `npm run lint` and `npm run brand:check`: passed.
-- `npm run test:payload`: passed with the tightened 40,000-byte shared JavaScript budget.
-- `npm run test:browser`: 49/49 passed after the final source edit.
+- `npm --prefix website run test:payload`: passed with the tightened 40,000-byte shared JavaScript budget.
+- `npm --prefix website run test:browser`: 49/49 passed after the final source edit.
 - Computed-style comparison against the pre-split build in light/dark at 320 px and 1280 px found no visual differences on Home, Commands, Agent, Project, Changelog, Docs or UI tests except the expected embedded commit hash text.
 
 The 50% source-deletion prompt was not converted into a quota because the census did not find half of the functional source to be dead. Deleting reachable features or documentation to hit a line-count target would not preserve functionality.
