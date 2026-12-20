@@ -19,7 +19,7 @@ export type TimelineFrame = {
   readonly gy: number;
 };
 
-export type TimelineRenderOptions = {
+type TimelineRenderOptions = {
   readonly keyframes: readonly Keyframe[];
   readonly color: string;
   readonly pose: AcePoseId;

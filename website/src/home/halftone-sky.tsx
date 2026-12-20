@@ -1,7 +1,7 @@
 import { type JSX, useEffect, useRef } from "react";
 import { sampleCumulusField } from "./dither-engine";
 
-export type HalftoneSkyProps = {
+type HalftoneSkyProps = {
   readonly seed?: number;
   readonly mode?: "field" | "horizon";
   readonly dark?: boolean;

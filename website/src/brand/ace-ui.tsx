@@ -13,7 +13,7 @@ import {
 } from "react";
 
 
-export type AceIconGlyph = AceIconComponent;
+type AceIconGlyph = AceIconComponent;
 
 type AceIconProps = Omit<ComponentProps<AceIconComponent>, "size"> & {
   readonly icon: AceIconGlyph;
@@ -34,7 +34,7 @@ export function AceIcon({ icon: Glyph, size = 16, label, className = "", ...prop
   );
 }
 
-export function AceSpinner({ size = 16, className = "" }: { readonly size?: number; readonly className?: string }) {
+function AceSpinner({ size = 16, className = "" }: { readonly size?: number; readonly className?: string }) {
   return (
     <svg
       data-slot="spinner"
@@ -51,8 +51,8 @@ export function AceSpinner({ size = 16, className = "" }: { readonly size?: numb
   );
 }
 
-export type AceButtonVariant = "primary" | "solid" | "outline" | "ghost" | "danger";
-export type AceButtonSize = "sm" | "md" | "lg";
+type AceButtonVariant = "primary" | "solid" | "outline" | "ghost" | "danger";
+type AceButtonSize = "sm" | "md" | "lg";
 
 type AceButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   readonly variant?: AceButtonVariant;
@@ -107,7 +107,7 @@ export function AceButton({
   );
 }
 
-export type AceBadgeVariant = "neutral" | "accent" | "success" | "warn" | "danger" | "outline";
+type AceBadgeVariant = "neutral" | "accent" | "success" | "warn" | "danger" | "outline";
 
 export function AceBadge({
   variant = "neutral",
@@ -317,7 +317,7 @@ export function AceInput({
   );
 }
 
-export type AceCardVariant = "flat" | "raised" | "accent" | "outline" | "surface";
+type AceCardVariant = "flat" | "raised" | "accent" | "outline" | "surface";
 
 export function AceCard({
   variant = "flat",
@@ -397,7 +397,7 @@ const initials = (name: string) =>
     .map((word) => firstGrapheme(word).toLocaleUpperCase())
     .join("");
 
-export type AceAvatarSize = "xs" | "sm" | "md" | "lg";
+type AceAvatarSize = "xs" | "sm" | "md" | "lg";
 
 type AceAvatarProps = HTMLAttributes<HTMLSpanElement> & {
   readonly src?: string;

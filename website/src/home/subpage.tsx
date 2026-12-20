@@ -4,8 +4,6 @@ import { HalftoneSky } from "./halftone-sky";
 import { useHomeDark } from "./home-theme";
 import "./shared-page.css";
 
-export { ArrowUpRightIcon } from "./icons";
-
 type SubpageHeroProps = {
   readonly seed: number;
   readonly kicker: string;

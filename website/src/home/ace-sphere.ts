@@ -14,8 +14,6 @@ export type AceExpressionId =
   | "instavel" | "working";
 
 export type AceGazeMode = "auto" | "mouse" | "man";
-export type AceStageBgId = "transp" | "dark" | "light";
-
 export type AceStudioState = "idle" | "thinking" | "working" | "waiting" | "blocked" | "done";
 export const ACE_STUDIO_STATES: readonly AceStudioState[] = ["idle", "thinking", "working", "waiting", "blocked", "done"];
 export const ACE_STUDIO_STATE_LABEL: Record<AceStudioState, string> = {
@@ -45,7 +43,7 @@ export const ACE_EXPRESSION_IDS = [
   "instavel", "working",
 ] as const satisfies readonly AceExpressionId[];
 
-export const ACE_EXPRESSIONS: Record<AceExpressionId, (s: number) => Poly[]> = {
+const ACE_EXPRESSIONS: Record<AceExpressionId, (s: number) => Poly[]> = {
   normal: () => cap(RU, HH),
   feliz: () => stk(HAPPY),
   sonolento: () => stk([[-0.18, -0.07], [-0.09, 0.03], [0, 0.065], [0.09, 0.03], [0.18, -0.07]]),

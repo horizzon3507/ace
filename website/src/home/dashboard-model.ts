@@ -17,7 +17,7 @@ export const LOG_CATEGORIES: readonly {
   { id: "voice", label: "Voz", description: "Entradas, saídas e trocas de call" },
 ];
 
-export type DashboardUser = {
+type DashboardUser = {
   readonly id: string;
   readonly username: string;
   readonly discriminator?: string | null;
@@ -32,7 +32,7 @@ export type DashboardGuildSummary = {
   readonly botPresent: boolean;
 };
 
-export type DashboardBotInfo = {
+type DashboardBotInfo = {
   readonly id: string;
   readonly username: string;
 };
@@ -101,21 +101,21 @@ export type AuthState = {
   readonly guilds: readonly DashboardGuildSummary[];
 };
 
-export type ReactionRoleEntry = {
+type ReactionRoleEntry = {
   readonly emoji: string;
   readonly roleId: string;
 };
 
-export type ReactionRoleMessage = {
+type ReactionRoleMessage = {
   readonly channelId: string;
   readonly entries: readonly ReactionRoleEntry[];
 };
 
-export type ReactionRolesSettings = {
+type ReactionRolesSettings = {
   readonly messages: Readonly<Record<string, ReactionRoleMessage>>;
 };
 
-export const EMPTY_REACTION_ROLES: ReactionRolesSettings = { messages: {} };
+const EMPTY_REACTION_ROLES: ReactionRolesSettings = { messages: {} };
 export const MAX_REACTION_ROLE_MESSAGES = 25;
 export const MAX_REACTION_ROLE_ENTRIES = 20;
 
@@ -200,7 +200,7 @@ export type GuildConfigApiResponse = {
 export const STORAGE_KEY = "ace-dashboard-guilds-v1";
 export const ID_RE = /^\d+$/;
 
-export const EMPTY_LOGS: GuildLogsSettings = {
+const EMPTY_LOGS: GuildLogsSettings = {
   enabled: false,
   channelId: "",
   channels: {},

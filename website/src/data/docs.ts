@@ -1,17 +1,17 @@
-export type DocTable = {
+type DocTable = {
   readonly caption: string;
   readonly headers: readonly string[];
   readonly rows: readonly (readonly string[])[];
 };
 
-export type DocChatMessage = {
+type DocChatMessage = {
   readonly from: "user" | "ace";
   readonly author?: string;
   readonly text: string;
   readonly meta?: string;
 };
 
-export type DocPanelRow = {
+type DocPanelRow = {
   readonly label: string;
   readonly detail?: string;
   readonly state?: "on" | "off" | "pending";
@@ -84,7 +84,7 @@ export const DOC_GROUPS = [
   },
 ] as const;
 
-export type DocGroup = (typeof DOC_GROUPS)[number]["label"];
+type DocGroup = (typeof DOC_GROUPS)[number]["label"];
 
 export const COMMANDS_GROUP = {
   label: "Comandos",

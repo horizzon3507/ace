@@ -3,8 +3,8 @@ import { aceBrandHex } from "@/brand/ace-brand";
 import { cancelAnimation, scheduleAnimation } from "./animation-scheduler";
 import { aceRoundDoneRibbon, aceRoundWorkingRibbon, ribbonDash, shadeHex } from "./ace-round-studio";
 import { aceEyePaths, type AceExpressionId, type AceGazeMode, type AcePoseId, type AceStudioState } from "./ace-sphere";
-export { ACE_STUDIO_STATES, ACE_STUDIO_STATE_LABEL, ACE_STUDIO_STATE_USAGE, ACE_EXPRESSION_IDS, ACE_EXPRESSIONS, ACE_EXPRESSION_USAGE, ACE_EXPRESSION_LABEL, aceEyePaths } from "./ace-sphere";
-export type { AceExpressionId, AceGazeMode, AcePoseId, AceStageBgId, AceStudioState } from "./ace-sphere";
+export { ACE_STUDIO_STATES, ACE_STUDIO_STATE_LABEL, ACE_STUDIO_STATE_USAGE, ACE_EXPRESSION_IDS, ACE_EXPRESSION_USAGE, ACE_EXPRESSION_LABEL, aceEyePaths } from "./ace-sphere";
+export type { AceExpressionId, AceGazeMode, AcePoseId, AceStudioState } from "./ace-sphere";
 
 const TAU = Math.PI * 2;
 const ACTIVE_IDLE_FRAME_MS = 1000 / 12;
@@ -198,7 +198,7 @@ function computeAceGeometry(
   };
 }
 
-export type AceStudioProps = {
+type AceStudioProps = {
   readonly expression: AceExpressionId;
   readonly color: string;
   readonly gazeMode: AceGazeMode;
@@ -608,7 +608,7 @@ export function AceStudioSvg({
   );
 }
 
-export type AceIdleSvgProps = {
+type AceIdleSvgProps = {
   readonly expression?: AceExpressionId;
   readonly color?: string;
   readonly size?: number;
