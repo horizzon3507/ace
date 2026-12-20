@@ -15,7 +15,8 @@
     "test:unit": "tsx --test tests/unit/*.test.ts",
     "test:browser": "npm run build && playwright test",
     "test:perf": "npm run build && playwright test --config playwright.perf.config.ts",
-    "test:perf:gate": "ACE_PERF_ENFORCE=1 npm run test:perf"
+    "test:perf:gate": "ACE_PERF_ENFORCE=1 npm run test:perf",
+    "test:studio:stress": "npm run build && playwright test --config playwright.studio.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
