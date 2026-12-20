@@ -19,7 +19,7 @@ npm install
 cp .env.example .env
 ```
 
-Preencha `FLUXER_BOT_TOKEN` no `.env`. O `PREFIX` já vem como `a.`. Para o agente de IA, configure `GROQ_API_KEY` e, como fallback, `NVIDIA_NIM_API_KEY`.
+Use `.env` para produção (`npm start`) e `.env.canary` para desenvolvimento (`bun run dev` ou `npm run dev:node`). Crie cada um a partir de `.env.example` com o `FLUXER_BOT_TOKEN` e o `PREFIX` do respectivo bot. Para o agente de IA, configure `GROQ_API_KEY` e, como fallback, `NVIDIA_NIM_API_KEY`.
 
 ```sh
 npm run dev        # CLI com recarga ao salvar
@@ -30,7 +30,7 @@ npm run check      # config, sem ler o .env
 npm run doctor     # diagnostico offline de ambiente e caches
 ```
 
-Com `npm run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
+Com `npm run dev`, salvar recarrega `commands/` e, dentro de `src/`, a menção, o prefixo, a marca, os emojis, o cargo de entrada e o kick/ban, além do `PREFIX` do `.env.canary`. `yuzuha.config.ts`, a própria CLI, os demais arquivos de `src/` e o token pedem reinício. Um listener novo no `setup` também.
 
 ## Comandos
 

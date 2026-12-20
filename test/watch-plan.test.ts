@@ -11,7 +11,8 @@ test('classifica o que a cli recarrega', () => {
   assert.equal(classifyChange('src/join-role.ts'), 'runtime');
   assert.equal(classifyChange('src/punish.ts'), 'runtime');
   assert.equal(classifyChange('src/resolve.ts'), 'runtime');
-  assert.equal(classifyChange('.env'), 'env');
+  assert.equal(classifyChange('.env'), 'ignore');
+  assert.equal(classifyChange('.env.canary'), 'env');
   assert.equal(classifyChange('yuzuha.config.ts'), 'restart');
   assert.equal(classifyChange('src/cli.ts'), 'restart');
   assert.equal(classifyChange('src/term.ts'), 'restart');
