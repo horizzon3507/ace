@@ -81,10 +81,10 @@ test("dashboard clears stale AI runtime when a save response omits it", async ({
   await expect(page.getByRole("status").filter({ hasText: "Alterações salvas no bot." })).toBeVisible();
 });
 
-test("OAuth login keeps the API route and documents the exact external callback", async ({ page }) => {
+test("OAuth login keeps the API route without exposing setup instructions", async ({ page }) => {
   await mockAuth(page, false);
   await page.goto("/#/dashboard/entrar?auth_error=redirect_uri");
   await expect(page.getByRole("link", { name: "Entrar com Fluxer" })).toHaveAttribute("href", "/api/auth/login");
-  await expect(page.getByText("https://tryace.site/api/auth/callback", { exact: true })).toBeVisible();
-  await expect(page.getByText(/registre exatamente/)).toBeVisible();
+  await expect(page.getByText("https://tryace.site/api/auth/callback", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/registre exatamente/)).toHaveCount(0);
 });
