@@ -27,6 +27,31 @@ test('worker entrega assets para rotas fora de /api', async () => {
   assert.equal(assets.seen[0]?.url, request.url);
 });
 
+test('worker redireciona hosts legados para o domínio canônico', async () => {
+  const cases = [
+    {
+      input: 'https://ace.hory.one/api/status?origem=antiga',
+      expected: 'https://tryace.site/api/status?origem=antiga',
+    },
+    {
+      input: 'https://www.tryace.site/docs/marca?secao=cores',
+      expected: 'https://tryace.site/docs/marca?secao=cores',
+    },
+    {
+      input: 'http://ace.hory.one/login',
+      expected: 'https://tryace.site/login',
+    },
+  ];
+
+  for (const { input, expected } of cases) {
+    const assets = assetsRecorder();
+    const response = await worker.fetch(new Request(input), assets as WorkerEnv);
+    assert.equal(response.status, 308);
+    assert.equal(response.headers.get('location'), expected);
+    assert.equal(assets.seen.length, 0);
+  }
+});
+
 test('worker recusa /api sem ACE_API_ORIGIN configurado', async () => {
   const assets = assetsRecorder();
   const response = await worker.fetch(new Request('https://ace.example/api/status'), assets as WorkerEnv);
