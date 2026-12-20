@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { ACE_COMMANDS } from "@/data/commands";
 import type { DocVisual } from "@/data/docs";
-import { routeHref } from "@/lib/router";
+import { hashHref, routeHref } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";
 import { Hash } from "./ui-icons";
 
@@ -10,7 +10,7 @@ const COMMAND_BY_NAME = new Map(ACE_COMMANDS.map((cmd) => [cmd.name, cmd]));
 const INLINE_TOKEN_RE = /(#\/[A-Za-z0-9_<>/-]+|https?:\/\/[^\s)]+|@Ace\b|a\.[a-z][a-z0-9]*)/g;
 
 function docsRouteHref(route: string): string {
-  return route.includes("<id>") ? "#/dashboard" : route;
+  return hashHref(route.includes("<id>") ? "#/dashboard" : route);
 }
 
 export function DocsInlineText({ text }: { readonly text: string }) {

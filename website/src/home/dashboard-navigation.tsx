@@ -8,7 +8,7 @@ import {
   AgentIcon, AutoroleIcon, LogsIcon, NewbieIcon, OverviewIcon, PrefixIcon, ReactionRoleIcon,
 } from "./dashboard-icons";
 import { AceAvatar } from "@/brand/ace-ui";
-import type { RouteGuard } from "@/lib/router";
+import { routeHref, type RouteGuard } from "@/lib/router";
 
 export const sections = {
   overview: { label: "Visão geral", icon: OverviewIcon, description: "" },
@@ -125,7 +125,7 @@ export function DashboardNavigation({ guild, guilds, current, invite, live }: {
     <div className="dash-links">
       <a href={invite} target="_blank" rel="noopener noreferrer"><Plus size={16} />Adicionar Ace</a>
       <a href="#/dashboard/servidores"><Server size={16} />Meus servidores</a>
-      <a href="#/"><ArrowLeft size={16} />Voltar ao site</a>
+      <a href={routeHref("home")}><ArrowLeft size={16} />Voltar ao site</a>
     </div>
   );
 

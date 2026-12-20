@@ -106,19 +106,19 @@ bun run typecheck  # tsc sem gerar build
 
 ## Deploy do website (Cloudflare Workers)
 
-O Worker em `worker/index.ts` serve o build estático de `website/dist` e encaminha `/api/*` para o bot, mantendo o painel e o login OAuth2 na mesma origem do site. Em produção, `https://tryace.site` é a origem canônica; `ace.hory.one` e `www.tryace.site` redirecionam para ela com HTTP 308, preservando caminho, query e método.
+O Worker em `worker/index.ts` serve o build estático de `website/dist` e encaminha `/api/*` para o bot, mantendo o painel e o login OAuth2 na mesma origem do site. Em produção, `https://tryace.site` é o site principal, `https://docs.tryace.site` serve a documentação e `https://dash.tryace.site` serve o painel; `ace.hory.one` e `www.tryace.site` redirecionam para `tryace.site` com HTTP 308, preservando caminho, query e método.
 
 1. No bot (produção), deixe configurado:
 
 ```env
 ACE_DASHBOARD_ENABLED=1
 ACE_DASHBOARD_PORT=3480
-ACE_DASHBOARD_WEB_ORIGIN=https://ace.seudominio
-FLUXER_REDIRECT_URI=https://ace.seudominio/api/auth/callback
+ACE_DASHBOARD_WEB_ORIGIN=https://dash.tryace.site,https://tryace.site
+FLUXER_REDIRECT_URI=https://dash.tryace.site/api/auth/callback,https://tryace.site/api/auth/callback
 ACE_DASHBOARD_TRUST_PROXY=1
 ```
 
-Cadastre a mesma `FLUXER_REDIRECT_URI` no app OAuth do Fluxer. `ACE_DASHBOARD_WEB_ORIGIN` e `FLUXER_REDIRECT_URI` aceitam listas separadas por vírgula para domínios legados: a API escolhe a entrada correspondente ao `Host` da requisição e usa a primeira quando não há correspondência.
+Cadastre todas as `FLUXER_REDIRECT_URI` no app OAuth do Fluxer. `ACE_DASHBOARD_WEB_ORIGIN` e `FLUXER_REDIRECT_URI` aceitam listas separadas por vírgula: a API escolhe a entrada correspondente ao `Host` da requisição e usa a primeira quando não há correspondência; `dash.tryace.site` deve ser a primeira para o painel.
 
 2. O Worker precisa alcançar a API do bot por um endereço público. Em hospedagem como a Altare, use a allocation do servidor e deixe o painel escutando nela: `ACE_DASHBOARD_HOST=0.0.0.0` e `ACE_DASHBOARD_PORT=<porta da allocation>`; o `ACE_API_ORIGIN` do Worker vira `http://<host-da-allocation>:<porta>`.
 
@@ -133,7 +133,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-No Workers Builds conectado ao repositório: root `/`, build `npm --prefix website ci && npm --prefix website run build` e deploy `npx wrangler deploy`. Aponte o domínio canônico para o Worker e use a mesma URL em `ACE_DASHBOARD_WEB_ORIGIN` e `FLUXER_REDIRECT_URI`. No Ace, `wrangler.jsonc` mantém `tryace.site` como domínio principal e `www.tryace.site`/`ace.hory.one` apenas como entradas de redirect.
+No Workers Builds conectado ao repositório: root `/`, build `npm --prefix website ci && npm --prefix website run build` e deploy `npx wrangler deploy`. No Ace, `wrangler.jsonc` registra `tryace.site`, `docs.tryace.site` e `dash.tryace.site` como domínios próprios; `www.tryace.site` e `ace.hory.one` ficam apenas como entradas de redirect para `tryace.site`.
 
 Teste rápido: `https://ace.seudominio/api/status` deve responder com a API do bot.
 

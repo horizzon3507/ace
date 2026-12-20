@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
+export const MAIN_HOST = "tryace.site";
+export const DOCS_HOST = "docs.tryace.site";
+export const DASH_HOST = "dash.tryace.site";
+export const MAIN_ORIGIN = `https://${MAIN_HOST}`;
+export const DOCS_ORIGIN = `https://${DOCS_HOST}`;
+export const DASH_ORIGIN = `https://${DASH_HOST}`;
+
 export type RouteId =
   | "home"
   | "commands"
@@ -10,7 +17,7 @@ export type RouteId =
   | "changelog"
   | "uitests";
 
-type ParsedRoute = {
+export type ParsedRoute = {
   readonly page: RouteId;
   readonly docSlug: string;
   readonly anchor: string;
@@ -41,8 +48,33 @@ function normalizeHash(rawHash: string): string {
   return cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
 }
 
-export function parseRoute(rawHash: string): ParsedRoute {
+function currentHostname(hostname?: string): string {
+  return hostname ?? (typeof window !== "undefined" ? window.location.hostname : "");
+}
+
+function isTryAceHost(hostname: string): boolean {
+  return hostname === MAIN_HOST || hostname === DOCS_HOST || hostname === DASH_HOST;
+}
+
+export function parseRoute(rawHash: string, hostname?: string): ParsedRoute {
   const path = normalizeHash(rawHash);
+  const host = currentHostname(hostname);
+  if (path === "/" && host === DOCS_HOST) {
+    return {
+      page: "docs",
+      docSlug: DEFAULT_DOC_SLUG,
+      anchor: "",
+      hash: `#/docs/${DEFAULT_DOC_SLUG}`,
+    };
+  }
+  if (path === "/" && host === DASH_HOST) {
+    return {
+      page: "dashboard",
+      docSlug: DEFAULT_DOC_SLUG,
+      anchor: "",
+      hash: "#/dashboard",
+    };
+  }
   const segments = path.split("/").filter(Boolean);
   const head = safeDecode(segments[0] ?? "").toLowerCase();
   const rest = (anchor: string): ParsedRoute => ({
@@ -115,7 +147,7 @@ export function parseRoute(rawHash: string): ParsedRoute {
   return rest("");
 }
 
-export function routeHref(page: RouteId, docSlug?: string): string {
+function hashForRoute(page: RouteId, docSlug?: string): string {
   switch (page) {
     case "home":
       return "#/";
@@ -136,12 +168,41 @@ export function routeHref(page: RouteId, docSlug?: string): string {
   }
 }
 
+export function hashHref(rawHash: string, hostname?: string): string {
+  const hash = rawHash.startsWith("#") ? rawHash : `#${rawHash}`;
+  const host = currentHostname(hostname);
+  if (!isTryAceHost(host)) return hash;
+  if (hash.startsWith("#/dashboard") || hash.startsWith("#/painel")) {
+    return host === DASH_HOST ? hash : `${DASH_ORIGIN}/${hash}`;
+  }
+  if (hash.startsWith("#/docs")) {
+    return host === DOCS_HOST ? hash : `${DOCS_ORIGIN}/${hash}`;
+  }
+  return host === MAIN_HOST ? hash : `${MAIN_ORIGIN}/${hash}`;
+}
+
+export function routeHref(page: RouteId, docSlug?: string, hostname?: string): string {
+  return hashHref(hashForRoute(page, docSlug), hostname);
+}
+
+export function hostRedirect(route: ParsedRoute, hostname?: string): string | null {
+  const host = currentHostname(hostname);
+  if (!isTryAceHost(host)) return null;
+  if (route.page === "docs") {
+    return host === DOCS_HOST ? null : `${DOCS_ORIGIN}/${hashHref(route.hash, DOCS_HOST)}`;
+  }
+  if (route.page === "dashboard") {
+    return host === DASH_HOST ? null : `${DASH_ORIGIN}/${hashHref(route.hash, DASH_HOST)}`;
+  }
+  return host === MAIN_HOST ? null : `${MAIN_ORIGIN}/${hashHref(route.hash, MAIN_HOST)}`;
+}
+
 export type RouteGuard = (next: ParsedRoute) => boolean;
 
 export function useRoute() {
   const guard = useRef<RouteGuard | null>(null);
   const [route, setRoute] = useState<ParsedRoute>(() =>
-    parseRoute(window.location.hash),
+    parseRoute(window.location.hash, window.location.hostname),
   );
   const routeRef = useRef(route);
   const lastOutsideRef = useRef<string | null>(
@@ -150,8 +211,13 @@ export function useRoute() {
   const lastUrl = useRef(window.location.href);
 
   useEffect(() => {
+    const redirect = hostRedirect(route, window.location.hostname);
+    if (redirect) window.location.replace(redirect);
+  }, [route.page, route.docSlug, route.hash]);
+
+  useEffect(() => {
     const onHashChange = (event: HashChangeEvent) => {
-      const next = parseRoute(window.location.hash);
+      const next = parseRoute(window.location.hash, window.location.hostname);
       if (guard.current && !guard.current(next)) {
         history.replaceState(history.state, "", event.oldURL || lastUrl.current);
         return;
@@ -174,7 +240,9 @@ export function useRoute() {
   }, []);
 
   const exitDocs = () => {
-    window.location.hash = lastOutsideRef.current ?? routeHref("home");
+    const target = lastOutsideRef.current ?? routeHref("home");
+    if (/^https?:\/\//i.test(target)) window.location.assign(target);
+    else window.location.hash = target;
   };
 
   return { route, guard, exitDocs };
