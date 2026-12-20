@@ -133,7 +133,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-No Workers Builds conectado ao repositório: root `/`, build `npm --prefix website ci && npm --prefix website run build` e deploy `npx wrangler deploy`. No Ace, `wrangler.jsonc` registra `tryace.site`, `docs.tryace.site` e `dash.tryace.site` como domínios próprios; `www.tryace.site` e `ace.hory.one` ficam apenas como entradas de redirect para `tryace.site`.
+No Workers Builds conectado ao repositório: root `/`, build `npm --prefix website ci && npm --prefix website run build` e deploy `npx wrangler deploy`. No Ace, `wrangler.jsonc` registra `tryace.site`, `docs.tryace.site` e `dash.tryace.site` como domínios próprios; `www.tryace.site` e `ace.hory.one` ficam apenas como entradas de redirect para `tryace.site`. Em `tryace.site`, `/dashboard`, `/console` e `/dash` redirecionam para `dash.tryace.site`, e `/docs` redireciona para `docs.tryace.site`.
 
 Teste rápido: `https://ace.seudominio/api/status` deve responder com a API do bot.
 

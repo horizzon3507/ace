@@ -8,10 +8,33 @@ type Env = {
 };
 
 const canonicalHost = 'tryace.site';
+const docsHost = 'docs.tryace.site';
+const dashHost = 'dash.tryace.site';
 const redirectHosts: Record<string, true> = {
   'ace.hory.one': true,
   'www.tryace.site': true,
 };
+const dashPaths: Record<string, true> = {
+  '/dashboard': true,
+  '/console': true,
+  '/dash': true,
+};
+
+function subdomainRedirect(url: URL): Response | null {
+  const path = url.pathname.length > 1 && url.pathname.endsWith('/')
+    ? url.pathname.slice(0, -1)
+    : url.pathname;
+  let hostname: string | null = null;
+  if (Object.hasOwn(dashPaths, path)) hostname = dashHost;
+  else if (path === '/docs') hostname = docsHost;
+  if (!hostname) return null;
+  const target = new URL(url.toString());
+  target.hostname = hostname;
+  target.protocol = 'https:';
+  target.port = '';
+  target.pathname = '/';
+  return Response.redirect(target.toString(), 308);
+}
 
 function jsonError(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
@@ -23,7 +46,12 @@ function jsonError(message: string, status: number): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (Object.hasOwn(redirectHosts, url.hostname)) {
+    const isLegacyHost = Object.hasOwn(redirectHosts, url.hostname);
+    if (url.hostname === canonicalHost || isLegacyHost) {
+      const alias = subdomainRedirect(url);
+      if (alias) return alias;
+    }
+    if (isLegacyHost) {
       url.hostname = canonicalHost;
       url.protocol = 'https:';
       url.port = '';
