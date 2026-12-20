@@ -72,6 +72,10 @@ test('buildOpenAiChatCompletionsUrl normaliza endpoint OpenAI-compatível', () =
     buildChatCompletionsUrl({ accountId: 'nvidia-1', apiToken: 'key', provider: 'nvidia' }),
     'https://integrate.api.nvidia.com/v1/chat/completions',
   );
+  assert.equal(
+    buildChatCompletionsUrl({ accountId: 'cerebras-1', apiToken: 'key', provider: 'cerebras' }),
+    'https://api.cerebras.ai/v1/chat/completions',
+  );
 });
 
 test('Groq falha cai para NVIDIA NIM e a próxima requisição volta a priorizar Groq', async () => {
@@ -176,6 +180,56 @@ test('erro 404 no provedor primário OpenAI-compatível também cai para o fallb
   });
   assert.equal(result.accountIndex, 1);
   assert.equal(urls.length, 2);
+});
+
+test('Cerebras é o primeiro fallback, depois Groq e NVIDIA, e volta a ser priorizado', async () => {
+  const seen: Array<{ url: string; model: string }> = [];
+  let call = 0;
+  const fetchImpl: typeof fetch = async (input, init) => {
+    call += 1;
+    const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+    seen.push({ url: String(input), model: body.model ?? '' });
+    if (call <= 2) {
+      return jsonResponse({ error: { message: 'provedor indisponível' } }, 500);
+    }
+    return jsonResponse(okContent(), 200);
+  };
+
+  const pool = new AiPool(
+    [
+      { accountId: 'groq-1', apiToken: 'groq-key', provider: 'groq' },
+      { accountId: 'nvidia-1', apiToken: 'nvidia-key', provider: 'nvidia', model: 'moonshotai/kimi-k3.1-pro' },
+      {
+        accountId: 'cerebras-1',
+        apiToken: 'cerebras-key',
+        provider: 'cerebras',
+        baseUrl: 'https://api.cerebras.ai/v1',
+        model: 'inkling-2-small',
+      },
+    ],
+    { fetchImpl, now: () => 1_000 },
+  );
+
+  const first = await pool.request({
+    model: 'openai/gpt-oss-20b',
+    messages: [{ role: 'user', content: 'oi' }],
+  });
+  assert.equal(first.accountIndex, 1);
+  assert.deepEqual(seen.slice(0, 3), [
+    { url: 'https://api.cerebras.ai/v1/chat/completions', model: 'inkling-2-small' },
+    { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b' },
+    { url: 'https://integrate.api.nvidia.com/v1/chat/completions', model: 'moonshotai/kimi-k3.1-pro' },
+  ]);
+
+  const second = await pool.request({
+    model: 'openai/gpt-oss-20b',
+    messages: [{ role: 'user', content: 'de novo' }],
+  });
+  assert.equal(second.accountIndex, 2);
+  assert.deepEqual(seen[3], {
+    url: 'https://api.cerebras.ai/v1/chat/completions',
+    model: 'inkling-2-small',
+  });
 });
 
 test('parseRetryAfter interpreta segundos, datas HTTP e aplica limite de 600s', () => {

@@ -10,7 +10,19 @@ import { bindGuildAi, clearGuildAiCache, guildAiConfig, setGuildAiCache } from '
 import { setGuildBetaCache } from '../src/guild-beta.js';
 
 const VAR = JSON.stringify(['guild', '100', 'ai_config']);
-const AI_ENV_KEYS = ['CF_ACCOUNT_ID', 'CF_API_TOKEN', 'GROQ_API_KEY', 'NVIDIA_NIM_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_NIM_MODEL', 'NVIDIA_MODEL'] as const;
+const AI_ENV_KEYS = [
+  'CF_ACCOUNT_ID',
+  'CF_API_TOKEN',
+  'CEREBRAS_API_KEY',
+  'CEREBRAS_BASE_URL',
+  'CEREBRAS_API_BASE_URL',
+  'CEREBRAS_MODEL',
+  'GROQ_API_KEY',
+  'NVIDIA_NIM_API_KEY',
+  'NVIDIA_API_KEY',
+  'NVIDIA_NIM_MODEL',
+  'NVIDIA_MODEL',
+] as const;
 
 type TestContext = { after(fn: () => unknown): void };
 
@@ -116,8 +128,12 @@ test('a.agente exibe painel completo de informações e modelos sem vazar segred
   assert.deepEqual(fixture.errors, []);
 });
 
-test('a.agente modelos mostra Groq primário e NVIDIA NIM fallback', async (t) => {
-  isolateAiEnv(t, { GROQ_API_KEY: 'gsk-teste', NVIDIA_NIM_API_KEY: 'nvapi-teste' });
+test('a.agente modelos mostra Cerebras primário, Groq e NVIDIA NIM fallback', async (t) => {
+  isolateAiEnv(t, {
+    CEREBRAS_API_KEY: 'csk-teste',
+    GROQ_API_KEY: 'gsk-teste',
+    NVIDIA_NIM_API_KEY: 'nvapi-teste',
+  });
   const fixture = makeBot(adminResources);
   t.after(() => cleanup(fixture)());
 
@@ -129,8 +145,10 @@ test('a.agente modelos mostra Groq primário e NVIDIA NIM fallback', async (t) =
   assert.match(text, /ultra_fast/);
   assert.match(text, /deep/);
   assert.match(text, /gpt-oss-20b/);
+  assert.match(text, /credencial Cerebras/);
   assert.match(text, /credencial Groq/);
   assert.match(text, /credencial NVIDIA NIM/);
+  assert.match(text, /inkling-2-small/);
   assert.match(text, /kimi-k3\.1-pro/);
   assert.match(text, /classificador\*\*: desligado/);
   assert.match(text, /render_canvas/);

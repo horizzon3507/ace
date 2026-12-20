@@ -73,6 +73,7 @@ test('redact mascara segredos extras (OAuth, provedores de IA, Tavily, Brapi) e 
     'CLOUDFLARE_API_TOKEN',
     'TAVILY_API_KEY',
     'BRAPI_TOKEN',
+    'CEREBRAS_API_KEY',
     'GROQ_API_KEY',
     'NVIDIA_NIM_API_KEY',
     'NVIDIA_API_KEY',
@@ -91,6 +92,7 @@ test('redact mascara segredos extras (OAuth, provedores de IA, Tavily, Brapi) e 
   process.env.CLOUDFLARE_API_TOKEN = 'cf-alt-token';
   process.env.TAVILY_API_KEY = 'tvly-a1,tvly-b2';
   process.env.BRAPI_TOKEN = 'brapi-live-key';
+  process.env.CEREBRAS_API_KEY = 'csk-a1,csk-b2';
   process.env.GROQ_API_KEY = 'gsk-a1,gsk-b2';
   process.env.NVIDIA_NIM_API_KEY = 'nvapi-a1,nvapi-b2';
   process.env.NVIDIA_API_KEY = 'nvidia-alt-key';
@@ -104,6 +106,8 @@ test('redact mascara segredos extras (OAuth, provedores de IA, Tavily, Brapi) e 
     'tv1=tvly-a1',
     'tv2=tvly-b2',
     'brapi=brapi-live-key',
+    'cerebras1=csk-a1',
+    'cerebras2=csk-b2',
     'groq1=gsk-a1',
     'groq2=gsk-b2',
     'nim1=nvapi-a1',
@@ -114,6 +118,6 @@ test('redact mascara segredos extras (OAuth, provedores de IA, Tavily, Brapi) e 
 
   assert.equal(
     redact(input),
-    'bot=[token] oauth=[redacted] cf1=[redacted] cf2=[redacted] cf3=[redacted] tv1=[redacted] tv2=[redacted] brapi=[redacted] groq1=[redacted] groq2=[redacted] nim1=[redacted] nim2=[redacted] nim3=[redacted] keep=x',
+    'bot=[token] oauth=[redacted] cf1=[redacted] cf2=[redacted] cf3=[redacted] tv1=[redacted] tv2=[redacted] brapi=[redacted] cerebras1=[redacted] cerebras2=[redacted] groq1=[redacted] groq2=[redacted] nim1=[redacted] nim2=[redacted] nim3=[redacted] keep=x',
   );
 });

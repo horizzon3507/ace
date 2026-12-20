@@ -290,8 +290,9 @@ describe('config.ts', () => {
     assert.equal(fallbackCfg.credentials[1]?.accountId, 'cf-acc-b');
   });
 
-  it('prioriza Groq, usa NVIDIA NIM como fallback e adota gpt-oss-20b em todos os perfis', () => {
+  it('prioriza Cerebras, Groq e NVIDIA NIM nessa ordem, usando os modelos padrão de cada provedor', () => {
     const cfg = loadAiConfig({
+      CEREBRAS_API_KEY: ' cerebras-key-1 , cerebras-key-2 ',
       GROQ_API_KEY: ' groq-key-1 , groq-key-2 ',
       NVIDIA_NIM_API_KEY: 'nvidia-key-1',
       CF_ACCOUNT_ID: 'cf-legacy',
@@ -300,6 +301,20 @@ describe('config.ts', () => {
 
     assert.equal(cfg.enabled, true);
     assert.deepEqual(cfg.credentials, [
+      {
+        accountId: 'cerebras-1',
+        apiToken: 'cerebras-key-1',
+        provider: 'cerebras',
+        baseUrl: 'https://api.cerebras.ai/v1',
+        model: 'inkling-2-small',
+      },
+      {
+        accountId: 'cerebras-2',
+        apiToken: 'cerebras-key-2',
+        provider: 'cerebras',
+        baseUrl: 'https://api.cerebras.ai/v1',
+        model: 'inkling-2-small',
+      },
       {
         accountId: 'groq-1',
         apiToken: 'groq-key-1',
@@ -324,6 +339,31 @@ describe('config.ts', () => {
     assert.equal(cfg.models.fast, OPENAI_COMPAT_DEFAULT_MODEL);
     assert.equal(cfg.classifierEnabled, false);
     assert.equal(cfg.gateway, undefined);
+  });
+
+  it('aceita Cerebras sozinho, com override opcional de endpoint e modelo', () => {
+    const defaultConfig = loadAiConfig({ CEREBRAS_API_KEY: 'cerebras-key' });
+    assert.equal(defaultConfig.enabled, true);
+    assert.deepEqual(defaultConfig.credentials[0], {
+      accountId: 'cerebras-1',
+      apiToken: 'cerebras-key',
+      provider: 'cerebras',
+      baseUrl: 'https://api.cerebras.ai/v1',
+      model: 'inkling-2-small',
+    });
+    assert.equal(credentialConfigError({
+      CEREBRAS_API_KEY: 'cerebras-key',
+      CF_ACCOUNT_ID: 'cf-a,cf-b',
+      CF_API_TOKEN: 'cf-only-one',
+    }), undefined);
+
+    const customConfig = loadAiConfig({
+      CEREBRAS_API_KEY: 'cerebras-key',
+      CEREBRAS_API_BASE_URL: 'https://cerebras.example/v1/',
+      CEREBRAS_MODEL: 'model-custom',
+    });
+    assert.equal(customConfig.credentials[0]?.baseUrl, 'https://cerebras.example/v1');
+    assert.equal(customConfig.credentials[0]?.model, 'model-custom');
   });
 
   it('aceita NVIDIA_API_KEY como fallback isolado e ignora mismatch Cloudflare quando Groq está configurado', () => {
