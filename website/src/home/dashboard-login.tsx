@@ -18,10 +18,6 @@ export function DashboardLogin({ auth, authError, previewMode }: {
           </AceCardDescription>
         </AceCardHeader>
         {authError && <p role="alert" className="dash-text-danger">{authError}</p>}
-        <p className="dash-hint">
-          No aplicativo OAuth do Fluxer, registre exatamente <code>{auth.redirectUri}</code> como URL de retorno.
-          O login do site usa essa rota da API; alterar o endereço no navegador não registra o callback externo.
-        </p>
         {!auth.apiReachable ? (
           <p role="alert">O serviço de login está indisponível. Verifique a conexão com a API do Ace e tente novamente.</p>
         ) : !auth.configured ? (
