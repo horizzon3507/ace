@@ -48,9 +48,10 @@ import {
   LOG_CATEGORIES, MAX_REACTION_ROLE_ENTRIES, MAX_REACTION_ROLE_MESSAGES, PREVIEW_AI_RUNTIME,
   PREVIEW_MEMOS, PREVIEW_RESOURCES, STORAGE_KEY,
   formatRemainingMs, isVoiceChannelType, loadSavedGuilds, mapApiConfigToGuild, parseDurationToMs,
+  normalizeAiRuntime, normalizeAuthState, normalizeGuildMemos, normalizeGuildResources, normalizePendingNewbies,
   readAuthErrorFromHash, validateDraft,
-  type AiRuntimeInfo, type AuthState, type AutoroleCategory, type DashboardBotInfo,
-  type DashboardGuildSummary, type DashboardUser, type GuildAiStyle, type GuildChannel,
+  type AiRuntimeInfo, type AuthState, type AutoroleCategory,
+  type GuildAiStyle, type GuildChannel,
   type GuildConfigApiResponse, type GuildResources, type GuildRole, type GuildSettings,
   type LogCategory, type NewbieTarget, type PendingNewbiesInfo,
 } from "@/home/dashboard-model";
@@ -151,31 +152,15 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
 
   useEffect(() => {
     let active = true;
-    fetch("/api/me", { credentials: "include" })
+    const controller = new AbortController();
+    fetch("/api/me", { credentials: "include", signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("API unavailable");
-        return (await res.json()) as {
-          configured: boolean;
-          authenticated: boolean;
-          redirectUri: string;
-          bot?: DashboardBotInfo | null;
-          user: DashboardUser | null;
-          guilds: DashboardGuildSummary[];
-        };
+        return normalizeAuthState(await res.json(), window.location.origin);
       })
       .then((data) => {
         if (!active) return;
-        setAuth({
-          loading: false,
-          apiReachable: true,
-          configured: data.configured,
-          authenticated: data.authenticated,
-          redirectUri:
-            data.redirectUri || `${window.location.origin}/api/auth/callback`,
-          bot: data.bot ?? null,
-          user: data.user,
-          guilds: data.guilds,
-        });
+        setAuth(data);
       })
       .catch(() => {
         if (!active) return;
@@ -187,6 +172,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 
@@ -212,12 +198,14 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
     if (!guildMeta || !guildMeta.botPresent) return;
 
     let active = true;
+    const controller = new AbortController();
     setConfigLoading(true);
     setConfigError(null);
     setLogsTestFeedback(null);
 
     const fetchConfig = fetch(`/api/guilds/${selectedId}/config`, {
       credentials: "include",
+      signal: controller.signal,
     }).then(async (res) => {
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { error?: string } | null;
@@ -228,16 +216,12 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
 
     const fetchResources = fetch(`/api/guilds/${selectedId}/resources`, {
       credentials: "include",
+      signal: controller.signal,
     })
       .then(async (res) => {
         if (!res.ok) return null;
-        const parsed = (await res.json()) as Partial<GuildResources>;
-        return {
-          unavailableChannels: Array.isArray(parsed.unavailableChannels) ? parsed.unavailableChannels : [],
-          unavailableRoles: Array.isArray(parsed.unavailableRoles) ? parsed.unavailableRoles : [],
-          channels: Array.isArray(parsed.channels) ? parsed.channels : [],
-          roles: Array.isArray(parsed.roles) ? parsed.roles : [],
-        };
+        const parsed: unknown = await res.json();
+        return normalizeGuildResources(parsed);
       })
       .catch(() => null);
 
@@ -254,14 +238,14 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
         setDraft(loaded);
         setGuildResources(resources ?? EMPTY_RESOURCES);
         setResourcesUnavailable(!resources);
-        setPendingNewbies(data.pendingNewbies ?? EMPTY_PENDING_NEWBIES);
-        setGuildMemos(Array.isArray(data.guildMemos) ? data.guildMemos : []);
-        setAiRuntime(data.aiRuntime ?? null);
+        setPendingNewbies(normalizePendingNewbies(data?.pendingNewbies));
+        setGuildMemos(normalizeGuildMemos(data?.guildMemos));
+        setAiRuntime(normalizeAiRuntime(data?.aiRuntime));
         setNoticeVisible(false);
         setConfigLoading(false);
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
         setConfigLoading(false);
         const detail = error instanceof Error && error.message && !/fetch|network/i.test(error.message)
           ? error.message
@@ -273,6 +257,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [isLive, selectedId, auth.guilds, configReloadKey]);
 
@@ -482,9 +467,9 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
           prev.map((item) => (item.id === normalized.id ? normalized : item)),
         );
         setDraft(normalized);
-        if (updated.pendingNewbies) setPendingNewbies(updated.pendingNewbies);
-        if (Array.isArray(updated.guildMemos)) setGuildMemos(updated.guildMemos);
-        if (updated.aiRuntime) setAiRuntime(updated.aiRuntime);
+        if (updated?.pendingNewbies) setPendingNewbies(normalizePendingNewbies(updated.pendingNewbies));
+        if (updated?.guildMemos) setGuildMemos(normalizeGuildMemos(updated.guildMemos));
+        setAiRuntime(normalizeAiRuntime(updated?.aiRuntime));
         showToast("Alterações salvas no bot.", "ok");
       } catch {
         showToast("Erro ao salvar no servidor. Tente novamente.", "error");
@@ -945,6 +930,10 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
             </AceCardDescription>
           </AceCardHeader>
           {authError && <p role="alert" className="dash-text-danger">{authError}</p>}
+          <p className="dash-hint">
+            No aplicativo OAuth do Fluxer, registre exatamente <code>{auth.redirectUri}</code> como URL de retorno.
+            O login do site usa essa rota da API; alterar o endereço no navegador não registra o callback externo.
+          </p>
           {!auth.apiReachable ? (
             <p role="alert">O serviço de login está indisponível. Verifique a conexão com a API do Ace e tente novamente.</p>
           ) : !auth.configured ? (

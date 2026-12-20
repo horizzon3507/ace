@@ -50,7 +50,7 @@ function CommandGroup({ category, commands, forceOpen, docs }: {
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className={docs ? undefined : "cmd-group-head"} aria-labelledby={headingId}>
+      <summary className={docs ? undefined : "cmd-group-head"}>
         <span className={`${group}-heading`}>
           <span className={`${group}-title`} id={headingId} role="heading" aria-level={docs ? 2 : 3}>
             {category}

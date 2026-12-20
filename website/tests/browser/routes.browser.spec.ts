@@ -15,7 +15,13 @@ for (const width of [320, 768, 1280]) {
   });
 }
 
-for (const route of ["/", "/#/docs", "/#/commands", "/#/agent", "/#/dashboard"]) {
+test("unknown docs slugs replace the URL with the canonical first document", async ({ page }) => {
+  await page.goto("/#/docs/rota-inexistente");
+  await expect(page).toHaveURL(/#\/docs\/inicio$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Início rápido");
+});
+
+for (const route of ["/", "/#/docs", "/#/comandos", "/#/agente", "/#/dashboard"]) {
   test(`${route} has no WCAG accessibility violations`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(route);

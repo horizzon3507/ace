@@ -398,91 +398,275 @@ function normalizeReactionRoles(raw: unknown, fallback: ReactionRolesSettings): 
   return { messages };
 }
 
-function normalizeSavedGuild(item: Partial<GuildSettings>, fallback: GuildSettings): GuildSettings {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+export function normalizeAiRuntime(value: unknown): AiRuntimeInfo | null {
+  const source = asRecord(value);
+  const models = asRecord(source?.models);
+  if (!source || !models || typeof source.enabled !== "boolean") return null;
+  if (typeof source.accountsCount !== "number" || !Number.isFinite(source.accountsCount) || source.accountsCount < 0) return null;
+  const keys = ["ultraFast", "fast", "agent", "deep", "fallback", "classifier"] as const;
+  if (keys.some((key) => typeof models[key] !== "string")) return null;
   return {
-    id: item.id ?? fallback.id,
-    name: item.name ?? fallback.name,
-    prefix: item.prefix ?? fallback.prefix,
+    enabled: source.enabled,
+    accountsCount: Math.floor(source.accountsCount),
+    providers: typeof source.providers === "string" ? source.providers : undefined,
+    classifierEnabled: typeof source.classifierEnabled === "boolean" ? source.classifierEnabled : undefined,
+    models: Object.fromEntries(keys.map((key) => [key, models[key]])) as AiRuntimeInfo["models"],
+  };
+}
+
+export function normalizeAuthState(value: unknown, origin: string): AuthState {
+  const source = asRecord(value);
+  if (!source || typeof source.configured !== "boolean" || typeof source.authenticated !== "boolean") {
+    throw new Error("Resposta de autenticação inválida.");
+  }
+  const rawUser = asRecord(source.user);
+  const user = rawUser && typeof rawUser.id === "string" && typeof rawUser.username === "string"
+    ? {
+      id: rawUser.id,
+      username: rawUser.username,
+      globalName: typeof rawUser.globalName === "string" ? rawUser.globalName : null,
+      avatarUrl: typeof rawUser.avatarUrl === "string" ? rawUser.avatarUrl : null,
+      discriminator: typeof rawUser.discriminator === "string" ? rawUser.discriminator : null,
+    }
+    : null;
+  const rawBot = asRecord(source.bot);
+  const bot = rawBot && typeof rawBot.id === "string" && typeof rawBot.username === "string"
+    ? { id: rawBot.id, username: rawBot.username }
+    : null;
+  const guilds = Array.isArray(source.guilds) ? source.guilds.flatMap((value) => {
+    const guild = asRecord(value);
+    if (!guild || typeof guild.id !== "string" || typeof guild.name !== "string" || typeof guild.botPresent !== "boolean") return [];
+    return [{
+      id: guild.id,
+      name: guild.name,
+      iconUrl: typeof guild.iconUrl === "string" ? guild.iconUrl : null,
+      botPresent: guild.botPresent,
+    }];
+  }) : [];
+  return {
+    loading: false,
+    apiReachable: true,
+    configured: source.configured,
+    authenticated: source.authenticated && user !== null,
+    redirectUri: typeof source.redirectUri === "string" && source.redirectUri
+      ? source.redirectUri
+      : `${origin}/api/auth/callback`,
+    bot,
+    user,
+    guilds,
+  };
+}
+
+export function normalizePendingNewbies(value: unknown): PendingNewbiesInfo {
+  const source = asRecord(value);
+  if (!source) return EMPTY_PENDING_NEWBIES;
+  const entries = Array.isArray(source.entries)
+    ? source.entries.flatMap((item) => {
+      const entry = asRecord(item);
+      if (!entry || typeof entry.userId !== "string" || !ID_RE.test(entry.userId)) return [];
+      if (typeof entry.roleId !== "string" || !ID_RE.test(entry.roleId)) return [];
+      if (typeof entry.expiresAt !== "number" || !Number.isFinite(entry.expiresAt)) return [];
+      return [{ userId: entry.userId, roleId: entry.roleId, expiresAt: entry.expiresAt }];
+    })
+    : [];
+  return {
+    count: typeof source.count === "number" && Number.isFinite(source.count)
+      ? Math.max(entries.length, Math.floor(source.count))
+      : entries.length,
+    entries,
+  };
+}
+
+export function normalizeGuildMemos(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.filter((memo): memo is string => typeof memo === "string") : [];
+}
+
+function normalizeChannel(value: unknown): GuildChannel | null {
+  const channel = asRecord(value);
+  if (!channel || typeof channel.id !== "string" || typeof channel.name !== "string") return null;
+  if (typeof channel.type !== "number" || typeof channel.position !== "number") return null;
+  if (!Number.isFinite(channel.type) || !Number.isFinite(channel.position)) return null;
+  return {
+    id: channel.id,
+    name: channel.name,
+    type: channel.type,
+    position: channel.position,
+    category: typeof channel.category === "string" ? channel.category : undefined,
+    categoryPosition: typeof channel.categoryPosition === "number" ? channel.categoryPosition : undefined,
+    parentID: typeof channel.parentID === "string" ? channel.parentID : undefined,
+  };
+}
+
+function normalizeRole(value: unknown): GuildRole | null {
+  const role = asRecord(value);
+  if (!role || typeof role.id !== "string" || typeof role.name !== "string") return null;
+  if (typeof role.color !== "number" || typeof role.position !== "number" || typeof role.managed !== "boolean") return null;
+  if (!Number.isFinite(role.color) || !Number.isFinite(role.position)) return null;
+  return {
+    id: role.id,
+    name: role.name,
+    color: role.color,
+    position: role.position,
+    managed: role.managed,
+    hoist: typeof role.hoist === "boolean" ? role.hoist : undefined,
+    category: typeof role.category === "string" ? role.category : undefined,
+  };
+}
+
+export function normalizeGuildResources(value: unknown): GuildResources | null {
+  const source = asRecord(value);
+  if (!source) return null;
+  const channels = Array.isArray(source.channels) ? source.channels.map(normalizeChannel).filter((item) => item !== null) : [];
+  const roles = Array.isArray(source.roles) ? source.roles.map(normalizeRole).filter((item) => item !== null) : [];
+  const unavailableChannels = Array.isArray(source.unavailableChannels)
+    ? source.unavailableChannels.map(normalizeChannel).filter((item) => item !== null)
+    : [];
+  const unavailableRoles = Array.isArray(source.unavailableRoles)
+    ? source.unavailableRoles.map(normalizeRole).filter((item) => item !== null)
+    : [];
+  return { channels, roles, unavailableChannels, unavailableRoles };
+}
+
+function validString(value: unknown, fallback: string, allowEmpty = true): string {
+  return typeof value === "string" && (allowEmpty || value.length > 0) ? value : fallback;
+}
+
+function validBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function validIds(value: unknown, fallback: readonly string[]): readonly string[] {
+  if (!Array.isArray(value)) return fallback;
+  return [...new Set(value.filter((item): item is string => typeof item === "string" && ID_RE.test(item)))];
+}
+
+function validRoleSelection(value: unknown, fallback: readonly string[] | "off"): readonly string[] | "off" {
+  if (value === "off") return value;
+  if (!Array.isArray(value)) return fallback;
+  return validIds(value, []);
+}
+
+function normalizeSavedGuild(item: unknown, fallback: GuildSettings): GuildSettings {
+  const source = asRecord(item) ?? {};
+  const ai = asRecord(source.ai) ?? {};
+  const autorole = asRecord(source.autorole) ?? {};
+  const newbie = asRecord(source.newbie) ?? {};
+  const logs = asRecord(source.logs) ?? {};
+  const rawLogChannels = asRecord(logs.channels) ?? {};
+  const logChannels: Partial<Record<LogCategory, string>> = {};
+  for (const { id } of LOG_CATEGORIES) {
+    const value = rawLogChannels[id];
+    if (typeof value === "string" && (!value || ID_RE.test(value))) logChannels[id] = value;
+  }
+  const disabled = Array.isArray(logs.disabled)
+    ? [...new Set(logs.disabled.filter((id): id is LogCategory => LOG_CATEGORIES.some((category) => category.id === id)))]
+    : fallback.logs.disabled;
+  const duration = validString(newbie.duration, fallback.newbie.duration);
+  const durationMs = parseDurationToMs(duration);
+  return {
+    id: validString(source.id, fallback.id, false),
+    name: validString(source.name, fallback.name, false),
+    prefix: typeof source.prefix === "string" && source.prefix.length > 0 && source.prefix.length <= 10
+      ? source.prefix
+      : fallback.prefix,
     ai: {
-      ...fallback.ai,
-      ...(item.ai ?? {}),
-      channels: Array.isArray(item.ai?.channels) ? item.ai.channels : fallback.ai.channels,
+      enabled: validBoolean(ai.enabled, fallback.ai.enabled),
+      style: ai.style === "padrao" || ai.style === "curto" || ai.style === "tecnico" ? ai.style : fallback.ai.style,
+      cooldownSec: typeof ai.cooldownSec === "number" && Number.isFinite(ai.cooldownSec) && ai.cooldownSec >= 1 && ai.cooldownSec <= 120
+        ? ai.cooldownSec
+        : fallback.ai.cooldownSec,
+      canvas: validBoolean(ai.canvas, fallback.ai.canvas),
+      web: validBoolean(ai.web, fallback.ai.web),
+      memory: validBoolean(ai.memory, fallback.ai.memory),
+      channels: validIds(ai.channels, fallback.ai.channels),
     },
     autorole: {
-      ...fallback.autorole,
-      ...(item.autorole ?? {}),
+      user: validRoleSelection(autorole.user, fallback.autorole.user),
+      app: validRoleSelection(autorole.app, fallback.autorole.app),
+      all: validRoleSelection(autorole.all, fallback.autorole.all),
     },
     newbie: {
-      ...fallback.newbie,
-      ...(item.newbie ?? {}),
+      enabled: validBoolean(newbie.enabled, fallback.newbie.enabled),
+      role: typeof newbie.role === "string" && (!newbie.role || ID_RE.test(newbie.role)) ? newbie.role : fallback.newbie.role,
+      duration: durationMs >= 60_000 && durationMs <= 30 * 86_400_000 ? duration : fallback.newbie.duration,
+      target: newbie.target === "user" || newbie.target === "all" || newbie.target === "app" ? newbie.target : fallback.newbie.target,
     },
     logs: {
-      ...fallback.logs,
-      ...(item.logs ?? {}),
-      channels: item.logs?.channels ?? fallback.logs.channels,
-      disabled: Array.isArray(item.logs?.disabled) ? item.logs.disabled : fallback.logs.disabled,
-      ignoredChannels: Array.isArray(item.logs?.ignoredChannels)
-        ? item.logs.ignoredChannels
-        : fallback.logs.ignoredChannels,
+      enabled: validBoolean(logs.enabled, fallback.logs.enabled),
+      channelId: typeof logs.channelId === "string" && (!logs.channelId || ID_RE.test(logs.channelId)) ? logs.channelId : fallback.logs.channelId,
+      channels: asRecord(logs.channels) ? logChannels : fallback.logs.channels,
+      disabled,
+      ignoredChannels: validIds(logs.ignoredChannels, fallback.logs.ignoredChannels),
+      ignoreBots: validBoolean(logs.ignoreBots, fallback.logs.ignoreBots),
     },
-    reactionRoles: normalizeReactionRoles(item.reactionRoles, fallback.reactionRoles),
+    reactionRoles: normalizeReactionRoles(source.reactionRoles, fallback.reactionRoles),
   };
+}
+
+export function parseSavedGuilds(raw: string | null): GuildSettings[] {
+  if (!raw) return [...DEFAULT_GUILDS];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_GUILDS];
+    return parsed.map((item, index) =>
+      normalizeSavedGuild(item, DEFAULT_GUILDS[index] ?? DEFAULT_GUILDS[0]!),
+    );
+  } catch {
+    return [...DEFAULT_GUILDS];
+  }
 }
 
 export function loadSavedGuilds(): GuildSettings[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [...DEFAULT_GUILDS];
-    const parsed = JSON.parse(raw) as Partial<GuildSettings>[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.map((item, idx) =>
-        normalizeSavedGuild(item, DEFAULT_GUILDS[idx] ?? DEFAULT_GUILDS[0]!),
-      );
-    }
+    return parseSavedGuilds(window.localStorage.getItem(STORAGE_KEY));
   } catch {
     return [...DEFAULT_GUILDS];
   }
-  return [...DEFAULT_GUILDS];
 }
 
 export function mapApiConfigToGuild(
   guildMeta: { readonly id: string; readonly name: string },
   data: GuildConfigApiResponse,
 ): GuildSettings {
-  return {
+  const source = asRecord(data) ?? {};
+  const ai = asRecord(source.ai) ?? {};
+  const autorole = asRecord(source.autorole) ?? {};
+  const newbie = asRecord(source.newbie) ?? {};
+  const logs = asRecord(source.logs) ?? {};
+  const fallback: GuildSettings = {
+    ...DEFAULT_GUILDS[0]!,
     id: guildMeta.id,
     name: guildMeta.name,
-    prefix: data.prefix ?? "a.",
-    ai: {
-      enabled: data.ai?.enabled ?? true,
-      style: data.ai?.style ?? "padrao",
-      cooldownSec: data.ai?.cooldownSec ?? 5,
-      canvas: data.ai?.canvas ?? true,
-      web: data.ai?.web ?? true,
-      memory: data.ai?.memory ?? true,
-      channels: data.ai?.channels ?? [],
-    },
-    autorole: {
-      user: data.autorole?.user ?? "off",
-      app: data.autorole?.app ?? "off",
-      all: data.autorole?.all ?? "off",
-    },
-    newbie: {
-      enabled: data.newbie?.enabled ?? false,
-      role: data.newbie?.roleId ?? "",
-      duration: data.newbie?.durationMs ? formatDurationMs(data.newbie.durationMs) : "24h",
-      target: data.newbie?.target ?? "user",
-    },
-    logs: {
-      enabled: data.logs?.enabled ?? false,
-      channelId: data.logs?.channelId ?? "",
-      channels: data.logs?.channels ?? {},
-      disabled: data.logs?.disabled ?? [],
-      ignoredChannels: data.logs?.ignoredChannels ?? [],
-      ignoreBots: data.logs?.ignoreBots ?? true,
-    },
-    reactionRoles: normalizeReactionRoles(data.reactionRoles, EMPTY_REACTION_ROLES),
+    ai: { ...DEFAULT_GUILDS[0]!.ai, channels: [] },
+    autorole: { user: "off", app: "off", all: "off" },
+    newbie: { enabled: false, role: "", duration: "24h", target: "user" },
+    logs: { ...EMPTY_LOGS },
+    reactionRoles: EMPTY_REACTION_ROLES,
   };
+  const durationMs = newbie.durationMs;
+  return normalizeSavedGuild({
+    id: guildMeta.id,
+    name: guildMeta.name,
+    prefix: source.prefix,
+    ai,
+    autorole,
+    newbie: {
+      enabled: newbie.enabled,
+      role: newbie.roleId,
+      duration: typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0
+        ? formatDurationMs(durationMs)
+        : undefined,
+      target: newbie.target,
+    },
+    logs,
+    reactionRoles: source.reactionRoles,
+  }, fallback);
 }
 
 export function readAuthErrorFromHash(hash: string): string | null {

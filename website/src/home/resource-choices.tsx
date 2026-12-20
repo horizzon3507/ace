@@ -189,6 +189,9 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
   }
 
   const container = open ? (document.querySelector<HTMLElement>(".dashboard-home-scope") ?? document.body) : null;
+  const selectionLabel = chosen.length === 1 ? name(chosen[0]) : chosen.length
+    ? `${chosen.length} ${roles ? "cargos" : "canais"} selecionados`
+    : placeholder ?? clearLabel ?? (roles ? "Selecionar cargo" : "Selecionar canal");
 
   return (
     <div className="resource-field">
@@ -196,7 +199,7 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
         ref={trigger}
         type="button"
         className="resource-trigger"
-        aria-label={label}
+        aria-label={`${label}: ${selectionLabel}${limit ? ` ${chosen.length}/${limit}` : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popupId : undefined}
@@ -207,9 +210,7 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
         }}
       >
         {chosen.length === 1 && marker(chosen[0])}
-        <span>{chosen.length === 1 ? name(chosen[0]) : chosen.length
-          ? `${chosen.length} ${roles ? "cargos" : "canais"} selecionados`
-          : placeholder ?? clearLabel ?? (roles ? "Selecionar cargo" : "Selecionar canal")}</span>
+        <span>{selectionLabel}</span>
         {limit && <small>{chosen.length}/{limit}</small>}
         <ChevronDown size={16} />
       </button>
