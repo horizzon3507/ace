@@ -1,6 +1,6 @@
 import type { Embed, SDK, Store } from 'yuzuha';
 
-export type AiProvider = 'cloudflare' | 'groq' | 'nvidia';
+export type AiProvider = 'cloudflare' | 'cerebras' | 'groq' | 'nvidia';
 
 export type AiCredential = {
   readonly accountId: string;

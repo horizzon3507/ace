@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CEREBRAS_BASE_URL,
   DEFAULT_GROQ_BASE_URL,
   DEFAULT_NVIDIA_NIM_BASE_URL,
   credentialProvider,
@@ -94,7 +95,12 @@ export function buildOpenAiChatCompletionsUrl(baseUrl: string): string {
 export function buildChatCompletionsUrl(credential: AiCredential, gateway?: string): string {
   const provider = credentialProvider(credential);
   if (provider !== 'cloudflare' || credential.baseUrl) {
-    const fallbackBaseUrl = provider === 'groq' ? DEFAULT_GROQ_BASE_URL : DEFAULT_NVIDIA_NIM_BASE_URL;
+    const fallbackBaseUrl =
+      provider === 'groq'
+        ? DEFAULT_GROQ_BASE_URL
+        : provider === 'cerebras'
+          ? DEFAULT_CEREBRAS_BASE_URL
+          : DEFAULT_NVIDIA_NIM_BASE_URL;
     return buildOpenAiChatCompletionsUrl(credential.baseUrl ?? fallbackBaseUrl);
   }
   return buildWorkersAiUrl(credential.accountId, gateway);
@@ -752,9 +758,10 @@ export class AiPool {
   }
 
   private providerRank(provider: AiProvider): number {
-    if (provider === 'groq') return 0;
-    if (provider === 'nvidia') return 1;
-    return 2;
+    if (provider === 'cerebras') return 0;
+    if (provider === 'groq') return 1;
+    if (provider === 'nvidia') return 2;
+    return 3;
   }
 
   private selectAccountOrder(nowMs: number): number[] {

@@ -81,9 +81,10 @@ Na `main`, os comandos e recursos novos (agente de IA, logs, novato, cargos por 
 
 Na branch `canary`, o Ace traz um agente conversacional com ferramentas — sem comando dedicado para conversar: basta mencionar `@Ace <pergunta>`, responder (reply) a uma mensagem do Ace ou mandar DM. A menção seca (`@Ace`) segue exibindo o prefixo e ajuda.
 
-- **Groq primeiro:** configure `GROQ_API_KEY` no `.env` (uma ou mais chaves separadas por vírgula). O modelo padrão na Groq é `openai/gpt-oss-20b` em todos os perfis, com `reasoning_effort` baixo para respostas rápidas.
-- **Fallback NVIDIA NIM:** configure `NVIDIA_NIM_API_KEY` (ou `NVIDIA_API_KEY`). Como o NIM removeu `openai/gpt-oss-20b`, o fallback usa `moonshotai/kimi-k3.1-pro` por padrão (configurável com `NVIDIA_NIM_MODEL`) e volta a priorizar a Groq nas próximas mensagens.
-- **Legado Cloudflare:** sem chaves Groq/NVIDIA, `CF_ACCOUNT_ID` + `CF_API_TOKEN` continuam ativando o modo Workers AI anterior.
+- **Cerebras primeiro:** configure `CEREBRAS_API_KEY` (aceita várias chaves separadas por vírgula). O padrão é `inkling-2-small`; `CEREBRAS_MODEL` e `CEREBRAS_BASE_URL` permitem sobrescrever modelo e endpoint.
+- **Fallback Groq:** configure `GROQ_API_KEY`. O modelo padrão é `openai/gpt-oss-20b`; o pool volta a priorizar Cerebras quando a conta sair do cooldown.
+- **Fallback NVIDIA NIM:** configure `NVIDIA_NIM_API_KEY` (ou `NVIDIA_API_KEY`). O modelo padrão é `moonshotai/kimi-k3.1-pro` (configurável com `NVIDIA_NIM_MODEL`); depois de uma falha, o pool tenta o próximo provedor e prioriza Cerebras novamente na próxima chamada.
+- **Modo alternativo Cloudflare:** `CF_ACCOUNT_ID` + `CF_API_TOKEN` ativam Workers AI somente se nenhuma chave Cerebras, Groq ou NVIDIA estiver definida. Cloudflare não é adicionado ao pool externo como fallback final.
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
 - **Memória com retenção e privacidade:** turnos recentes ficam em RAM por `ACE_AI_MEMORY_TTL_MS`; resumos persistidos expiram em 7 dias e memos em 90 dias por padrão (`ACE_AI_MEMORY_SUMMARY_TTL_MS` / `ACE_AI_MEMORY_MEMO_TTL_MS`). `a.agente limpar eu` remove memos pessoais, turnos atribuídos ao autor e resumos participativos; `a.agente limpar canal|servidor` exige Gerenciar Servidor.
 - **Sem credenciais:** se nenhuma chave de IA estiver definida, o agente fica silenciosamente desativado. Veja todas as variáveis em [`.env.example`](.env.example).
