@@ -2,7 +2,8 @@ import { ACE_META } from "@/data/ace";
 import { ACE_COMMANDS } from "@/data/commands";
 import "./pages.css";
 import { routeHref } from "@/lib/router";
-import { ArrowUpRightIcon, PageBand, SubpageHero } from "./subpage";
+import { ArrowUpRightIcon } from "./icons";
+import { PageBand, SubpageHero } from "./subpage";
 
 const FACTS = [
   { term: "Nome", value: ACE_META.name },

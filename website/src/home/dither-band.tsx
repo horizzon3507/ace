@@ -3,7 +3,7 @@ import { bayerQuantize, smoothstep } from "./dither-engine";
 
 export type DitherBandVariant = "fade-down" | "fade-up" | "ridge";
 
-export type DitherBandProps = {
+type DitherBandProps = {
   readonly dark?: boolean;
   readonly variant?: DitherBandVariant;
   readonly accent?: boolean;

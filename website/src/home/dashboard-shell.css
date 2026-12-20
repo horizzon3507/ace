@@ -63,7 +63,6 @@
 .dash-label { border-left: 1px solid var(--line-strong); padding-left: 16px; font-weight: 500; color: var(--fg-2); }
 .dash-actions { gap: 18px; font-size: 13px; }
 .dash-account { max-width: 160px; gap: 8px; }
-.dash-docs:hover { text-decoration: underline; }
 .dash-preview { color: var(--fg-2); border-left: 1px solid var(--line); padding-left: 18px; }
 .ace-home .dash-actions .dash-action {
   padding: 8px 14px;
@@ -107,7 +106,6 @@
 @media (max-width: 900px) {
   .ace-home .dashboard-home-scope { --bar: 56px; --gutter: 20px; }
   .dash-bar { padding-inline: var(--gutter); gap: 10px; }
-  .dash-docs { display: none; }
   .dash-menu { display: flex; }
   .dash-actions { gap: 10px; }
   .dash-preview { padding-left: 10px; }

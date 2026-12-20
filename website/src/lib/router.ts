@@ -10,7 +10,7 @@ export type RouteId =
   | "changelog"
   | "uitests";
 
-export type ParsedRoute = {
+type ParsedRoute = {
   readonly page: RouteId;
   readonly docSlug: string;
   readonly anchor: string;
@@ -19,7 +19,7 @@ export type ParsedRoute = {
 
 export const DEFAULT_DOC_SLUG = "inicio";
 
-export const HOME_ANCHORS: readonly string[] = [
+const HOME_ANCHORS: readonly string[] = [
   "recursos",
   "duvidas",
   "demonstracao",

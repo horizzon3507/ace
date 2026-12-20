@@ -6,6 +6,7 @@ dist-ssr/
 *.tsbuildinfo
 test-results/
 playwright-report/
+reports/
 .agents/
 .claude/
 

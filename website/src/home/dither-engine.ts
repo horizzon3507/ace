@@ -1,6 +1,6 @@
-export type SkyPreset = "field" | "horizon";
+type SkyPreset = "field" | "horizon";
 
-export type CloudSample = {
+type CloudSample = {
   readonly density: number;
   readonly highlight: number;
   readonly mist: number;
@@ -24,32 +24,13 @@ const BAYER_8X8_FLAT = new Uint8Array([
   63, 31, 55, 23, 61, 29, 53, 21,
 ]);
 
-const BLUE_NOISE_16X16 = new Uint8Array([
-  176, 9, 245, 159, 29, 70, 165, 105, 192, 243, 100, 66, 170, 247, 55, 83,
-  33, 111, 77, 213, 121, 196, 237, 24, 153, 5, 214, 34, 148, 11, 120, 219,
-  201, 135, 44, 183, 13, 96, 45, 131, 73, 118, 178, 87, 225, 187, 69, 157,
-  91, 248, 149, 226, 65, 143, 210, 175, 221, 57, 251, 139, 50, 103, 240, 18,
-  177, 59, 23, 107, 168, 255, 80, 15, 95, 163, 25, 197, 2, 167, 126, 40,
-  110, 212, 84, 194, 1, 124, 35, 189, 236, 42, 127, 99, 216, 79, 195, 230,
-  10, 161, 132, 234, 51, 206, 156, 109, 141, 208, 67, 238, 150, 32, 56, 142,
-  220, 68, 37, 171, 102, 75, 242, 61, 7, 85, 185, 17, 115, 172, 250, 92,
-  180, 114, 246, 16, 217, 138, 22, 182, 229, 166, 137, 53, 223, 74, 123, 26,
-  49, 202, 145, 86, 158, 41, 203, 97, 119, 28, 253, 104, 199, 8, 190, 155,
-  224, 6, 64, 193, 108, 249, 71, 152, 48, 209, 76, 160, 43, 144, 241, 89,
-  136, 106, 239, 31, 174, 14, 125, 235, 3, 188, 130, 20, 215, 101, 63, 30,
-  205, 162, 82, 129, 218, 60, 198, 169, 93, 62, 244, 90, 179, 228, 122, 173,
-  72, 21, 227, 46, 151, 88, 113, 38, 222, 116, 164, 36, 140, 52, 0, 254,
-  39, 186, 117, 200, 4, 181, 252, 19, 146, 184, 12, 233, 78, 191, 154, 98,
-  232, 147, 58, 94, 231, 133, 54, 211, 81, 47, 134, 204, 112, 27, 207, 128,
-]);
-
 const INV_UINT32_RANGE = 1 / 4294967296;
 
 function clamp01(value: number): number {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
 }
 
-export function bayerThreshold(x: number, y: number, size: 4 | 8 = 8): number {
+function bayerThreshold(x: number, y: number, size: 4 | 8 = 8): number {
   const fx = Math.floor(x);
   const fy = Math.floor(y);
   if (size === 4) {
@@ -62,39 +43,6 @@ export function bayerThreshold(x: number, y: number, size: 4 | 8 = 8): number {
   const iy = ((fy % 8) + 8) % 8;
   const rank = BAYER_8X8_FLAT[(iy << 3) | ix] ?? 0;
   return (rank + 0.5) / 64;
-}
-
-export function blueNoiseThreshold(x: number, y: number): number {
-  const ix = ((Math.floor(x) % 16) + 16) % 16;
-  const iy = ((Math.floor(y) % 16) + 16) % 16;
-  const rank = BLUE_NOISE_16X16[(iy << 4) | ix] ?? 0;
-  return (rank + 0.5) / 256;
-}
-
-const LUT_SIZE = 2048;
-const SRGB_TO_LINEAR = new Float32Array(LUT_SIZE + 1);
-const LINEAR_TO_SRGB = new Float32Array(LUT_SIZE + 1);
-for (let i = 0; i <= LUT_SIZE; i += 1) {
-  const x = i / LUT_SIZE;
-  SRGB_TO_LINEAR[i] = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
-  LINEAR_TO_SRGB[i] = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
-}
-
-function lookup(table: Float32Array, c: number): number {
-  if (c <= 0) return 0;
-  if (c >= 1) return 1;
-  const pos = c * LUT_SIZE;
-  const i = Math.floor(pos);
-  const f = pos - i;
-  return table[i]! + (table[i + 1]! - table[i]!) * f;
-}
-
-export function srgbToLinear(c: number): number {
-  return lookup(SRGB_TO_LINEAR, c);
-}
-
-export function linearToSrgb(c: number): number {
-  return lookup(LINEAR_TO_SRGB, c);
 }
 
 export function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -154,7 +102,7 @@ function valueNoise2(x: number, y: number, seed: number): number {
   return ab + (cd - ab) * v;
 }
 
-export function fbm2(
+function fbm2(
   x: number,
   y: number,
   seed: number,

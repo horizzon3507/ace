@@ -3,7 +3,7 @@
 const TAU = Math.PI * 2;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function aceRoundNoise(seed: number, n: number): number {
+function aceRoundNoise(seed: number, n: number): number {
   let h = (seed ^ Math.imul(n | 0, 0x9e3779b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
@@ -36,7 +36,7 @@ function workTurn(seed: number, age: number): number | null {
   return null;
 }
 
-export type AceWorkingRibbon = {
+type AceWorkingRibbon = {
   readonly active: boolean;
   readonly weight: number;
   readonly sweep: number;
@@ -63,7 +63,7 @@ function celebration(t: number): number {
   return DONE_SWEEPS * TAU;
 }
 
-export type AceDoneRibbon = {
+type AceDoneRibbon = {
   readonly active: boolean;
   readonly weight: number;
   readonly sweep: number;

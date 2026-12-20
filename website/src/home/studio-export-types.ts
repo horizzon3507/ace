@@ -1,7 +1,7 @@
 import type { AcePoseId } from "./ace-studio";
 import type { Keyframe } from "./studio-timeline";
 
-export type AnimatedExportKind = "gif" | "apng";
+type AnimatedExportKind = "gif" | "apng";
 
 export type AnimatedExportInit = {
   readonly type: "init";

@@ -1,8 +1,8 @@
 # Logs: leitura e layout
 
-Comparação com `1459cd2`, antes desta correção. Capturas em
-`../reports/logs-{before,after}-{320,768,1280,1920}-{light,dark}.png`.
-Chrome headless 159, viewport de 900 px de altura, movimento reduzido,
+Comparação com `1459cd2`, antes desta correção. Os testes geram capturas locais em
+`../reports/logs-{before,after}-{320,768,1280,1920}-{light,dark}.png`; esses arquivos
+não são versionados. Chrome headless 159, viewport de 900 px de altura, movimento reduzido,
 fontes carregadas e respostas autenticadas simuladas.
 
 | Medida | Antes | Depois |

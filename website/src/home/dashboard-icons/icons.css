@@ -1,8 +1,0 @@
-:where(:root) { --ace-line: var(--fg-2, #4A4943); --ace-line-opacity: 1; }
-:where(:is(a, button, [role="button"], [role="menuitem"], [role="tab"]):hover, [data-icon-state="hover"]) { --ace-line: var(--fg, #0F0F0D); --ace-line-opacity: 1; }
-:where([aria-current="page"], [aria-selected="true"], [aria-pressed="true"], [data-icon-state="active"]) { --ace-line: var(--accent-line, #3B63BE); --ace-line-opacity: 1; }
-:where(:disabled, [aria-disabled="true"], [data-icon-state="disabled"]) { --ace-line: var(--fg-disabled, #A6A49B); --ace-line-opacity: 1; }
-:where([data-theme="dark"]) { --ace-line: var(--fg-2, #C9C7BE); --ace-line-opacity: 1; }
-:where([data-theme="dark"] :is(a, button, [role="button"], [role="menuitem"], [role="tab"]):hover, [data-theme="dark"] [data-icon-state="hover"]) { --ace-line: var(--fg, #F4F3EE); --ace-line-opacity: 1; }
-:where([data-theme="dark"] [aria-current="page"], [data-theme="dark"] [aria-selected="true"], [data-theme="dark"] [aria-pressed="true"], [data-theme="dark"] [data-icon-state="active"]) { --ace-line: var(--accent-line, #7BA0EC); --ace-line-opacity: 1; }
-:where([data-theme="dark"] :disabled, [data-theme="dark"] [aria-disabled="true"], [data-theme="dark"] [data-icon-state="disabled"]) { --ace-line: var(--fg-disabled, #5E5D57); --ace-line-opacity: 1; }

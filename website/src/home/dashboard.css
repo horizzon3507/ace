@@ -760,10 +760,6 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
   color: var(--fg-inverse);
 }
 
-.ace-home .dashboard-home-scope [data-slot="button"][data-variant="destructive"] {
-  color: var(--on-danger);
-}
-
 .ace-home .dashboard-home-scope [data-slot="segmented-item"] {
   color: var(--fg-2);
 }

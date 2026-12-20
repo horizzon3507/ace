@@ -1,5 +1,5 @@
 export type AcePoseId = "ass" | "fro";
-export type Pt = readonly [number, number];
+type Pt = readonly [number, number];
 export type Poly = readonly Pt[];
 
 const TAU = Math.PI * 2;
