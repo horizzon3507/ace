@@ -14,6 +14,8 @@ ESTRUTURA
 07-status        Estados online (verde), erro (vermelho, olhos em x) e instável (cinza, olhos em traço), status com texto e Ace solo
 08-emojis        Emojis 512 × 512 sem fundo: padrão, online, instável e erro (PNG, GIF, SVG e APNG)
 09-animacoes     Divisão celular (GIF), vídeo de motion sem áudio e protótipo 3D interativo (HTML)
+canary-electric  Novo Ace Canary em Electric #165DF5: avatar, banners Discord, logos, paleta e manual
+canary           Canary Orange #F5841F legado, DEPRECATED; arquivos históricos preservados
 
 CORES
 Ace Blue #648DE5 | Ink #171717

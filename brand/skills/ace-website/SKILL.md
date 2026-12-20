@@ -1,6 +1,6 @@
 ---
 name: ace-website
-description: Sistema de design do site do Ace (Ace UI): site público, docs, dashboard e componentes. Define os dois principais da interface (Ace Blue e Electric), o branco de complemento, cores específicas (Canary e estados), dither/halftone só em páginas editoriais, tokens, papéis claro/escuro e uso dos componentes.
+description: Sistema de design do site do Ace (Ace UI): site público, docs, dashboard e componentes. Define os dois principais da interface (Ace Blue e Electric), o branco de complemento, Canary Electric, legado deprecated e cores de estado, dither/halftone só em páginas editoriais, tokens, papéis claro/escuro e uso dos componentes.
 ---
 
 # Site do Ace — Ace UI
@@ -11,18 +11,18 @@ Esta skill cobre **site público, docs, dashboard e componentes**. A marca do pe
 
 No website, os dois principais são:
 
-1. **Ace Blue `#648DE5`** — o personagem. A esfera do Ace continua Ace Blue em qualquer página, tema ou componente. Imagens e ilustrações do personagem também.
+1. **Ace Blue `#648DE5`** — o personagem. A esfera do Ace padrão continua Ace Blue em qualquer página, tema ou componente. O novo Ace Canary usa Electric; estados e olhos não mudam.
 2. **Electric `#165DF5`** — a interface. Botões, foco, links, ação e destaque usam `--ace-accent` (Electric no claro; `#2B78FF` no escuro).
 
 O **branco de complemento** `#FFFFFF` é a base de página; a superfície usa o papel quente `#F6F5F2` (superfície-2 `#EFEEEA`), com tinta `#0F0F0D`.
 
 ## Cores específicas
 
-**Canary `#F5841F`, Online `#34B878`, Online Text `#1F9E60`, Error `#E53E3E` e Unstable `#8C919A`** são específicas:
+**Canary Electric `#165DF5`, Online `#34B878`, Online Text `#1F9E60`, Error `#E53E3E` e Unstable `#8C919A`** são específicas:
 
 - Só aparecem no próprio cenário: canal/perfil canary, status online, embed de erro/instabilidade.
-- Nunca são acento de UI, nunca são protagonistas de anúncio nem do rosto do bot.
-- Canary não é um dos hues principais do site: o seletor de spec tem só Ace Blue e Electric.
+- Cores de estado não são acento de UI. O novo Canary usa Electric no seu perfil e nas suas peças, sem alterar o Ace padrão.
+- Canary usa Electric, sem criar um terceiro hue principal; o seletor de spec tem só Ace Blue e Electric.
 
 ## Páginas editoriais × técnicas
 
@@ -32,7 +32,7 @@ O **branco de complemento** `#FFFFFF` é a base de página; a superfície usa o 
 |---|---|
 | Home, projetos, security, contribuições, termos e afins | `uitests`, docs, dashboard, comandos e qualquer página de dados/ferramenta |
 
-Em todas elas o acento de UI continua Electric e o personagem continua Ace Blue.
+Em todas elas o acento de UI continua Electric e o personagem padrão continua Ace Blue; no contexto do novo Canary, a esfera usa Electric.
 
 ## Regras da interface
 
@@ -77,12 +77,14 @@ Embutido no manual de marca (`#/docs/marca`, seção Estúdio) e no Brandkit. Ge
 
 ## Lista de verificação
 
-- A UI usa Electric via `--ace-accent` e a esfera do Ace continua Ace Blue?
-- Canary/Online/Error/Unstable aparecem só no cenário deles, nunca como protagonistas?
+- A UI usa Electric via `--ace-accent`, o Ace padrão usa Ace Blue e o novo Canary usa Electric?
+- Canary/Online/Error/Unstable aparecem só no cenário deles, sem substituir o Ace padrão?
 - A página é técnica e está limpa de dither/halftone, ou editorial e usando a camada expressiva?
 - Algum hex solto fora dos tokens?
 - Claro e escuro conferidos? Foco visível em todo interativo?
 - `npm run brand:check` passa?
+
+- Identidade ativa e legado: `references/canary.md` (novo Canary Electric; laranja deprecated).
 
 ## Referências
 

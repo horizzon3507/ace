@@ -2,10 +2,10 @@
 
 A Ace UI é o sistema de design do site e do painel do Ace. Ela vive em `website/src/brand/` e é **separada** da marca do personagem:
 
-- **Personagem:** a esfera do Ace é sempre Ace Blue `#648DE5` (ou Canary `#F5841F` no canal canary). Estados: Online `#34B878`, Error `#E53E3E`, Unstable `#8C919A`.
-- **Interface:** botões, foco, links e ação usam **Electric** `#165DF5` como acento (`--ace-accent`). Electric nunca pinta a esfera do Ace.
+- **Personagem:** a esfera do Ace é sempre Ace Blue `#648DE5` (ou Canary Electric `#165DF5` no canal canary). Estados: Online `#34B878`, Error `#E53E3E`, Unstable `#8C919A`.
+- **Interface:** botões, foco, links e ação usam **Electric** `#165DF5` como acento (`--ace-accent`). Electric também pinta a esfera do novo Canary, nunca a do Ace padrão.
 - **Superfícies:** o branco de complemento `#FFFFFF` é a base de página; a superfície usa o papel quente `#F6F5F2`.
-- **Cores específicas:** Canary, Online, Error e Unstable nunca são acento de UI; ficam no cenário de estado/canal.
+- **Cores específicas:** Online, Error e Unstable ficam no próprio estado. Canary usa Electric no seu canal; avisos usam `--ace-warning`, nunca o token Canary.
 
 **Dither/halftone:** só nas páginas editoriais do site (home, projetos, security, contribuições, termos e afins). Páginas técnicas — `uitests`, docs, dashboard etc. — são limpas, chapadas.
 
@@ -47,7 +47,7 @@ A Ace UI é o sistema de design do site e do painel do Ace. Ela vive em `website
 ## Verificação
 
 - O arquivo usa `var(--ace-*)` ou `aceBrandHex`, sem hex solto?
-- O acento da interface é Electric e a esfera continua Ace Blue?
+- O acento é Electric, a esfera padrão usa Ace Blue e o novo Canary usa Electric?
 - O tema escuro foi conferido?
 - O texto sobre o acento usa `--ace-on-accent`?
 - O componente da Ace UI existente foi reaproveitado?

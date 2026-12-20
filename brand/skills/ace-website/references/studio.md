@@ -15,7 +15,7 @@ O Estúdio é o gerador completo da marca: artefato de estúdio, peça do site e
 ## Personalização
 
 - Expressão, estado (`idle`, `thinking`, `working`, `waiting`, `blocked`, `done`), gesto (`Padrão`, `Respirar`, `Feliz`, `Dorminhoco`).
-- Cor da esfera: presets (Ace Blue, Canary, Online, Erro, Instável), color picker e hex.
+- Cor da esfera: presets (Ace Blue, Canary Electric, Online, Erro, Instável), color picker e hex.
 - Fundo: transparente, escuro, claro ou cor custom.
 - Palco: pose (assinatura/frontal), tamanho, formatos de exportação.
 - Olhar: automático, mouse ou manual (sliders H/V), velocidade lenta/normal/rápida, piscada automática, piscar agora e segurar piscada.

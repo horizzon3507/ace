@@ -36,7 +36,7 @@ Regras: use o componente existente; não crie hex nem variantes de tema; o foco 
 ## Gradientes
 
 - UI: `linear-gradient(225deg, #ECF2FD 0%, #165DF5 100%)` (Electric).
-- Kit claro: `#FFFFFF → #CFDDF5`; canary: `#FFF3E9 → #F5841F`.
+- Kit claro: `#FFFFFF → #CFDDF5`; Canary Electric: `#ECF2FD → #165DF5`. O gradiente laranja `#FFF3E9 → #F5841F` é deprecated.
 - Sempre diagonais (canto superior direito mais claro → inferior esquerdo mais escuro).
 
 ## Estúdio do Ace

@@ -1,6 +1,9 @@
-ACE CANARY — BRAND KIT
-======================
-O Ace Canary é a variante laranja do Ace: todas as variações de azul foram substituídas por laranja; as cores de estado permanecem inalteradas.
+ACE CANARY ORANGE — DEPRECATED
+=============================
+Kit laranja legado, preservado para referência histórica. Não usar em novas peças.
+O novo Ace Canary usa Electric #165DF5 e está em ../canary-electric/.
+Os arquivos abaixo, inclusive o PDF, mantêm a identidade laranja original; não são o kit ativo.
+Na variante legada, todas as variações de azul foram substituídas por laranja; as cores de estado permanecem inalteradas.
 Função principal: identidade visual do bot Ace no Fluxer. O uso como mascote é secundário e segue as mesmas regras.
 
 ESTRUTURA

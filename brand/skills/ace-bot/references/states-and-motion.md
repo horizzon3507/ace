@@ -7,7 +7,7 @@
 | Online | `#34B878` | `normal` | Aces verdes felizes (^ ^) subindo | Olhar suave, piscadas |
 | Erro / offline | `#E53E3E` | `erro` (x x) | Aces vermelhos com x x | Tremor ao exibir o x; depois volta ao normal em morph |
 | Instável | `#8C919A` | `instavel` (traços) | Aces cinza com traços | Olhar errático: saltos, repetições, pausas |
-| Padrão (marca) | `#648DE5` / Canary `#F5841F` | `normal` | n/a | Olhar suave, respiração |
+| Padrão (marca) | `#648DE5` / Canary Electric `#165DF5` | `normal` | n/a | Olhar suave, respiração |
 
 As faixas laterais ficam rente às bordas (esquerda e direita), com os Aces subindo em loop contínuo. O Ace central e os das faixas têm sempre a mesma cor de estado.
 

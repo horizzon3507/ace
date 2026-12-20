@@ -7,9 +7,9 @@ Fonte única: `assets/tokens.json` (seção `character` para o personagem e `ui`
 | Categoria | Cores | Onde podem ser protagonistas |
 |---|---|---|
 | Principais | Electric `#165DF5`, Ace Blue `#648DE5`, branco de complemento `#FFFFFF` (superfície `#F6F5F2` no claro) | UI do site/docs/dashboard (Electric), personagem/bot/arte/motion (Ace Blue), superfície (branco) |
-| Específicas | Canary `#F5841F`, Online `#34B878`, Online Text `#1F9E60`, Error `#E53E3E`, Unstable `#8C919A` | Só no próprio cenário: canal/perfil canary, status online, embed de erro/instabilidade. Nunca protagonistas de anúncios nem do rosto do bot. |
+| Específicas | Canary Electric `#165DF5`, Online `#34B878`, Online Text `#1F9E60`, Error `#E53E3E`, Unstable `#8C919A` | Só no próprio cenário: canal/perfil canary, status online, embed de erro/instabilidade. No próprio estado ou canal; não substituem o Ace padrão. |
 
-O rosto do bot é sempre Ace Blue. Anúncios usam os principais; as específicas entram só quando o assunto é aquele estado ou o canal canary.
+O rosto do bot padrão é Ace Blue; o novo Canary usa Electric. Anúncios usam os principais; as específicas entram só quando o assunto é aquele estado ou o canal canary.
 
 ## Núcleo
 
@@ -32,9 +32,24 @@ O rosto do bot é sempre Ace Blue. Anúncios usam os principais; as específicas
 | Instável | `#8C919A` | traços finos e desalinhados | Aces com traços |
 | Texto "online" | `#1F9E60` (fundo claro) · `#34B878` (fundo escuro) | n/a | n/a |
 
-## Ace Canary (variante laranja, cor específica)
+## Ace Canary Electric (ativo)
 
-Substitui somente a família azul. Nada que seja cor de estado, cor de olhos ou neutro muda. É cor específica do canal canary: não é principal, não entra em anúncio como protagonista e não substitui o Ace Blue no rosto do bot.
+Substitui somente a família azul no novo Canary. Olhos, neutros e estados permanecem iguais. O Ace padrão continua Ace Blue; perfil, avatar e peças do novo Canary usam Electric, sem anéis ou efeitos não pedidos.
+
+| Azul | Novo Canary |
+|---|---|
+| Ace Blue `#648DE5` | Canary Electric `#165DF5` |
+| Ace Blue Deep `#2D4780` | Canary Deep `#0E4CD8` |
+| Ace Blue Light `#9EB7E5` | Canary Light `#E3EDFF` |
+| Gradiente azul `#ECF2FD` → `#648DE5` | `#ECF2FD` → `#165DF5` |
+| Gradiente claro `#FFFFFF` → `#CFDDF5` | Sem alteração |
+| Quase branco `#FFFFFF` → `#F1F5FD` | Sem alteração |
+
+Os tons de apoio vêm dos tokens Electric já existentes. Kit ativo: `brand/kit/canary-electric/`; tokens: `character.canary`. Consulte `references/canary.md`.
+
+## Canary Orange (deprecated)
+
+A tabela abaixo descreve somente a identidade laranja histórica, preservada em `brand/kit/canary/` e `character.deprecatedCanary`. Não usar em novas peças.
 
 | Azul | Canary |
 |---|---|
@@ -45,11 +60,11 @@ Substitui somente a família azul. Nada que seja cor de estado, cor de olhos ou 
 | Gradiente azul `#ECF2FD` → `#648DE5` | `#FFF3E9` → `#F5841F` |
 | Quase branco `#FFFFFF` → `#F1F5FD` | `#FFFFFF` → `#FFF6EE` |
 
-Nos banners multicoloridos (formas e cores), os dois tons de azul viram laranja e laranja profundo `#D95F0A`. Os demais tons (verde, vermelho, roxo, rosa, verde-água, âmbar) permanecem.
+Nos banners multicoloridos legados (formas e cores), os dois tons de azul viram laranja e laranja profundo `#D95F0A`. Os demais tons (verde, vermelho, roxo, rosa, verde-água, âmbar) permanecem.
 
 ## Electric e a camada de interface
 
-Electric `#165DF5` é o azul de ação da interface (site e painel), **não** uma cor do personagem. A esfera do Ace continua sempre Ace Blue; Canary só entra pelo canal canary.
+Electric `#165DF5` é o acento da interface e a cor da esfera do novo Ace Canary. O Ace padrão permanece Ace Blue. Avisos mantêm o laranja através de `ui.warning`, sem relação com a identidade Canary.
 
 | Papel | Claro | Escuro | Uso |
 |---|---|---|---|
@@ -68,9 +83,9 @@ Roxo `#8B66E0`, rosa `#F06FA8`, laranja `#F5822E`, verde-água `#25AEB0`, índig
 
 ## Gradientes
 
-Diagonais, do canto superior direito (mais claro) ao inferior esquerdo (mais escuro). Use "quase branco" por trás de avatares e status; os gradientes azul/laranja, em banners e fundos de destaque. Aplique um ruído muito leve (±0,5 nível) para evitar faixas visíveis em PNG e GIF.
+Diagonais, do canto superior direito (mais claro) ao inferior esquerdo (mais escuro). Use "quase branco" por trás de avatares e status; os gradientes Ace Blue/Electric, em banners e fundos de destaque. O laranja é apenas legado deprecated. Aplique um ruído muito leve (±0,5 nível) para evitar faixas visíveis em PNG e GIF.
 
-Na interface, os gradientes usam o Electric no lugar do Ace Blue: `linear-gradient(225deg, #ECF2FD 0%, #165DF5 100%)` para o azul da UI, mantendo o gradiente claro e o canary do kit.
+Na interface, os gradientes usam o Electric no lugar do Ace Blue: `linear-gradient(225deg, #ECF2FD 0%, #165DF5 100%)` para o azul da UI, mantendo o gradiente claro; o novo Canary usa esse mesmo gradiente Electric.
 
 ## Contraste
 

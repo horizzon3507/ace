@@ -2,15 +2,15 @@
 
 O Ace é uma esfera chapada com dois olhos e sem boca. Toda a expressividade vem dos olhos. A função principal é a identidade visual do bot no Fluxer; o uso como mascote segue as mesmas regras.
 
-Este arquivo é o resumo executivo. A organização completa fica em [`brand/`](brand/README.md), com tokens em [`brand/tokens.json`](brand/tokens.json), kit em [`brand/kit/`](brand/kit/) e duas skills: [`ace-bot`](brand/skills/ace-bot/SKILL.md) e [`ace-website`](brand/skills/ace-website/SKILL.md). O manual em PDF está em [`brand/kit/01-guia/ace-manual-de-marca.pdf`](brand/kit/01-guia/ace-manual-de-marca.pdf), com a variante laranja em [`brand/kit/canary/01-guia/ace-canary-manual-de-marca.pdf`](brand/kit/canary/01-guia/ace-canary-manual-de-marca.pdf).
+Este arquivo é o resumo executivo. A organização completa fica em [`brand/`](brand/README.md), com tokens em [`brand/tokens.json`](brand/tokens.json), kit em [`brand/kit/`](brand/kit/) e duas skills: [`ace-bot`](brand/skills/ace-bot/SKILL.md) e [`ace-website`](brand/skills/ace-website/SKILL.md). O manual padrão está em [`brand/kit/01-guia/ace-manual-de-marca.pdf`](brand/kit/01-guia/ace-manual-de-marca.pdf) e o novo Canary em [`brand/kit/canary-electric/01-guia/ace-canary-manual-de-marca.pdf`](brand/kit/canary-electric/01-guia/ace-canary-manual-de-marca.pdf). O [PDF laranja legado](brand/kit/canary/01-guia/ace-canary-manual-de-marca.pdf) permanece preservado, deprecated.
 
 ## Regras que não mudam
 
 - Esfera inteira, sem boca, sem contorno, sombra, degradê ou brilho.
 - Olhos sempre em Ace Eye `#F1F1F1`, em qualquer expressão, cor ou estado.
 - A cor da esfera indica o estado: azul é o Ace padrão; verde, vermelho e cinza são online, erro e instável.
-- Ace Canary é a variante laranja: só a família azul vira laranja (`#F5841F`); as cores de estado continuam iguais.
-- Electric é só interface (site, docs, dashboard e componentes); a esfera do Ace nunca fica Electric.
+- Ace Canary usa Electric `#165DF5`: só a família azul muda; olhos, neutros e estados continuam iguais. Canary Orange `#F5841F` é deprecated e permanece apenas no kit legado.
+- Electric é o acento da interface e a cor da esfera do novo Ace Canary. O Ace padrão permanece Ace Blue.
 - Texto de manual e documento é formal, sem gírias, em português do Brasil.
 - Nunca coloque texto sobre a esfera do Ace.
 
@@ -18,12 +18,13 @@ Este arquivo é o resumo executivo. A organização completa fica em [`brand/`](
 
 - **Bot:** principais = Ace Blue `#648DE5` e Ace Eye `#F1F1F1`; apoio = Ink `#171717`.
 - **Website:** principais = Ace Blue `#648DE5` e Electric `#165DF5`; apoio = Ink `#171717`; complemento = White `#FFFFFF`; superfície `#F6F5F2` no claro.
-- **Específicas (nunca protagonistas em anúncios nem no rosto do bot):** Canary `#F5841F`, Online `#34B878`, Online Text `#1F9E60`, Error `#E53E3E`, Unstable `#8C919A`.
+- **Específicas (apenas no próprio contexto):** Canary Electric `#165DF5`, Online `#34B878`, Online Text `#1F9E60`, Error `#E53E3E`, Unstable `#8C919A`.
 
 | Uso | Nome | Hex |
 |---|---|---|
 | Ace padrão | Ace Blue | `#648DE5` |
-| Ace Canary | Canary Orange | `#F5841F` |
+| Ace Canary | Canary Electric | `#165DF5` |
+| Canary legado (deprecated) | Canary Orange | `#F5841F` |
 | Olhos (sempre) | Ace Eye | `#F1F1F1` |
 | Fundo escuro e texto | Ink | `#171717` |
 | Fundo claro | White | `#FFFFFF` |
@@ -53,7 +54,8 @@ No código, nunca escreva o hex à mão: no bot importe `brand` de `src/brand.ts
 - `07-status/` — estados online, erro e instável
 - `08-emojis/` — emojis 512×512 para o Fluxer
 - `09-animacoes/` — GIFs, vídeo de motion e protótipo 3D
-- `canary/` — o mesmo kit na variante Ace Canary
+- `canary/` — kit laranja legado, deprecated
+- `canary-electric/` — kit ativo do novo Ace Canary, com avatar 512 × 512 e banners Discord 1500 × 600
 
 Fontes em `brand/fonts/`: Geist Variable, Geist Mono Variable e Geist Serif (WOFF2) + licenças OFL.
 

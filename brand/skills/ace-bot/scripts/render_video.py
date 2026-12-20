@@ -9,7 +9,7 @@ Estrutura (tudo ancorado no instante do drop e na grade de batidas):
 
   python render_video.py --bpm 167.6 --drop 4.52 --out ace.mp4                       # sem áudio
   python render_video.py --bpm 167.6 --drop 4.52 --audio musica.mp3 --out ace.mp4    # com áudio (fade no fim)
-  python render_video.py --bpm 128 --drop 12.3 --size 1920x1080 --color "#F5841F" --out canary.mp4
+  python render_video.py --bpm 128 --drop 12.3 --size 1920x1080 --color "#165DF5" --out canary.mp4
 
 Use analyze_audio.py para obter --bpm e --drop. Requer ffmpeg, numpy e Pillow.
 """

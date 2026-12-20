@@ -23,6 +23,8 @@ Site, docs, dashboard e componentes (Ace UI): dois principais no website (Ace Bl
 
 Copie a pasta da skill (`brand/skills/ace-bot` e/ou `brand/skills/ace-website`) para o diretório de skills do agente (por exemplo `~/.agents/skills/`), mantendo o nome da pasta. O frontmatter já traz `name` e `description`.
 
+As duas incluem `references/canary.md`: Ace Blue é o padrão, Electric #165DF5 é o novo Ace Canary e Canary Orange é deprecated. Ao atualizar uma instalação existente, preserve alterações locais em `references/project.md`; sincronize tokens, regras, kit ativo e Estúdio standalone.
+
 ## Verificação no repositório
 
 ```bash
