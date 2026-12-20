@@ -99,14 +99,6 @@
   color: var(--ink);
 }
 
-.uitests .uit-hero-lede {
-  max-width: 62ch;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink-2);
-  margin: 0 0 28px;
-}
-
 .uitests .uit-hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
