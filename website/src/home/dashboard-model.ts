@@ -774,3 +774,105 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
   return null;
 }
 
+export function resolveDraftLogChannel(logs: GuildSettings["logs"]): string | undefined {
+  const cleanDefault = logs.channelId.trim();
+  const pick = (cat: LogCategory): string | undefined => {
+    if (logs.disabled.includes(cat)) return undefined;
+    const dedicated = logs.channels[cat]?.trim();
+    return dedicated || (cleanDefault || undefined);
+  };
+  return (
+    pick("moderation") ??
+    pick("messages") ??
+    pick("members") ??
+    pick("server") ??
+    pick("voice") ??
+    (cleanDefault || undefined)
+  );
+}
+
+type GuildConfigPutPayload = {
+  readonly prefix?: string;
+  readonly ai?: GuildSettings["ai"];
+  readonly autorole?: GuildSettings["autorole"];
+  readonly newbie?: {
+    readonly enabled: boolean;
+    readonly roleId: string;
+    readonly durationMs: number;
+    readonly target: NewbieTarget;
+  } | null;
+  readonly logs?: {
+    readonly enabled: boolean;
+    readonly channelId?: string;
+    readonly channels?: Partial<Record<LogCategory, string>>;
+    readonly disabled?: readonly LogCategory[];
+    readonly ignoredChannels?: readonly string[];
+    readonly ignoreBots: boolean;
+  } | null;
+  readonly reactionRoles?: {
+    readonly messages: Record<string, {
+      readonly channelId: string;
+      readonly entries: readonly { readonly emoji: string; readonly roleId: string }[];
+    }>;
+  };
+};
+
+export function buildGuildConfigPutPayload(draft: GuildSettings, saved: GuildSettings): GuildConfigPutPayload {
+  const cleanLogChannelId = ID_RE.test(draft.logs.channelId.trim())
+    ? draft.logs.channelId.trim()
+    : undefined;
+  const cleanCategoryChannels: Partial<Record<LogCategory, string>> = {};
+  for (const cat of LOG_CATEGORIES) {
+    const cid = draft.logs.channels[cat.id]?.trim();
+    if (cid && ID_RE.test(cid)) cleanCategoryChannels[cat.id] = cid;
+  }
+  const cleanIgnored = draft.logs.ignoredChannels.filter((c) => ID_RE.test(c));
+  const hasLogsConfig =
+    Boolean(cleanLogChannelId) ||
+    Object.keys(cleanCategoryChannels).length > 0 ||
+    draft.logs.disabled.length > 0 ||
+    cleanIgnored.length > 0 ||
+    draft.logs.ignoreBots === false;
+
+  const changed = (key: keyof GuildSettings) =>
+    JSON.stringify(draft[key]) !== JSON.stringify(saved[key]);
+  return {
+    prefix: changed("prefix") ? draft.prefix : undefined,
+    ai: changed("ai") ? draft.ai : undefined,
+    autorole: changed("autorole") ? draft.autorole : undefined,
+    newbie: !changed("newbie") ? undefined : draft.newbie.role.trim()
+      ? {
+        enabled: draft.newbie.enabled,
+        roleId: draft.newbie.role.trim(),
+        durationMs: parseDurationToMs(draft.newbie.duration),
+        target: draft.newbie.target,
+      }
+      : null,
+    logs: !changed("logs") ? undefined : hasLogsConfig
+      ? {
+        enabled: draft.logs.enabled,
+        ...(cleanLogChannelId ? { channelId: cleanLogChannelId } : {}),
+        ...(Object.keys(cleanCategoryChannels).length > 0
+          ? { channels: cleanCategoryChannels }
+          : {}),
+        ...(draft.logs.disabled.length > 0 ? { disabled: draft.logs.disabled } : {}),
+        ...(cleanIgnored.length > 0 ? { ignoredChannels: cleanIgnored } : {}),
+        ignoreBots: draft.logs.ignoreBots,
+      }
+      : null,
+    reactionRoles: !changed("reactionRoles") ? undefined : {
+      messages: Object.fromEntries(
+        Object.entries(draft.reactionRoles.messages).map(([messageId, panel]) => [
+          messageId,
+          {
+            channelId: panel.channelId.trim(),
+            entries: panel.entries.map((entry) => ({
+              emoji: entry.emoji.trim(),
+              roleId: entry.roleId.trim(),
+            })),
+          },
+        ]),
+      ),
+    },
+  };
+}
