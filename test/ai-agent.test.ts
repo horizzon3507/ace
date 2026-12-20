@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { socialTrigger, noteConversation, imageUrls } from '../src/ai/social.js';
 import { beliefPrompt } from '../src/ai/admin.js';
+import { formatMetricsFooter } from '../src/ai/delivery.js';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { MemoryStore, SDK } from 'yuzuha';
 
@@ -958,6 +959,24 @@ describe('agent.ts (end-to-end)', () => {
     assert.match(calls.at(-1)!.bodyText, /café/);
     await run(confirmation(await run('remova crença 1')));
     assert.equal(await beliefPrompt(store, 'guild-1'), '');
+  });
+
+  it('edita o working com métricas e mantém o id da resposta', async () => {
+    assert.equal(formatMetricsFooter(128, 2000), '-# 128 tok · 64 tk/s · 2.0s');
+    assert.equal(formatMetricsFooter(0, 1200), '-# 1.2s');
+    const { message } = makeMessage({ content: 'Ace, me ajuda?' });
+    const { fetchImpl } = createFetchRecorder(() =>
+      jsonResponse(completionJson({ content: 'Claro!', usage: { prompt_tokens: 10, completion_tokens: 12 } })),
+    );
+    const events: unknown[] = [];
+    await handleAiMessage({ ...message, async reply(payload) {
+      events.push(payload);
+      return { id: 'working', async edit(data: { content: string }) { events.push(data.content); } };
+    } }, makeBot(), { env: makeEnv(), fetchImpl, progress: true });
+    assert.equal(events.length, 2);
+    assert.equal(events[0], '-# ⏳ pensando…');
+    assert.match(String(events[1]), /^claro!\n-# 12 tok · \d+ tk\/s · \d+\.\ds$/);
+    assert.ok(isAgentMessage('working'));
   });
 
   it('responde a menção com texto, reply em mensagem do agente e DM (respeitando ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY)', async () => {

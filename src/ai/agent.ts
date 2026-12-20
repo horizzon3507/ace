@@ -6,7 +6,7 @@ import { prefix } from '../prefix.js';
 import { classifyWithClef, mergeRouteWithClef, shouldUseClef } from './clef.js';
 import { loadAiConfig } from './config.js';
 import { beliefPrompt, manageAgent } from './admin.js';
-import { formatSourcesFooter, safeReply, sendAgentReply } from './delivery.js';
+import { formatMetricsFooter, formatSourcesFooter, safeReply, sendAgentReply, startProgress, type Progress } from './delivery.js';
 import { asksModel, imageUrls, noteConversation, personality, shouldAnswer, socialTrigger } from './social.js';
 import {
   extractFirstUrl,
@@ -65,6 +65,7 @@ export type ExtractedAiPrompt = {
 };
 
 export type HandleAiMessageOptions = {
+  readonly progress?: boolean;
   readonly commandPrefix?: string;
   readonly env?: Readonly<NodeJS.ProcessEnv>;
   readonly fetchImpl?: typeof fetch;
@@ -284,6 +285,8 @@ export async function handleAiMessage(
 
   let typingTimer: ReturnType<typeof setInterval> | undefined;
   const turnStartedAt = performance.now();
+  const showProgress = options?.progress && env.ACE_AI_PROGRESS_ENABLED !== '0';
+  let progress: Progress | undefined;
 
   try {
     const store = bot.store ?? getAiStore();
@@ -373,6 +376,7 @@ export async function handleAiMessage(
       }
     }
 
+    if (showProgress) progress = await startProgress(message);
     const toolCtx: ToolExecutionContext = {
       config,
       channelId,
@@ -394,7 +398,7 @@ export async function handleAiMessage(
         userId: message.author.id,
         guildId,
         prompt: extracted.prompt,
-        referencedContent: message.referencedMessage?.content ?? null,
+        referencedContent: message.referencedMessage?.content?.replace(/\n-# (?:\d+ tok · (?:\d+ tk\/s · )?)?\d+\.\ds$/, '') ?? null,
         referencedAuthor,
         config: effectiveConfig,
         memoryEnabled,
@@ -448,6 +452,14 @@ export async function handleAiMessage(
     }
 
     const loopResult = await runAgentLoop({
+      report: async (name) => {
+        const labels: Record<string, string> = {
+          web_search: 'pesquisando', fetch_page: 'lendo a página', calculate: 'calculando',
+          render_canvas: 'desenhando', create_embed: 'montando o embed', weather: 'consultando o clima',
+          market_quote: 'consultando a cotação', sports: 'consultando os resultados',
+        };
+        await progress?.edit({ content: `-# ⏳ ${labels[name] ?? 'trabalhando'}…` }).catch(() => {});
+      },
       pool,
       config,
       decision,
@@ -508,6 +520,8 @@ export async function handleAiMessage(
     }
 
     await sendAgentReply(message, {
+      progress,
+      footer: showProgress ? formatMetricsFooter(loopResult.totalOutputTokens, performance.now() - turnStartedAt) : undefined,
       text: cleanedText,
       embeds: collectedEmbeds,
       files: collectedFiles,
@@ -542,10 +556,9 @@ export async function handleAiMessage(
     logAiWarn(
       `erro no turno (${Math.round(performance.now() - turnStartedAt)}ms): ${detail.slice(0, 180)}`,
     );
-    await safeReply(
-      message,
-      `${emoji.unhappy} não consegui responder agora — tenta de novo em instantes.`,
-    );
+    const failure = `${emoji.unhappy} não consegui responder agora — tenta de novo em instantes.`;
+    if (progress) await progress.edit({ content: failure }).catch(() => safeReply(message, failure));
+    else await safeReply(message, failure);
     return true;
   } finally {
     if (typingTimer !== undefined) {

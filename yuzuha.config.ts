@@ -154,7 +154,7 @@ export default defineConfig({
         }
         return;
       }
-      await handleAiMessage(message, bot, { commandPrefix: p });
+      await handleAiMessage(message, bot, { commandPrefix: p, progress: true });
     });
 
     const logReactionRole = (
