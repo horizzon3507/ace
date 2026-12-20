@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import "@/home/dashboard.css";
 import { ChevronRight, Delete, Renew, Send } from "@/brand/ace-icons";
 import {
   AceAccordion,

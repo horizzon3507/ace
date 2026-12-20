@@ -32,7 +32,7 @@ function DashboardSummarySkeleton() {
       </div>
       <section className="sk-dash-modules">
         <Bar w={150} h={16} />
-        <div className="dash-list">
+        <div className="dash-list sk-dash-list">
           {Array.from({ length: 4 }, (_, index) => (
             <div className="dash-row sk-dash-row" key={index}>
               <Bar w={40} h={40} className="sk-dash-tile" />

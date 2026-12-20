@@ -11,10 +11,11 @@ test("cloud field is reused between dot passes", async ({ page }) => {
       return original.apply(this, args);
     };
   `);
-  await page.clock.install({ time: Date.UTC(2026, 0, 1, 12) });
-  await page.clock.pauseAt(Date.UTC(2026, 0, 1, 12));
+  const fixedTime = Date.UTC(2026, 0, 1, 12);
+  await page.clock.install({ time: fixedTime - 10_000 });
   await page.goto("/");
   await page.locator(".hero-halftone").waitFor();
+  await page.clock.pauseAt(fixedTime);
   await page.clock.runFor(1_200);
   const draws = await page.evaluate(() => window.__aceHalftoneDraws);
   const cellPasses = draws.filter((draw) => draw.cell).length;
