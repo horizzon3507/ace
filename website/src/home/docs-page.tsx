@@ -644,6 +644,9 @@ export function DocsPage({ slug }: DocsPageProps) {
   }, [slug]);
 
   const current = ALL_DOCS[currentIndex]!;
+  useEffect(() => {
+    if (slug !== current.slug) window.location.replace(routeHref("docs", current.slug));
+  }, [slug, current.slug]);
   const previous = currentIndex > 0 ? ALL_DOCS[currentIndex - 1] : undefined;
   const next =
     currentIndex < ALL_DOCS.length - 1 ? ALL_DOCS[currentIndex + 1] : undefined;
