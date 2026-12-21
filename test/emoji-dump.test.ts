@@ -146,7 +146,11 @@ test('emojilist avança uma página a cada voto na seta', async (t) => {
   assert.match(lines[0], /^<:emoji_1:1001> `<:emoji_1:1001>`/);
   assert.match(payload?.embeds?.[0]?.footer?.text ?? '', /Página 3 de 3/);
   const reacted = fixture.transport.reactions.map((r) => r.emoji);
-  assert.deepEqual(reacted.slice(-2), ['<:arrowleftfill:1566639260100997120>', '<:home4fill:1570905409848344576>']);
+  assert.deepEqual(reacted, [
+    emoji.arrowRight, emoji.home,
+    emoji.arrowLeft, emoji.arrowRight, emoji.home,
+    emoji.arrowLeft, emoji.home,
+  ]);
 });
 
 test('emojilist não refaz a barra quando ela não muda', async (t) => {
@@ -158,10 +162,9 @@ test('emojilist não refaz a barra quando ela não muda', async (t) => {
   const payload = fixture.messages.at(-1)?.payload;
   assert.match(payload?.embeds?.[0]?.footer?.text ?? '', /Página 3 de 4/);
   const reacted = fixture.transport.reactions.map((r) => r.emoji);
-  assert.deepEqual(reacted.slice(-3), [
-    '<:arrowleftfill:1566639260100997120>',
-    '<:arrowrightfill:1566639126151700482>',
-    '<:home4fill:1570905409848344576>',
+  assert.deepEqual(reacted, [
+    emoji.arrowRight, emoji.home,
+    emoji.arrowLeft, emoji.arrowRight, emoji.home,
   ]);
 });
 

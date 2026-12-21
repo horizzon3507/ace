@@ -1,3 +1,5 @@
+import { DashboardSectionMetrics } from "@/home/dashboard-section-metrics";
+import { DashboardSectionActivity } from "@/home/dashboard-section-activity";
 import {
   useCallback,
   useEffect,
@@ -6,6 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import "@/home/dashboard-shell.css";
 import "@/home/dashboard.css";
 import { Renew } from "@/brand/ace-icons";
 import { AceButton, AceCard, AceIcon } from "@/brand/ace-ui";
@@ -24,6 +27,7 @@ import { DashboardSectionAi } from "@/home/dashboard-section-ai";
 import { DashboardSectionAutorole } from "@/home/dashboard-section-autorole";
 import { DashboardSectionNewbie } from "@/home/dashboard-section-newbie";
 import { DashboardSectionLogs } from "@/home/dashboard-section-logs";
+import { DashboardSectionTickets } from "@/home/dashboard-section-tickets";
 import { DashboardSectionReactionrole } from "@/home/dashboard-section-reactionrole";
 import {
   useDashboardAuth, useGuildConfig, useMinuteNow, useResourceMaps, useToast,
@@ -164,7 +168,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
   const { channelMap, roleMap, formatChannelLabel, formatRoleLabel } = useResourceMaps(activeResources);
 
   const botInviteBase = auth.bot?.id
-    ? `https://web.fluxer.app/oauth2/authorize?client_id=${auth.bot.id}&scope=bot&permissions=8`
+    ? `https://fluxer.com/oauth2/authorize?client_id=${auth.bot.id}&scope=bot&permissions=8`
     : ACE_META.inviteUrl;
   const dirty = useMemo(
     () => selectedId === draft.id && JSON.stringify(draft) !== JSON.stringify(savedCurrent),
@@ -364,7 +368,7 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
 
   if (!isLive && (!previewMode || server === "entrar" || (server && ID_RE.test(server)) || (authError && !server))) {
     return (
-      <DashboardLogin auth={auth} authError={authError} previewMode={previewMode} />
+      <DashboardLogin auth={auth} authError={authError} />
     );
   }
 
@@ -391,16 +395,13 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
         guild={activeGuildMeta}
         guilds={selectableGuilds}
         invite={botInviteBase}
-        live={isLive}
         current={activeSection}
       />
       <section className="dashboard-content">
         <header className="dash-title">
-          <div>
+          <div key={activeSection}>
             <h1>{label}</h1>
-            <p>{description || (isLive
-              ? `Configurações do Ace em ${activeGuildName}.`
-              : "Servidor de exemplo. As alterações ficam só neste navegador.")}</p>
+            <p>{description || `Configurações do Ace em ${activeGuildName}.`}</p>
           </div>
           {isLive && !configError && (
             <AceButton variant="outline" size="sm" disabled={dirty || busy || waiting}
@@ -460,6 +461,15 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
               />
             )}
 
+            {activeSection === "metrics" && (
+              <DashboardSectionMetrics draft={draft} setDraft={setDraft} channelMap={channelMap}
+                isLive={isLive} saved={savedCurrent.metrics} />
+            )}
+
+            {activeSection === "activity" && (
+              <DashboardSectionActivity draft={draft} setDraft={setDraft} roleMap={roleMap} busy={busy} />
+            )}
+
             {activeSection === "newbie" && (
               <DashboardSectionNewbie
                 draft={draft}
@@ -484,6 +494,16 @@ export function DashboardPage({ hash, guard, onSessionChange }: DashboardPagePro
                 logsTestFeedback={logsTestFeedback}
                 onSendTest={() => void handleSendLogsTest()}
                 clearTestFeedback={() => setLogsTestFeedback(null)}
+              />
+            )}
+
+            {activeSection === "tickets" && (
+              <DashboardSectionTickets
+                guildId={draft.id}
+                isLive={isLive}
+                roleMap={roleMap}
+                formatRoleLabel={formatRoleLabel}
+                formatChannelLabel={formatChannelLabel}
               />
             )}
 

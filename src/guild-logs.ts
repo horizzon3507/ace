@@ -5,7 +5,9 @@ const ID_RE = /^\d+$/;
 
 export const MAX_IGNORED_LOG_CHANNELS = 30;
 
-export const LOG_CATEGORIES = ['messages', 'members', 'moderation', 'server', 'voice'] as const;
+export const SERVER_LOG_CATEGORIES = ['channels', 'permissions', 'roles', 'invites', 'webhooks', 'expressions'] as const;
+export const OPT_IN_LOG_CATEGORIES = ['reactions', 'automation', 'tickets', 'deletions'] as const;
+export const LOG_CATEGORIES = ['messages', 'members', 'moderation', 'server', 'voice', ...SERVER_LOG_CATEGORIES, ...OPT_IN_LOG_CATEGORIES] as const;
 export type LogCategory = (typeof LOG_CATEGORIES)[number];
 
 export const LOG_CATEGORY_LABELS: Readonly<Record<LogCategory, string>> = Object.freeze({
@@ -14,6 +16,17 @@ export const LOG_CATEGORY_LABELS: Readonly<Record<LogCategory, string>> = Object
   moderation: 'Moderação',
   server: 'Servidor',
   voice: 'Voz',
+  channels: 'Canais',
+  permissions: 'Permissões',
+  roles: 'Cargos',
+  invites: 'Convites',
+  webhooks: 'Webhooks',
+  expressions: 'Emojis e figurinhas',
+  deletions: 'Auditoria de exclusões',
+  reactions: 'Reações',
+  automation: 'Automações',
+  tickets: 'Tickets',
+
 });
 
 export type GuildLogsConfig = {
@@ -98,7 +111,11 @@ export function resolveLogChannel(
 ): string | undefined {
   if (!config || !config.enabled) return undefined;
   if (config.disabled?.includes(category)) return undefined;
-  return config.channels?.[category] ?? config.channelId;
+  const dedicated = config.channels?.[category];
+  if (dedicated) return dedicated;
+  if (OPT_IN_LOG_CATEGORIES.some(id => id === category)) return undefined;
+  if (SERVER_LOG_CATEGORIES.some(id => id === category)) return resolveLogChannel(config, 'server');
+  return config.channelId;
 }
 
 export function isLogChannel(config: GuildLogsConfig | undefined, channelId: string | null | undefined): boolean {

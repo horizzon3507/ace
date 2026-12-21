@@ -1,3 +1,5 @@
+import { clearDashboardRateLimits } from '../src/dashboard/http.js';
+import { activityConfig } from '../src/activity-roles.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -10,6 +12,8 @@ import type { Payload } from 'yuzuha';
 import { createTestBot } from 'yuzuha/testing';
 import { readGuildMemos, saveParsedMemos } from '../src/ai/memory.js';
 import { bindAiStore } from '../src/ai/state.js';
+import { metricsConfig } from '../src/guild-metrics.js';
+import { bindTickets } from '../src/tickets.js';
 import { brand } from '../src/brand.js';
 import {
   clearDashboardSessionsCache,
@@ -180,18 +184,24 @@ async function createAuthenticatedCookie(params: {
 }
 
 function bindAllStores(fixture: ReturnType<typeof createTestBot>): () => Promise<void> {
+  clearDashboardRateLimits();
   bindGuildPrefixes(fixture.store);
   bindGuildAi(fixture.store);
+  metricsConfig.bind(fixture.store);
+  activityConfig.bind(fixture.store);
   bindGuildAutoroles(fixture.store);
   bindGuildNewbie(fixture.store);
   bindGuildLogs(fixture.store);
   bindGuildReactionRoles(fixture.store);
   bindGuildBeta(fixture.store);
+  bindTickets(fixture.store);
   bindNewbieStore(fixture.store);
   bindAiStore(fixture.store);
   return async () => {
     clearGuildPrefixCache();
     clearGuildAiCache();
+    metricsConfig.bind(undefined);
+    activityConfig.bind(undefined);
     clearGuildAutoroleCache();
     clearGuildNewbieCache();
     clearGuildLogsCache();
@@ -202,6 +212,7 @@ function bindAllStores(fixture: ReturnType<typeof createTestBot>): () => Promise
     bindGuildLogs(undefined);
     bindGuildReactionRoles(undefined);
     bindGuildBeta(undefined);
+    bindTickets(undefined);
     bindNewbieStore(undefined);
     bindAiStore(undefined);
     await fixture.destroy();
@@ -1418,6 +1429,8 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
   const server = await startEphemeralServer({
     store: fixture.store,
     hasGuild: (id) => id === guildId,
+    canAssignActivityRoles: async (serverId, userId, roles) =>
+      serverId === guildId && userId === '777000000000000012' && roles.every(id => id === validRole),
     listChannels: async () => [
       { id: '590000000000000101', name: 'logs', type: 0, position: 0 },
       { id: validAiChannel, name: 'agente', type: 5, position: 1 },
@@ -1491,6 +1504,32 @@ test('PUT config valida prefixo e IDs de ai/autorole/newbie contra os recursos d
   const managedAutorole = await put({ autorole: { all: [managedRole] } });
   assert.equal(managedAutorole.status, 400);
   assert.equal(await guildAutorole(guildId), undefined);
+
+  const metrics = { enabled: true, frequency: 'monthly', channelId: validAiChannel };
+  assert.equal((await put({ metrics: { ...metrics, frequency: 'daily' } })).status, 400);
+  for (const channelId of ['', foreignId, '590000000000000103']) {
+    assert.equal((await put({ metrics: { ...metrics, channelId } })).status, 400);
+  }
+  const saved = await put({ metrics });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json() as { metrics: unknown }).metrics, metrics);
+  const url = `${server.baseUrl}/api/guilds/${guildId}/metrics`;
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(`${server.baseUrl}/api/guilds/${foreignId}/metrics`, { headers: { cookie } })).status, 403);
+  const report = await fetch(url, { headers: { cookie } });
+  assert.equal(report.status, 200);
+  assert.ok((await report.json() as { next: number }).next > Date.now());
+  const rule = { roleId: validRole, metric: 'daily', threshold: 10 };
+  const activity = await put({ activityRoles: [rule] });
+  assert.equal(activity.status, 200);
+  assert.deepEqual((await activity.json() as { activityRoles: unknown }).activityRoles, [rule]);
+  assert.equal((await put({ activityRoles: [rule, rule] })).status, 400);
+  assert.equal((await put({ activityRoles: [{ ...rule, threshold: 0 }] })).status, 400);
+  assert.equal((await put({ activityRoles: [{ ...rule, roleId: foreignId }] })).status, 403);
+  activityConfig.clearCache();
+  assert.deepEqual(await activityConfig.read(guildId), [rule]);
+  assert.equal((await put({ activityRoles: [] })).status, 200);
+  assert.equal(await activityConfig.read(guildId), undefined);
 
   const validAutorole = await put({ autorole: { user: [validRole] } });
   assert.equal(validAutorole.status, 200);
@@ -1741,6 +1780,62 @@ test('fetchGuildResources mantém categorias e separa opções incompatíveis', 
   assert.equal(result.unavailableRoles[0]?.name, 'Bot');
   assert.equal(result.roles[0]?.hoist, true);
   assert.equal(result.roles[1]?.category, 'Entrada');
+});
+
+test('tickets exigem beta, cargo local e confirmação para excluir apenas um canal registrado', async (t) => {
+  const env = snapshotEnv();
+  const fixture = createTestBot({ prefix: 'a.' });
+  const unbind = bindAllStores(fixture);
+  const guildId = '510000000000000005';
+  const roleId = '220000000000000005';
+  const channelId = '330000000000000005';
+  const removed: string[] = [];
+  const server = await startEphemeralServer({
+    store: fixture.store,
+    hasGuild: id => id === guildId,
+    listChannels: async () => [],
+    listRoles: async () => [{ id: roleId, name: 'Suporte', managed: false, color: 0, position: 1 }],
+    createTicketChannel: async (guild, author, role) => {
+      assert.deepEqual([guild, author, role], [guildId, '777000000000000005', roleId]);
+      return channelId;
+    },
+    deleteTicketChannel: async id => removed.push(id),
+  });
+  process.env.ACE_DASHBOARD_WEB_ORIGIN = server.baseUrl;
+  t.after(async () => {
+    await server.close();
+    restoreEnv(env);
+    await unbind();
+  });
+  const cookie = await createAuthenticatedCookie({
+    baseUrl: server.baseUrl, userId: '777000000000000005', username: 'admin', manageableGuildIds: [guildId],
+  });
+  const url = `${server.baseUrl}/api/guilds/${guildId}/tickets`;
+  const headers = { cookie, origin: server.baseUrl, 'content-type': 'application/json' };
+  const put = (id: string | null) => fetch(url, { headers, method: 'PUT', body: JSON.stringify({ roleId: id }) });
+  const close = (id: string, confirm: boolean) => fetch(`${url}/close`, {
+    headers, method: 'POST', body: JSON.stringify({ channelId: id, confirm }),
+  });
+  setGuildBetaCache(guildId, false);
+  assert.equal((await fetch(url, { headers })).status, 403);
+  assert.equal((await put(roleId)).status, 403);
+  assert.equal((await close(channelId, true)).status, 403);
+  setGuildBetaCache(guildId, true);
+  assert.equal((await put(guildId)).status, 400);
+  assert.equal((await put('123')).status, 400);
+  assert.deepEqual(await (await put(roleId)).json(), { roleId, open: [] });
+  const open = () => fetch(url + '/open', { headers, method: 'POST', body: '{}' });
+  const { open: [ticket] } = await (await open()).json();
+  assert.equal(ticket.channelId, channelId);
+  assert.deepEqual((await (await open()).json()).open, [ticket]);
+  assert.deepEqual(await (await fetch(url, { headers })).json(), { roleId, open: [ticket] });
+  assert.deepEqual(await (await put(null)).json(), { roleId: null, open: [ticket] });
+  assert.equal((await close(channelId, false)).status, 400);
+  assert.equal((await close('123', true)).status, 404);
+  assert.deepEqual(removed, []);
+  assert.deepEqual(await (await close(channelId, true)).json(), { roleId: null, open: [] });
+  assert.equal((await close(channelId, true)).status, 404);
+  assert.deepEqual(removed, [channelId]);
 });
 
 test('dashboard recusa servidor fora do canal beta', async (t) => {

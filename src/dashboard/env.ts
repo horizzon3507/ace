@@ -4,7 +4,7 @@ import { DEFAULT_CLIENT_ID, DEFAULT_PORT } from './types.js';
 const SAFE_HOST_RE = /^[a-z0-9.\-:\[\]]+$/i;
 
 export function getFluxerWebBase(): string {
-  return (process.env.FLUXER_WEB_BASE || 'https://web.fluxer.app').replace(/\/+$/, '');
+  return (process.env.FLUXER_WEB_BASE || 'https://fluxer.com').replace(/\/+$/, '');
 }
 
 export function getFluxerApiBase(): string {

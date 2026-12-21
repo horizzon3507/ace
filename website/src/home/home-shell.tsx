@@ -1,21 +1,24 @@
 import {
+  createContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  Suspense,
+  lazy,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import "./shell.css";
-import "./dashboard-shell.css";
 import type { DashboardHeaderSession } from "@/lib/dashboard-session";
 import { ACE_META } from "@/data/ace";
 import type { DocGroupId } from "@/data/docs";
 import { routeHref, type RouteId } from "@/lib/router";
 import { AceStaticSvg } from "./ace-static";
-import { HomeThemeContext } from "./home-theme";
-import { ArrowUpRightIcon } from "./icons";
+import { DashboardThemeToggle, HomeThemeContext } from "./home-theme";
 import { ArrowLeft } from "./ui-icons";
+
+const SiteFooter = lazy(() => import("./site-footer"));
 
 type HomeShellProps = {
   readonly dark: boolean;
@@ -47,58 +50,6 @@ const DOC_NAV_ITEMS: readonly {
   { group: "Projeto", slug: "marca" },
   { group: "Comandos", slug: "comandos" },
 ];
-
-const FOOTER_COLUMNS: readonly {
-  readonly title: string;
-  readonly links: readonly {
-    readonly label: string;
-    readonly href: string;
-    readonly external?: boolean;
-  }[];
-}[] = [
-  {
-    title: "Produto",
-    links: [
-      { label: "Comandos", href: routeHref("commands") },
-      { label: "Agente de IA", href: routeHref("agent") },
-      { label: "Dashboard", href: routeHref("dashboard") },
-      { label: "Novidades", href: routeHref("changelog") },
-    ],
-  },
-  {
-    title: "Referência",
-    links: [
-      { label: "Documentação", href: routeHref("docs") },
-      { label: "Guia de início", href: routeHref("docs", "inicio") },
-      { label: "Guia do painel", href: routeHref("docs", "dashboard") },
-      { label: "Recursos", href: "#recursos" },
-      { label: "Perguntas", href: "#duvidas" },
-    ],
-  },
-  {
-    title: "Começar",
-    links: [
-      { label: "Adicionar ao Fluxer", href: ACE_META.inviteUrl, external: true },
-      { label: "Demonstração", href: "#demonstracao" },
-    ],
-  },
-  {
-    title: "Projeto",
-    links: [
-      { label: "Projeto", href: routeHref("project") },
-      { label: "Segurança", href: routeHref("docs", "seguranca") },
-      { label: "Contribuir", href: routeHref("docs", "contribuir") },
-      { label: "Termos e condições", href: routeHref("docs", "termos") },
-      { label: "Privacidade", href: routeHref("docs", "privacidade") },
-      { label: "GitHub", href: ACE_META.repoUrl, external: true },
-      {
-        label: `Licença ${ACE_META.licenseName}`,
-        href: routeHref("docs", "licenca"),
-      },
-    ],
-  },
-];
-
 
 function sessionInitials(username: string): string {
   return (
@@ -164,20 +115,6 @@ function MoonIcon() {
   );
 }
 
-function ArrowUpIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 13V3M8 3 3.5 7.5M8 3l4.5 4.5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function MenuIcon({ open }: { readonly open: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -229,6 +166,8 @@ function BrandLockup({
   );
 }
 
+export const HomeHeroRef = createContext<((node: HTMLElement | null) => void) | null>(null);
+
 export function HomeShell({
   dark,
   activePage = "home",
@@ -240,9 +179,10 @@ export function HomeShell({
 }: HomeShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [footerBlinkAt, setFooterBlinkAt] = useState(0);
+
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
+  const [hero, setHero] = useState<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const [navPill, setNavPill] = useState<{ readonly x: number; readonly w: number } | null>(null);
@@ -287,11 +227,6 @@ export function HomeShell({
     };
   }, [activePage, activeDocGroup]);
 
-  const footerHref = (href: string) =>
-    activePage !== "home" && href.startsWith("#") && !href.startsWith("#/")
-      ? `${routeHref("home")}${href.slice(1)}`
-      : href;
-
   useEffect(() => {
     document.body.classList.add("ace-home-body");
     return () => {
@@ -304,18 +239,53 @@ export function HomeShell({
   }, [activePage]);
 
   useEffect(() => {
-    if (isDocs || activePage === "dashboard") {
+    if (isDocs || activePage === "dashboard" || activePage === "commands") {
       setScrolled(false);
       return;
     }
-    const sentinel = sentinelRef.current;
-    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+    const home = activePage === "home";
+    const target = home ? hero : sentinelRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") {
+      setScrolled(false);
+      return;
+    }
+    let returning: Animation | undefined;
+    const restoreHeader = () => {
+      returning = undefined;
+      setScrolled(false);
+    };
     const observer = new IntersectionObserver(([entry]) => {
-      setScrolled(!entry.isIntersecting);
-    });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [isDocs, activePage]);
+      if (!home) {
+        setScrolled(!entry.isIntersecting);
+        return;
+      }
+      if (entry.boundingClientRect.bottom <= 0) {
+        if (returning) {
+          returning.removeEventListener("finish", restoreHeader);
+          returning.reverse();
+          returning = undefined;
+        }
+        setScrolled(true);
+        return;
+      }
+      const drop = headerRef.current?.getAnimations().find(
+        animation => animation instanceof CSSAnimation && animation.animationName === "home-nav-drop",
+      );
+      if (!drop || window.scrollY === 0) {
+        setScrolled(false);
+        return;
+      }
+      returning = drop;
+      drop.addEventListener("finish", restoreHeader, { once: true });
+      drop.reverse();
+      drop.updatePlaybackRate(-1.6);
+    }, { threshold: home ? Number.EPSILON : 0 });
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+      returning?.removeEventListener("finish", restoreHeader);
+    };
+  }, [isDocs, activePage, hero]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -388,7 +358,7 @@ export function HomeShell({
 
   const closeMenu = () => setMenuOpen(false);
 
-  const inviteUrl = dashboardSession?.inviteUrl ?? ACE_META.inviteUrl;
+  const inviteUrl = routeHref("dashboard");
 
   const handleSkipClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -400,17 +370,19 @@ export function HomeShell({
     dashboardSession?.logout();
   };
 
-  const handleToTop = () => {
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    window.scrollTo({
-      top: 0,
-      behavior: prefersReducedMotion ? "auto" : "smooth",
-    });
-  };
-
   if (activePage === "dashboard") {
+    const themeToggle = (
+      <button
+        className="dash-icon"
+        type="button"
+        aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
+        onClick={handleTheme}
+      >
+        <span className="dash-theme" data-dark={dark} aria-hidden="true">
+          <SunIcon /><MoonIcon />
+        </span>
+      </button>
+    );
     return (
       <HomeThemeContext.Provider value={dark}>
         <div className="ace-home">
@@ -432,20 +404,15 @@ export function HomeShell({
                 >
                   <MenuIcon open={false} />
                 </button>
-                <BrandLockup size={26} />
+                <BrandLockup size={28} />
                 <span className="dash-label">Dashboard</span>
               </div>
+              <nav className="dash-reference" aria-label="Referências">
+                <a href={routeHref("docs")}>Documentação</a>
+                <a href={routeHref("commands")}>Comandos</a>
+              </nav>
               <div className="dash-actions">
-                <button
-                  className="dash-icon"
-                  type="button"
-                  aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
-                  onClick={handleTheme}
-                >
-                  <span className="dash-theme" data-dark={dark} aria-hidden="true">
-                    <SunIcon /><MoonIcon />
-                  </span>
-                </button>
+                {themeToggle}
                 {dashboardSession ? (
                   <>
                     <span className="dash-account">
@@ -460,15 +427,25 @@ export function HomeShell({
                   </>
                 ) : (
                   <>
-                    {import.meta.env.DEV && <span className="dash-preview">Prévia local</span>}
-                    <a className="dash-action" href={import.meta.env.DEV ? "#/dashboard/entrar" : "/api/auth/login"}>Entrar<span> com Fluxer</span></a>
+                    <a className="dash-action" href={import.meta.env.DEV ? "#/dashboard/entrar" : "/api/auth/login"}>
+                      <img className="dash-fluxer" width="18" height="18" alt="" referrerPolicy="no-referrer"
+                        src="https://fluxer.com/press/download/fluxer-symbol-white.svg"
+                        onError={event => { event.currentTarget.hidden = true; }} />
+                      <svg className="dash-login-fallback" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5" />
+                      </svg>
+                      <span>Entrar<span> com Fluxer</span></span>
+                    </a>
                   </>
                 )}
               </div>
             </header>
             <div className="dash-layout">
               <aside className="dash-sidebar" id="dashboard-nav-slot" aria-label="Navegação do painel" />
-              {children}
+              <DashboardThemeToggle.Provider value={themeToggle}>
+                {children}
+              </DashboardThemeToggle.Provider>
             </div>
           </div>
         </div>
@@ -488,6 +465,8 @@ export function HomeShell({
         <header
           ref={headerRef}
           className="site-header"
+          data-home={activePage === "home" ? "true" : undefined}
+          data-overlay={activePage === "commands" ? "true" : undefined}
           data-open={menuOpen ? "true" : "false"}
           data-scrolled={scrolled ? "true" : "false"}
         >
@@ -639,7 +618,7 @@ export function HomeShell({
           />
         )}
 
-        {children}
+        <HomeHeroRef.Provider value={setHero}>{children}</HomeHeroRef.Provider>
 
         <footer className={isDocs ? "site-footer docs-footer" : "site-footer"}>
           {isDocs ? (
@@ -695,107 +674,15 @@ export function HomeShell({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Licença {ACE_META.licenseName}
+                  Licença
                   <span className="sr-only"> (abre em nova aba)</span>
                 </a>
               </nav>
             </div>
           ) : (
-            <>
-              <div className="wrap footer-wrap">
-                <div className="footer-top">
-                  <div className="footer-brand">
-                    <a
-                      className="footer-logo"
-                      href={routeHref("home")}
-                      onPointerEnter={() => setFooterBlinkAt(performance.now())}
-                      onFocus={() => setFooterBlinkAt(performance.now())}
-                    >
-                      <AceStaticSvg
-                        size={24}
-                        className="footer-ace"
-                        blinkAt={footerBlinkAt}
-                      />
-                      <b>Ace</b>
-                    </a>
-                    <p className="footer-tagline">
-                      Um bot leve para o seu Fluxer.
-                    </p>
-                    <p className="footer-note">
-                      Criado e mantido por horizzon3507, um projeto independente de
-                      código aberto para o Fluxer.
-                    </p>
-                    <div className="footer-actions">
-                      <a
-                        className="footer-cta footer-cta-primary"
-                        href={ACE_META.inviteUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Adicionar ao Fluxer
-                      </a>
-                      <a className="footer-cta" href={routeHref("commands")}>
-                        Explorar comandos
-                      </a>
-                    </div>
-                  </div>
-
-                  <div className="footer-cols">
-                    {FOOTER_COLUMNS.map((column) => (
-                      <div className="footer-col" key={column.title}>
-                        <span className="footer-label">{column.title}</span>
-                        {column.links.map((link) => (
-                          <a
-                            key={link.label}
-                            href={footerHref(link.href)}
-                            target={link.external ? "_blank" : undefined}
-                            rel={link.external ? "noopener noreferrer" : undefined}
-                          >
-                            {link.label}
-                            {link.external && <ArrowUpRightIcon />}
-                          </a>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="footer-bottom">
-                  <div className="footer-legal">
-                    <p className="footer-legal-main">
-                      <b>Ace</b>
-                      <span>© 2026 horyworks</span>
-                    </p>
-                  </div>
-                  <div className="footer-bottom-right">
-                    <nav className="footer-bottom-links" aria-label="Legal">
-                      <span className="footer-version">
-                        {ACE_META.version}
-                        {ACE_META.commit ? ` (${ACE_META.commit})` : ""}
-                      </span>
-                      <a href={routeHref("docs", "seguranca")}>Segurança</a>
-                      <a href={routeHref("docs", "termos")}>Termos</a>
-                      <a href={routeHref("docs", "privacidade")}>Privacidade</a>
-                      <a
-                        href={ACE_META.repoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        GitHub
-                      </a>
-                    </nav>
-                    <button
-                      className="to-top"
-                      type="button"
-                      aria-label="Voltar ao topo"
-                      onClick={handleToTop}
-                    >
-                      <ArrowUpIcon />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </>
+            <Suspense fallback={null}>
+              <SiteFooter activePage={activePage} />
+            </Suspense>
           )}
         </footer>
       </div>

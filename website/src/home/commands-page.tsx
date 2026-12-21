@@ -11,7 +11,7 @@ export function CommandsPage() {
         titleId="commands-title"
         kicker="Ace / Referência"
         title="Comandos"
-        lede="Tudo o que o Ace responde no Fluxer, organizado em moderação, administração, configuração, informações e utilidades. Clique em um comando para abrir a referência completa na documentação."
+        lede="Tudo o que o Ace responde no Fluxer, organizado em moderação, servidor, configuração, informações e utilidades. Clique em um comando para abrir a referência completa na documentação."
         meta={
           <>
             <span>
@@ -39,6 +39,11 @@ export function CommandsPage() {
           </div>
 
           <CommandCatalog />
+
+          <div className="page-heading">
+            <h2>Sistemas</h2>
+            <p>Logs, convite do Ace, agente, cargos por reação, tickets e autorole estão disponíveis apenas no <a href="#/dashboard">dashboard</a>.</p>
+          </div>
         </section>
       </div>
     </main>

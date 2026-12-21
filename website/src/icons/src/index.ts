@@ -1,0 +1,6 @@
+export { ProductIcon } from "./icons/product"
+export { ReferenceIcon } from "./icons/reference"
+export { GettingStartedIcon } from "./icons/getting-started"
+export { ProjectIcon } from "./icons/project"
+export { createIcon } from "./create-icon"
+export type { IconProps, Icon } from "./create-icon"

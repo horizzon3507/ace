@@ -168,7 +168,12 @@ export function ResourceChoices({ ids, selected, label, roles, channels, toggle,
     }
     const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []);
     const current = buttons.indexOf(event.target as HTMLButtonElement);
-    if (event.key === "Enter" && current === -1) {
+    if (current >= 0 && (event.key === "Home" || event.key === "End")) {
+      event.preventDefault();
+      buttons[event.key === "Home" ? 0 : buttons.length - 1]?.focus();
+      return;
+    }
+    if (event.key === "Enter" && event.target === input.current) {
       event.preventDefault();
       buttons[0]?.click();
       return;

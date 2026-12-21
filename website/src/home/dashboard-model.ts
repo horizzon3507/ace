@@ -1,9 +1,11 @@
+import { metricsOff, metricsSettings, type MetricsConfig } from "../../../src/metrics-model";
+import { activityRules, type ActivityRule } from "../../../src/activity-rules";
 import type { DashboardSection } from "@/home/dashboard-navigation";
 
 export type GuildAiStyle = "padrao" | "curto" | "tecnico";
 export type NewbieTarget = "user" | "all" | "app";
 export type AutoroleCategory = "user" | "app" | "all";
-export type LogCategory = "messages" | "members" | "moderation" | "server" | "voice";
+export type LogCategory = "messages" | "members" | "moderation" | "server" | "voice" | "channels" | "permissions" | "roles" | "invites" | "webhooks" | "expressions" | "reactions" | "automation" | "tickets" | "deletions";
 
 export const LOG_CATEGORIES: readonly {
   readonly id: LogCategory;
@@ -13,7 +15,17 @@ export const LOG_CATEGORIES: readonly {
   { id: "messages", label: "Mensagens", description: "Edições e exclusões" },
   { id: "members", label: "Membros", description: "Entradas, saídas, apelidos e cargos" },
   { id: "moderation", label: "Moderação", description: "Banimentos, expulsões e punições" },
-  { id: "server", label: "Servidor", description: "Canais e cargos criados ou editados" },
+  { id: "server", label: "Servidor", description: "Configuração geral e destino herdado pelas categorias do servidor" },
+  { id: "channels", label: "Canais", description: "Criação, edição, exclusão e threads · herda Servidor" },
+  { id: "permissions", label: "Permissões", description: "Mudanças de acesso aos canais · herda Servidor" },
+  { id: "roles", label: "Cargos", description: "Criação, alterações de permissões e remoção · herda Servidor" },
+  { id: "invites", label: "Convites", description: "Criação, edição e revogação · herda Servidor" },
+  { id: "webhooks", label: "Webhooks", description: "Criação, alterações e exclusão · herda Servidor" },
+  { id: "expressions", label: "Emojis e figurinhas", description: "Adições, remoções e mudanças de nome · herda Servidor" },
+  { id: "deletions", label: "Auditoria de exclusões", description: "Responsável, canal e quantidade de mensagens excluídas · exige canal dedicado" },
+  { id: "reactions", label: "Reações", description: "Adições e remoções em mensagens · exige canal dedicado" },
+  { id: "automation", label: "Automações", description: "Autorole, novato e cargos por reação · exige canal dedicado" },
+  { id: "tickets", label: "Tickets", description: "Abertura, encerramento e configuração do suporte · exige canal dedicado" },
   { id: "voice", label: "Voz", description: "Entradas, saídas e trocas de call" },
 ];
 
@@ -146,6 +158,8 @@ export type GuildSettings = {
     readonly app: readonly string[] | "off";
     readonly all: readonly string[] | "off";
   };
+  readonly metrics: MetricsConfig;
+  readonly activityRoles: ActivityRule[];
   readonly newbie: {
     readonly enabled: boolean;
     readonly role: string;
@@ -172,6 +186,8 @@ export type GuildConfigApiResponse = {
     readonly app?: string[] | "off";
     readonly all?: string[] | "off";
   };
+  readonly metrics?: MetricsConfig;
+  readonly activityRoles?: ActivityRule[];
   readonly newbie?: {
     readonly enabled?: boolean;
     readonly roleId?: string;
@@ -296,6 +312,8 @@ export const DEFAULT_GUILDS: readonly GuildSettings[] = [
       ignoredChannels: ["100100100100100107"],
       ignoreBots: true,
     },
+    metrics: metricsOff,
+    activityRoles: [],
     reactionRoles: {
       messages: {
         "300300300300300301": {
@@ -333,6 +351,8 @@ export const DEFAULT_GUILDS: readonly GuildSettings[] = [
       target: "all",
     },
     logs: { ...EMPTY_LOGS },
+    metrics: metricsOff,
+    activityRoles: [],
     reactionRoles: EMPTY_REACTION_ROLES,
   },
 ];
@@ -605,6 +625,8 @@ function normalizeSavedGuild(item: unknown, fallback: GuildSettings): GuildSetti
       ignoredChannels: validIds(logs.ignoredChannels, fallback.logs.ignoredChannels),
       ignoreBots: validBoolean(logs.ignoreBots, fallback.logs.ignoreBots),
     },
+    metrics: metricsSettings(source.metrics) ?? fallback.metrics,
+    activityRoles: activityRules(source.activityRoles) ?? fallback.activityRoles,
     reactionRoles: normalizeReactionRoles(source.reactionRoles, fallback.reactionRoles),
   };
 }
@@ -647,6 +669,8 @@ export function mapApiConfigToGuild(
     autorole: { user: "off", app: "off", all: "off" },
     newbie: { enabled: false, role: "", duration: "24h", target: "user" },
     logs: { ...EMPTY_LOGS },
+    metrics: metricsOff,
+    activityRoles: [],
     reactionRoles: EMPTY_REACTION_ROLES,
   };
   const durationMs = newbie.durationMs;
@@ -665,6 +689,8 @@ export function mapApiConfigToGuild(
       target: newbie.target,
     },
     logs,
+    metrics: source.metrics,
+    activityRoles: source.activityRoles,
     reactionRoles: source.reactionRoles,
   }, fallback);
 }
@@ -723,6 +749,12 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
       return { section: "autorole", text: `Selecione um cargo para o grupo “${title}”.` };
     }
   }
+  if (!metricsSettings(draft.metrics)) {
+    return { section: "metrics", text: "Escolha um canal de texto para a retrospectiva." };
+  }
+  if (!activityRules(draft.activityRoles)) {
+    return { section: "activity", text: "Escolha um cargo diferente por regra e informe um número inteiro de 1 a 10.000 (até 100 no ranking)." };
+  }
   if (invalidId(draft.newbie.role) || (draft.newbie.enabled && !draft.newbie.role.trim())) {
     return { section: "newbie", text: "Escolha um cargo de novato." };
   }
@@ -768,33 +800,35 @@ export function validateDraft(draft: GuildSettings, live: boolean, saved: GuildS
     return { section: "logs", text: "Escolha canais válidos para os logs." };
   }
   if (logs.enabled && !LOG_CATEGORIES.some(({ id }) =>
-    !logs.disabled.includes(id) && (logs.channelId.trim() || logs.channels[id]?.trim()))) {
+    draftDestination(logs, id))) {
     return { section: "logs", text: "Escolha um canal para pelo menos uma categoria ativa de logs." };
   }
   return null;
 }
 
-export function resolveDraftLogChannel(logs: GuildSettings["logs"]): string | undefined {
-  const cleanDefault = logs.channelId.trim();
-  const pick = (cat: LogCategory): string | undefined => {
-    if (logs.disabled.includes(cat)) return undefined;
-    const dedicated = logs.channels[cat]?.trim();
-    return dedicated || (cleanDefault || undefined);
-  };
-  return (
-    pick("moderation") ??
-    pick("messages") ??
-    pick("members") ??
-    pick("server") ??
-    pick("voice") ??
-    (cleanDefault || undefined)
-  );
+export function draftDestination(logs: GuildSettings["logs"], id: LogCategory): string | undefined {
+  if (logs.disabled.includes(id)) return undefined;
+  const dedicated = logs.channels[id]?.trim();
+  if (dedicated) return dedicated;
+  if (["reactions", "automation", "tickets", "deletions"].includes(id)) return undefined;
+  if (["channels", "permissions", "roles", "invites", "webhooks", "expressions"].includes(id)) {
+    return draftDestination(logs, "server");
+  }
+  return logs.channelId.trim() || undefined;
 }
+
+export function resolveDraftLogChannel(logs: GuildSettings["logs"]): string | undefined {
+  return ["moderation" as const, ...LOG_CATEGORIES.map(category => category.id)]
+    .map(id => draftDestination(logs, id)).find(Boolean);
+}
+
 
 type GuildConfigPutPayload = {
   readonly prefix?: string;
   readonly ai?: GuildSettings["ai"];
   readonly autorole?: GuildSettings["autorole"];
+  readonly metrics?: MetricsConfig;
+  readonly activityRoles?: ActivityRule[];
   readonly newbie?: {
     readonly enabled: boolean;
     readonly roleId: string;
@@ -840,6 +874,8 @@ export function buildGuildConfigPutPayload(draft: GuildSettings, saved: GuildSet
     prefix: changed("prefix") ? draft.prefix : undefined,
     ai: changed("ai") ? draft.ai : undefined,
     autorole: changed("autorole") ? draft.autorole : undefined,
+    metrics: changed("metrics") ? draft.metrics : undefined,
+    activityRoles: changed("activityRoles") ? draft.activityRoles : undefined,
     newbie: !changed("newbie") ? undefined : draft.newbie.role.trim()
       ? {
         enabled: draft.newbie.enabled,

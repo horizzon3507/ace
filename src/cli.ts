@@ -1,3 +1,7 @@
+import { stopGuildMetrics, track } from './guild-metrics.js';
+import { stopActivityRoles } from './activity-roles.js';
+import { topOf } from './assignable-roles.js';
+import { createTicketChannel } from './ticket-channels.js';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -93,6 +97,28 @@ function createDashboardBridge(bot: Yuzuha): BotBridge {
         parentID: channel.parentID,
       }));
     },
+    canAssignActivityRoles: async (guildID, authorID, ids) => {
+      const botID = bot.transport.botID;
+      const [guild, author, me, roles] = await Promise.all([
+        bot.resources.users.guild(guildID),
+        bot.resources.users.member(guildID, authorID),
+        bot.resources.users.member(guildID, botID),
+        bot.resources.roles.list(guildID),
+      ]);
+      const canDelegate = (user: typeof author, id: string) => {
+        const top = topOf(roles, user, guild.ownerID, id);
+        const bits = BigInt(user.permissions);
+        const admin = guild.ownerID === id || Boolean(bits & SDK.PermissionFlags.Administrator);
+        if (!admin && !(bits & SDK.PermissionFlags.ManageRoles)) return false;
+        return ids.every(roleID => {
+          const role = roles.find(item => item.id === roleID);
+          if (!role || role.managed || role.position >= top || role.id === guildID) return false;
+          const required = BigInt(role.permissions);
+          return admin || (bits & required) === required;
+        });
+      };
+      return canDelegate(author, authorID) && canDelegate(me, botID);
+    },
     listRoles: async (guildID) => {
       const list = await bot.resources.roles.list(guildID);
       return list.map((role) => ({
@@ -104,6 +130,10 @@ function createDashboardBridge(bot: Yuzuha): BotBridge {
         hoist: role.hoist,
       }));
     },
+    createTicketChannel: (guildID, authorID, roleId) => createTicketChannel({
+      guildID, authorID, resources: bot.resources, client: bot.client, transport: bot.transport,
+    }, roleId),
+    deleteTicketChannel: channelID => bot.resources.channels.delete(channelID, 'Ticket encerrado pelo painel'),
     sendMessage: (channelID, payload) => bot.transport.send(channelID, payload),
     react: (channelID, messageID, emoji) => bot.transport.react(channelID, messageID, emoji),
     removeReaction: (channelID, messageID, emoji) =>
@@ -368,6 +398,7 @@ async function main(): Promise<void> {
       return config.onError?.(error, ctx, info);
     },
     onCommand(ctx, outcome) {
+      if (outcome === 'success') track(ctx.guildID, 'commands');
       if (outcome === 'success' || outcome === 'guarded') {
         const state = outcome === 'success' ? 'ok' : 'bloqueado';
         const measured = consumeCommandMeasurement(ctx.message.id, ctx.message.content ?? '');
@@ -421,6 +452,8 @@ async function main(): Promise<void> {
       bot.off(SDK.Events.ShardResumed, onResume);
       emit('saindo', 'encerrando');
       stopNewbieRoleSweeper();
+      await stopActivityRoles();
+      await stopGuildMetrics();
       await flushGuildLogsAudit().catch(() => {});
       await stopDashboardApi();
       await watcher?.close();
@@ -472,6 +505,8 @@ async function main(): Promise<void> {
       return;
     }
     stopNewbieRoleSweeper();
+    await stopActivityRoles();
+    await stopGuildMetrics();
     await stopDashboardApi();
     await bot.destroy().catch(() => undefined);
     await instanceLock?.release().catch(() => undefined);

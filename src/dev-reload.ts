@@ -22,10 +22,10 @@ async function rewriteSnapshotLiveImports(snapshotSrc: string, original: string,
     if (!entry.isFile() || !/\.(?:[cm]?js|ts|mts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
     const text = await readFile(path, 'utf8');
     // @external O Yuzuha vincula as stores no setup, sem repetir o vínculo na recarga.
-    const rewritten = text.replace(/(['"])(\.\.?\/(?:ai\/)?(?:live|guild-beta|guild-ai|state))\.js\1/g,
+    const rewritten = text.replace(/(['"])(\.\.?\/(?:ai\/)?(?:live|guild-beta|guild-ai|guild-metrics|state))\.js\1/g,
       (match, _quote, specifier) => {
         const file = relative(base, resolve(snapshotSrc, `${specifier}.ts`)).replaceAll('\\', '/');
-        if (!['live.ts', 'guild-beta.ts', 'guild-ai.ts', 'ai/state.ts'].includes(file)) return match;
+        if (!['live.ts', 'guild-beta.ts', 'guild-ai.ts', 'guild-metrics.ts', 'ai/state.ts'].includes(file)) return match;
         return `'${pathToFileURL(resolve(original, file)).href}'`;
       });
     if (rewritten !== text) await writeFile(path, rewritten, 'utf8');

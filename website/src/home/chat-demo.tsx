@@ -5,7 +5,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AceIdleSvg } from "./ace-studio";
+import { ChatMessage, useChatMotion } from "./chat-message";
 
 type ChartBar = {
   readonly label: string;
@@ -21,7 +21,6 @@ type DemoTool = {
 
 type DemoLine = {
   readonly author: string;
-  readonly avatar?: string;
   readonly time: string;
   readonly bot?: boolean;
   readonly text: ReactNode;
@@ -44,7 +43,6 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Marina",
-        avatar: "./assets/avatars/marina.webp",
         time: "21:14",
         text: (
           <>
@@ -62,7 +60,6 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Marina",
-        avatar: "./assets/avatars/marina.webp",
         time: "21:15",
         text: "marca o Lucas no deploy, por favor",
       },
@@ -72,6 +69,8 @@ const SCENES: readonly DemoScene[] = [
         bot: true,
         text: "Feito. O Lucas já recebeu o aviso no fio do deploy.",
       },
+      { author: "Marina", time: "21:16", text: "e qual foi o mapa escolhido?" },
+      { author: "Ace", time: "21:16", bot: true, text: "O grupo escolheu Estação. A votação terminou às 20h." },
     ],
   },
   {
@@ -81,7 +80,6 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Kaio",
-        avatar: "./assets/avatars/kaio.webp",
         time: "18:02",
         text: (
           <>
@@ -100,11 +98,18 @@ const SCENES: readonly DemoScene[] = [
         },
       },
       {
+        author: "Kaio",
+        time: "18:03",
+        text: "e se o flood voltar?",
+      },
+      {
         author: "Ace",
         time: "18:03",
         bot: true,
         text: "Se voltar, é só chamar que eu tranco o canal com a.lock.",
       },
+      { author: "Kaio", time: "18:04", text: "e pra abrir depois?" },
+      { author: "Ace", time: "18:04", bot: true, text: "Use a.unlock no canal quando o grupo puder voltar a escrever." },
     ],
   },
   {
@@ -114,7 +119,6 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Lucas",
-        avatar: "./assets/avatars/lucas.webp",
         time: "16:40",
         text: (
           <>
@@ -137,16 +141,17 @@ const SCENES: readonly DemoScene[] = [
       },
       {
         author: "Lucas",
-        avatar: "./assets/avatars/lucas.webp",
         time: "16:41",
-        text: "mandou bem",
+        text: "quantos pontos separam o primeiro do segundo?",
       },
       {
         author: "Ace",
         time: "16:41",
         bot: true,
-        text: "Se quiser outro recorte, é só pedir.",
+        text: "São 17 pontos percentuais. Hollow Knight tem 48% e Celeste tem 31%.",
       },
+      { author: "Lucas", time: "16:42", text: "os dois últimos juntos passariam o primeiro?" },
+      { author: "Ace", time: "16:42", bot: true, text: "Sim. Celeste e Hades somam 52%, quatro pontos acima de Hollow Knight." },
     ],
   },
   {
@@ -156,7 +161,6 @@ const SCENES: readonly DemoScene[] = [
     lines: [
       {
         author: "Bia",
-        avatar: "./assets/avatars/bia.webp",
         time: "10:08",
         text: (
           <>
@@ -173,12 +177,11 @@ const SCENES: readonly DemoScene[] = [
         text: "Pronto: @Membro entra automático em novos membros. Encontrei 15 emojis nesta página.",
         tool: {
           label: "Configuração aplicada",
-          commands: ["a.autorole user @Membro", "a.emojilist"],
+          commands: ["a.ajuda", "a.emojilist"],
         },
       },
       {
         author: "Bia",
-        avatar: "./assets/avatars/bia.webp",
         time: "10:09",
         text: "e dá pra baixar todos?",
       },
@@ -188,6 +191,8 @@ const SCENES: readonly DemoScene[] = [
         bot: true,
         text: "Dá. O a.emojidump empacota tudo em um zip.",
       },
+      { author: "Bia", time: "10:10", text: "qual comando eu mando mesmo?" },
+      { author: "Ace", time: "10:10", bot: true, text: "Manda a.emojidump aqui no canal." },
     ],
   },
 ];
@@ -234,84 +239,66 @@ function ReturnIcon() {
 function ChatLine({
   line,
   active,
+  index,
 }: {
   readonly line: DemoLine;
   readonly active: boolean;
+  readonly index: number;
 }) {
   return (
-    <div className="chat-line">
-      {line.bot ? (
-        <AceIdleSvg
-          size={32}
-          className="chat-avatar"
-          still={!active}
-          blink={active}
-        />
-      ) : (
-        <img
-          className="chat-avatar"
-          src={line.avatar}
-          alt=""
-          width={32}
-          height={32}
-          loading="lazy"
-          decoding="async"
-        />
-      )}
-      <div className="chat-line-main">
-        <div className="chat-line-head">
-          <span className="chat-author">{line.author}</span>
-          {line.bot && <span className="chat-bot">Bot</span>}
-          <time className="chat-time" dateTime={line.time}>
-            {line.time}
-          </time>
-        </div>
-        <p className="chat-text">{line.text}</p>
-        {line.tool && (
-          <div className="chat-tool">
-            <span className="tool-mark" aria-hidden="true" />
-            <span className="tool-label">{line.tool.label}</span>
-            {line.tool.commands && (
-              <span className="tool-commands">
-                {line.tool.commands.map((command) => (
-                  <code key={command}>{command}</code>
-                ))}
-              </span>
-            )}
-          </div>
-        )}
-        {line.chart && (
-          <div
-            className="chat-chart"
-            role="img"
-            aria-label={`Gráfico de jogos mais votados: ${line.chart.map((bar) => `${bar.label} ${bar.pct}`).join(", ")}`}
-          >
-            <span className="chart-title">Mais votados da semana</span>
-            {line.chart.map((bar) => (
-              <div className="chart-item" key={bar.label}>
-                <div className="chart-meta">
-                  <span>{bar.label}</span>
-                  <span>{bar.pct}</span>
-                </div>
-                <div className="chart-track">
-                  <span
-                    className={bar.soft ? "chart-fill soft" : "chart-fill"}
-                    style={{ width: bar.width }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+    <ChatMessage author={line.author} bot={line.bot} index={index} active={active}>
+      <div className="chat-line-head">
+        <span className="chat-author">{line.author}</span>
+        {line.bot && <span className="chat-bot">Bot</span>}
+        <time className="chat-time" dateTime={line.time}>
+          {line.time}
+        </time>
       </div>
-    </div>
+      <p className="chat-text">{line.text}</p>
+      {line.tool && (
+        <div className="chat-tool">
+          <span className="tool-mark" aria-hidden="true" />
+          <span className="tool-label">{line.tool.label}</span>
+          {line.tool.commands && (
+            <span className="tool-commands">
+              {line.tool.commands.map((command) => (
+                <code key={command}>{command}</code>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+      {line.chart && (
+        <div
+          className="chat-chart"
+          role="img"
+          aria-label={`Gráfico de jogos mais votados: ${line.chart.map((bar) => `${bar.label} ${bar.pct}`).join(", ")}`}
+        >
+          <span className="chart-title">Mais votados da semana</span>
+          {line.chart.map((bar) => (
+            <div className="chart-item" key={bar.label}>
+              <div className="chart-meta">
+                <span>{bar.label}</span>
+                <span>{bar.pct}</span>
+              </div>
+              <div className="chart-track">
+                <span
+                  className={bar.soft ? "chart-fill soft" : "chart-fill"}
+                  style={{ width: bar.width }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </ChatMessage>
   );
 }
 
 export function ChatDemo() {
   const [activeId, setActiveId] = useState(SCENES[0]!.id);
   const [leavingId, setLeavingId] = useState<string | null>(null);
-  const [direction, setDirection] = useState<"next" | "prev">("next");
+  const { ref, motion, selectMotion } = useChatMotion();
   const leaveTimerRef = useRef<number | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scene = SCENES.find((item) => item.id === activeId) ?? SCENES[0]!;
@@ -320,19 +307,20 @@ export function ChatDemo() {
     if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
   }, []);
 
-  const select = (id: string) => {
+  const select = (id: string, keyboard: boolean) => {
     if (id === activeId) return;
-    const from = SCENES.findIndex((item) => item.id === activeId);
-    const to = SCENES.findIndex((item) => item.id === id);
-    if (from === -1 || to === -1) return;
-    setDirection(to > from ? "next" : "prev");
-    setLeavingId(activeId);
+    selectMotion(keyboard);
     setActiveId(id);
     if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+    if (keyboard || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLeavingId(null);
+      return;
+    }
+    setLeavingId(activeId);
     leaveTimerRef.current = window.setTimeout(() => {
       setLeavingId(null);
       leaveTimerRef.current = null;
-    }, 360);
+    }, 160);
   };
 
   const onTabKeyDown = (
@@ -353,7 +341,7 @@ export function ChatDemo() {
     }
     event.preventDefault();
     tabRefs.current[next]?.focus();
-    select(SCENES[next]!.id);
+    select(SCENES[next]!.id, true);
   };
 
   return (
@@ -378,7 +366,7 @@ export function ChatDemo() {
               aria-controls="chat-demo-panel"
               tabIndex={item.id === scene.id ? 0 : -1}
               className="scene-tab"
-              onClick={() => select(item.id)}
+              onClick={(event) => select(item.id, event.detail === 0)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
               {item.label}
@@ -411,7 +399,7 @@ export function ChatDemo() {
           Cena: {scene.label}
         </p>
 
-        <div className="chat-thread" data-dir={direction}>
+        <div className="chat-thread" ref={ref} data-motion={motion}>
           {SCENES.filter(
             (item) => item.id === scene.id || item.id === leavingId,
           ).map((item) => {
@@ -432,6 +420,7 @@ export function ChatDemo() {
                   <ChatLine
                     key={`${item.id}-${line.author}-${index}`}
                     line={line}
+                    index={index}
                     active={state === "active"}
                   />
                 ))}

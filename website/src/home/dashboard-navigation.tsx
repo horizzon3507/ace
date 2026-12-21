@@ -1,14 +1,27 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowLeft, Check, Server, ChevronRight, ChevronsUpDown,
+  Check, Server, ChevronRight, ChevronsUpDown,
   Plus, X,
 } from "./ui-icons";
 import {
-  AgentIcon, AutoroleIcon, LogsIcon, NewbieIcon, OverviewIcon, PrefixIcon, ReactionRoleIcon,
+  AgentIcon, AutoroleIcon, LogsIcon, NewbieIcon, OverviewIcon, PrefixIcon, ReactionRoleIcon, createIcon,
 } from "./dashboard-icons";
 import { AceAvatar } from "@/brand/ace-ui";
 import { routeHref, type RouteGuard } from "@/lib/router";
+
+const MetricsIcon = createIcon("MetricsIcon", () => (
+  <path d="M4 4v16h17M9 15v-4m5 4V5m5 10V8" fill="none" stroke="var(--ace-line, currentColor)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+));
+
+const ActivityIcon = createIcon("ActivityIcon", () => (
+  <path d="M2 12h5l3-9 4 18 3-9h5" fill="none" stroke="var(--ace-line, currentColor)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+));
+
+const TicketsIcon = createIcon("TicketsIcon", () => (
+  <path d="M5 5h14q2 0 2 2v2a3 3 0 0 0 0 6v2q0 2-2 2H5q-2 0-2-2v-2a3 3 0 0 0 0-6V7q0-2 2-2Zm10 3v1m0 3v1m0 3v.2"
+    fill="none" stroke="var(--ace-line, currentColor)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+));
 
 export const sections = {
   overview: { label: "Visão geral", icon: OverviewIcon, description: "" },
@@ -17,11 +30,18 @@ export const sections = {
   autorole: { label: "Autorole", icon: AutoroleIcon, description: "Defina quais cargos o Ace entrega na entrada de pessoas e bots." },
   newbie: { label: "Novato", icon: NewbieIcon, description: "Defina um cargo temporário para quem entra e acompanhe as remoções." },
   logs: { label: "Logs", icon: LogsIcon, description: "Escolha quais eventos registrar e onde receber os registros." },
+  tickets: { label: "Tickets", icon: TicketsIcon, description: "Escolha quem atende os pedidos de suporte e acompanhe os canais privados." },
+  metrics: { label: "Métricas", icon: MetricsIcon, description: "Acompanhe a atividade do servidor e programe retrospectivas." },
+  activity: { label: "Cargos por Atividade", icon: ActivityIcon, description: "Escolha quais cargos os membros ganham ao conversar no servidor." },
   reactionrole: { label: "Cargos por Reação", icon: ReactionRoleIcon, description: "Ligue emojis de mensagens a cargos; reagir entrega o cargo e tirar a reação remove." },
 };
 
 export type DashboardSection = keyof typeof sections;
-export const modules = ["ai", "autorole", "newbie", "logs", "reactionrole"] as const;
+export const moduleGroups = [
+  { label: "Sistemas", ids: ["ai", "tickets", "logs", "metrics"] },
+  { label: "Cargos", ids: ["autorole", "newbie", "reactionrole", "activity"] },
+] as const;
+export const modules = moduleGroups.flatMap(group => [...group.ids]);
 export type ModuleId = typeof modules[number];
 
 export function dashboardRoute(hash: string) {
@@ -57,12 +77,11 @@ export function useDraftGuard(guard: RefObject<RouteGuard | null>, id: string | 
 
 type Guild = { id: string; name: string; iconUrl: string | null };
 
-export function DashboardNavigation({ guild, guilds, current, invite, live }: {
+export function DashboardNavigation({ guild, guilds, current, invite }: {
   guild: Guild;
   guilds: readonly Guild[];
   current: DashboardSection;
   invite: string;
-  live: boolean;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -114,10 +133,17 @@ export function DashboardNavigation({ guild, guilds, current, invite, live }: {
 
   const links = (
     <nav className="dash-nav" aria-label="Seções do painel" onClick={close}>
-      {sectionLink("overview")}
-      {sectionLink("general")}
-      <span className="dash-nav-sep" aria-hidden="true" />
-      {modules.map((id) => sectionLink(id))}
+      <div className="dash-nav-group" role="group" aria-label="Servidor">
+        <span aria-hidden="true">Servidor</span>
+        {sectionLink("overview")}
+        {sectionLink("general")}
+      </div>
+      {moduleGroups.map(({ label, ids }) => (
+        <div className="dash-nav-group" role="group" aria-label={label} key={label}>
+          <span aria-hidden="true">{label}</span>
+          {ids.map(sectionLink)}
+        </div>
+      ))}
     </nav>
   );
 
@@ -125,7 +151,6 @@ export function DashboardNavigation({ guild, guilds, current, invite, live }: {
     <div className="dash-links">
       <a href={invite} target="_blank" rel="noopener noreferrer"><Plus size={16} />Adicionar Ace</a>
       <a href="#/dashboard/servidores"><Server size={16} />Meus servidores</a>
-      <a href={routeHref("home")}><ArrowLeft size={16} />Voltar ao site</a>
     </div>
   );
 
@@ -151,6 +176,10 @@ export function DashboardNavigation({ guild, guilds, current, invite, live }: {
               </header>
               <div className="dash-drawer-switcher">{switcher}</div>
               {links}
+              <nav className="dash-links dash-mobile-reference" aria-label="Referências">
+                <a href={routeHref("docs")}>Documentação</a>
+                <a href={routeHref("commands")}>Comandos</a>
+              </nav>
               {extraLinks}
             </div>
           </dialog>
@@ -173,7 +202,6 @@ export function DashboardNavigation({ guild, guilds, current, invite, live }: {
               </div>
               <a className="dash-all" href="#/dashboard/servidores">Ver todos os servidores <ChevronRight size={16} /></a>
               <a className="dash-all" href={invite} target="_blank" rel="noopener noreferrer">Adicionar Ace <Plus size={16} /></a>
-              {!live && <p>Os servidores de exemplo salvam as configurações apenas neste navegador.</p>}
             </div>
           </dialog>
         </div>,

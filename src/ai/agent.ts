@@ -34,6 +34,8 @@ import {
   botChainDepth,
   checkAiRateLimit,
   getAiStore,
+  privateAgentDisabled,
+  watchPrivateTurn,
   getSharedPool,
   isAgentMessage,
   isDuplicateMessage,
@@ -210,6 +212,8 @@ export async function handleAiMessage(
     message.channelID ??
     (guildId ? `guild:${guildId}:${message.author.id}` : `dm:${message.author.id}`);
 
+  const store = bot.store ?? getAiStore();
+  if (!guildId && await privateAgentDisabled(store, channelId)) return false;
   const guildCfg = guildId ? await guildAiConfig(guildId) : undefined;
   if (guildCfg?.enabled === false) return false;
   if (message.author.bot && guildCfg?.bots === false) return false;
@@ -284,12 +288,12 @@ export async function handleAiMessage(
   }
 
   let typingTimer: ReturnType<typeof setInterval> | undefined;
+  const privateTurn = guildId ? undefined : watchPrivateTurn(channelId);
   const turnStartedAt = performance.now();
   const showProgress = options?.progress && env.ACE_AI_PROGRESS_ENABLED !== '0';
   let progress: Progress | undefined;
 
   try {
-    const store = bot.store ?? getAiStore();
     if (guildId && explicit?.trigger === 'mention' && !message.author.bot &&
         isOwner && env.ACE_AI_ADMIN_TOOLS_ENABLED === '1' && store &&
         (message.channelId || message.channelID)) {
@@ -377,6 +381,15 @@ export async function handleAiMessage(
     }
 
     if (showProgress) progress = await startProgress(message);
+    const cancel = () => {
+      if (typingTimer !== undefined) clearInterval(typingTimer);
+      void progress?.delete?.().catch(() => {});
+    };
+    if (privateTurn?.signal.aborted) {
+      cancel();
+      return false;
+    }
+    privateTurn?.signal.addEventListener('abort', cancel, { once: true });
     const toolCtx: ToolExecutionContext = {
       config,
       channelId,
@@ -451,8 +464,11 @@ export async function handleAiMessage(
       if (urls.length && last?.role === 'user') messages[messages.length - 1] = { ...last, vision: { models, urls } };
     }
 
+    if (privateTurn?.signal.aborted) return false;
     const loopResult = await runAgentLoop({
+      signal: privateTurn?.signal,
       report: async (name) => {
+        if (privateTurn?.signal.aborted) return;
         const labels: Record<string, string> = {
           web_search: 'pesquisando', fetch_page: 'lendo a página', calculate: 'calculando',
           render_canvas: 'desenhando', create_embed: 'montando o embed', weather: 'consultando o clima',
@@ -471,6 +487,7 @@ export async function handleAiMessage(
       initialSources: prefetched?.sources,
     });
 
+    if (privateTurn?.signal.aborted) return false;
     const { collectedEmbeds, collectedFiles, collectedSources } = loopResult;
     const allToolTimings: ToolTiming[] = [];
     if (clefResult && !clefResult.cached) {
@@ -552,6 +569,7 @@ export async function handleAiMessage(
 
     return true;
   } catch (err) {
+    if (privateTurn?.signal.aborted) return false;
     const detail = err instanceof Error ? err.message : String(err);
     logAiWarn(
       `erro no turno (${Math.round(performance.now() - turnStartedAt)}ms): ${detail.slice(0, 180)}`,
@@ -561,6 +579,7 @@ export async function handleAiMessage(
     else await safeReply(message, failure);
     return true;
   } finally {
+    privateTurn?.release();
     if (typingTimer !== undefined) {
       clearInterval(typingTimer);
     }

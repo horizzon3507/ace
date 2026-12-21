@@ -3,7 +3,7 @@ import { Delete } from "@/brand/ace-icons";
 import {
   AceBadge, AceButton, AceCard, AceCardContent, AceCardDescription, AceCardFooter,
   AceCardHeader, AceCardTitle, AceChip, AceFieldDescription, AceFieldGroup, AceFieldLabel,
-  AceIcon, AceInput, AceSegmented, AceSegmentedItem, AceSeparator, AceSwitch,
+  AceIcon, AceNumberInput, AceSegmented, AceSegmentedItem, AceSeparator, AceSwitch,
 } from "@/brand/ace-ui";
 import {
   isVoiceChannelType,
@@ -100,11 +100,11 @@ export function DashboardSectionAi({ draft, setDraft, busy, channelMap, activeAi
           <div className="dash-max-xs">
             <AceFieldGroup name="ai-cooldown">
               <AceFieldLabel>Intervalo por usuário (segundos)</AceFieldLabel>
-              <AceInput
-                type="number"
+              <AceNumberInput
+                label="intervalo por usuário"
                 min={1}
                 max={120}
-                value={draft.ai.cooldownSec ? String(draft.ai.cooldownSec) : ""}
+                value={draft.ai.cooldownSec || ""}
                 onValueChange={(raw) => {
                   const parsed = Number(raw);
                   setDraft((prev) => ({

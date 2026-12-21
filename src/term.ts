@@ -73,9 +73,10 @@ export type CommandCategoryGroup = {
 
 const COMMAND_CATEGORIES: readonly { readonly label: string; readonly names: readonly string[] }[] = [
   { label: 'Moderação', names: ['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban'] },
-  { label: 'Administração', names: ['cargo', 'canal', 'servidor', 'reactionrole', 'beta', 'ajuda', 'logs', 'novato'] },
-  { label: 'Informações', names: ['ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole'] },
-  { label: 'Utilidades', names: ['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump'] },
+  { label: 'Servidor', names: ['cargo', 'canal', 'servidor', 'private', 'unprivate', 'description'] },
+  { label: 'Configuração', names: ['setprefix', 'novato', 'beta'] },
+  { label: 'Informações', names: ['ping', 'uptime', 'changelog', 'ajuda'] },
+  { label: 'Utilidades', names: ['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump', 'userinfo', 'guildinfo'] },
 ];
 
 const ROW_LABEL_WIDTH = 15;

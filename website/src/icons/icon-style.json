@@ -1,0 +1,97 @@
+{
+  "name": "outline",
+  "grid": 24,
+  "live": 20,
+  "paint": "stroke",
+  "prefix": "ace-ic",
+  "stroke": {
+    "width": 2,
+    "linecap": "round",
+    "linejoin": "round"
+  },
+  "radius": {
+    "outer": 2.2,
+    "inner": 1
+  },
+  "tones": {
+    "line": {
+      "fallback": "currentColor",
+      "fallbackOpacity": 1
+    }
+  },
+  "palette": {
+    "light": {
+      "default": {
+        "line": { "hex": "#0f0f0d", "token": "--footer-ink" }
+      },
+      "hover": {
+        "line": { "hex": "#0f0f0d", "token": "--footer-ink" }
+      },
+      "active": {
+        "line": { "hex": "#165df5", "token": "--ace-electric" }
+      },
+      "disabled": {
+        "line": { "hex": "#9c9c9c", "token": "--footer-muted" }
+      }
+    },
+    "dark": {
+      "default": {
+        "line": { "hex": "#ffffff", "token": "--footer-ink" }
+      },
+      "hover": {
+        "line": { "hex": "#ffffff", "token": "--footer-ink" }
+      },
+      "active": {
+        "line": { "hex": "#2b78ff", "token": "--ace-accent" }
+      },
+      "disabled": {
+        "line": { "hex": "#9c9c9c", "token": "--footer-muted" }
+      }
+    }
+  },
+  "sizes": [14, 16, 20, 24],
+  "darkMode": "class",
+  "darkSelector": ["[data-theme=\"dark\"]"],
+  "rendering": "geometricPrecision",
+  "context": {
+    "font": "\"Geist Variable\", system-ui, sans-serif",
+    "radius": 10,
+    "brand": "#165df5",
+    "onBrand": "#ffffff",
+    "surface": "#ffffff",
+    "sidebar": "#f6f5f2",
+    "text": "#0f0f0d",
+    "border": "#e6e4df",
+    "surfaceDark": "#131211",
+    "sidebarDark": "#131211",
+    "textDark": "#ffffff",
+    "borderDark": "#2b2927"
+  },
+  "rationale": [
+    {
+      "decision": "outline, stroke 2, round caps and joins, 24 grid",
+      "because": "existing UI icons are Lucide-derived line icons on a 24 grid with stroke 2, round caps and joins; the new footer icons sit beside them",
+      "source": "website/src/home/ui-icons.tsx:6"
+    },
+    {
+      "decision": "live area 20",
+      "because": "matches the existing 24-grid icon set and keeps 2 units of padding around the 2 px stroke",
+      "source": "website/src/home/ui-icons.tsx:7"
+    },
+    {
+      "decision": "radius outer 2.2, inner 1",
+      "because": "UI radius --radius-sm is 10 px; about 0.2× on a 24 grid gives 2, matching the rounded control shape",
+      "source": "website/src/home/base.css:22"
+    },
+    {
+      "decision": "tone fallback currentColor",
+      "because": "footer category labels already set --footer-ink; icons inherit the label color in both themes",
+      "source": "website/src/home/shell.css:811"
+    },
+    {
+      "decision": "dark via [data-theme=\"dark\"]",
+      "because": "website switches theme on html[data-theme=\"dark\"]",
+      "source": "website/src/home/base.css:59"
+    }
+  ]
+}

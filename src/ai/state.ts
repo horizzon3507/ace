@@ -1,3 +1,4 @@
+import { readVariable, updateVariables } from '../variables.js';
 import type { Store } from 'yuzuha';
 import { resetConfirmations } from './admin.js';
 import { AiPool } from './pool.js';
@@ -406,4 +407,34 @@ export function resetAiState(): void {
   channelTurns.clear();
   agentMessages.clear();
   botChains.clear();
+}
+
+const privateAgentKey = (channel: string) => JSON.stringify(['channel', channel, 'agent_disabled']);
+const privateTurns = new Map<string, Set<AbortController>>();
+
+export async function setPrivateAgent(store: Store, channel: string, enabled: boolean) {
+  const key = privateAgentKey(channel);
+  await updateVariables(store, vars => {
+    if (enabled) vars.delete(key);
+    else vars.set(key, true, null);
+  });
+  if (!enabled) for (const turn of privateTurns.get(channel) ?? []) turn.abort();
+}
+
+export async function privateAgentDisabled(store: Store | undefined, channel: string) {
+  return store && await readVariable(store, privateAgentKey(channel)) === true;
+}
+
+export function watchPrivateTurn(channel: string) {
+  const turn = new AbortController();
+  const turns = privateTurns.get(channel) ?? new Set<AbortController>();
+  turns.add(turn);
+  privateTurns.set(channel, turns);
+  return {
+    signal: turn.signal,
+    release() {
+      turns.delete(turn);
+      if (!turns.size) privateTurns.delete(channel);
+    },
+  };
 }

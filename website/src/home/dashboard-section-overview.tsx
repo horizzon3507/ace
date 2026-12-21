@@ -1,10 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
 import {
-  AUTOROLE_META, LOG_CATEGORIES, formatRemainingMs,
+  AUTOROLE_META, LOG_CATEGORIES, draftDestination, formatRemainingMs,
   type GuildResources, type GuildSettings, type PendingNewbiesInfo,
 } from "@/home/dashboard-model";
 import { guildHref } from "@/home/dashboard-navigation";
 import { DashboardOverview } from "@/home/dashboard-overview";
+import { useTickets } from "@/home/dashboard-section-tickets";
 
 export function DashboardSectionOverview({ draft, setDraft, isLive, resourcesUnavailable, activeResources, activePendingNewbies, now, formatRoleLabel, formatChannelLabel }: {
   readonly draft: GuildSettings;
@@ -17,13 +18,14 @@ export function DashboardSectionOverview({ draft, setDraft, isLive, resourcesUna
   readonly formatRoleLabel: (id: string) => string;
   readonly formatChannelLabel: (id: string) => string;
 }) {
+  const { tickets, error } = useTickets(draft.id, isLive);
   const activeGroups = AUTOROLE_META.filter(({ key }) => {
     const roles = draft.autorole[key];
     return Array.isArray(roles) && roles.length > 0;
   });
   const groups = new Intl.ListFormat("pt-BR").format(activeGroups.map(({ title }) => title.toLocaleLowerCase()));
   const categories = LOG_CATEGORIES.filter(({ id }) =>
-    !draft.logs.disabled.includes(id) && (draft.logs.channels[id] || draft.logs.channelId.trim()),
+    draftDestination(draft.logs, id),
   ).length;
   const reactionMessages = Object.entries(draft.reactionRoles.messages);
   const reactionMappingCount = reactionMessages.reduce((total, [, panel]) => total + panel.entries.length, 0);
@@ -76,6 +78,22 @@ export function DashboardSectionOverview({ draft, setDraft, isLive, resourcesUna
             setDraft({ ...draft, logs: { ...draft.logs, enabled: checked } });
             if (checked && !categories) window.location.hash = guildHref(draft.id, "logs");
           },
+        },
+        tickets: {
+          enabled: tickets ? Boolean(tickets.roleId) : null,
+          summary: tickets
+            ? `${tickets.roleId ? formatRoleLabel(tickets.roleId) : "Novos tickets desativados"} · ${tickets.open.length === 1 ? "1 aberto" : `${tickets.open.length} abertos`}`
+            : !isLive ? "Disponível após o login" : error || "Carregando tickets…",
+        },
+        metrics: {
+          enabled: draft.metrics.enabled,
+          summary: !draft.metrics.enabled ? "Coleta desativada" : draft.metrics.frequency === "off"
+            ? "Coleta ativa" : draft.metrics.frequency === "weekly" ? "Retrospectiva semanal" : "Retrospectiva mensal",
+        },
+        activity: {
+          enabled: draft.activityRoles.length > 0,
+          summary: draft.activityRoles.length === 0 ? "Nenhuma regra configurada"
+            : draft.activityRoles.length === 1 ? "1 regra" : `${draft.activityRoles.length} regras`,
         },
         reactionrole: {
           enabled: enabled.reactionrole,

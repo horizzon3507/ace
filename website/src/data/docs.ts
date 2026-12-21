@@ -80,7 +80,7 @@ export const DOC_GROUPS = [
   },
   {
     label: "Projeto",
-    description: "Licença, manual de marca, Estúdio, uitests, segurança e como contribuir.",
+    description: "Licença, manual de marca, Estúdio, uitests e segurança.",
   },
 ] as const;
 
@@ -117,8 +117,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Se você nunca programou: você não precisa instalar nada para usar o Ace. O bot já está hospedado; basta convidá-lo para o seu servidor do Fluxer.",
         paragraphs: [
-          "Abra o link de convite oficial do Fluxer e escolha um servidor onde você tenha permissão de gerenciamento ou seja o dono.",
-          "Depois que o Ace entrar, o prefixo padrão é a. e você já pode configurar tudo pelo chat ou pelo painel do servidor.",
+          "Abra o dashboard, clique em Adicionar Ace e escolha um servidor onde você tenha permissão de gerenciamento ou seja o dono.",
+          "Depois que o Ace entrar, o prefixo padrão é a..",
           "O Ace só responde nos canais em que ele tem permissão para ler e enviar mensagens.",
         ],
         code: {
@@ -128,8 +128,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
             "a.ajuda",
             "a.ping",
             "a.setprefix !",
-            "a.autorole user @Membro",
-            "a.logs #logs",
             "@Ace como está o clima em Curitiba agora?",
           ].join("\n"),
         },
@@ -151,7 +149,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
             { label: "Testar o bot", detail: "Digite a.ajuda no canal" },
             { label: "Escolher o prefixo", detail: "a.setprefix ou painel" },
             { label: "Configurar cargos", detail: "Autorole para pessoas e bots" },
-            { label: "Ligar os logs", detail: "a.logs #logs ou módulo Logs" },
+            { label: "Ligar os logs", detail: "Dashboard, módulo Logs" },
             { label: "Testar o agente", detail: "Mencione @Ace no canal" },
           ],
         },
@@ -160,17 +158,17 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "onde-configurar",
         heading: "Onde configurar cada coisa",
         paragraphs: [
-          "Quase tudo pode ser configurado pelo chat ou pelo painel. Use o caminho que for mais confortável para você.",
+          "Use o dashboard para configurar os sistemas. O prefixo e o cargo de novato também aceitam comandos no chat.",
         ],
         table: {
           caption: "Tarefas comuns e onde encontrar",
           headers: ["O que você quer fazer", "Pelo chat", "Pelo painel", "Guia"],
           rows: [
             ["Trocar o prefixo dos comandos", "a.setprefix !", "#/dashboard", "Prefixo"],
-            ["Dar cargos automáticos a quem entra", "a.autorole", "#/dashboard", "Autorole"],
+            ["Dar cargos automáticos a quem entra", "—", "#/dashboard", "Autorole"],
             ["Criar cargo temporário de novato", "a.novato", "#/dashboard", "Cargo de novato"],
-            ["Ligar logs de mensagens e moderação", "a.logs #logs", "#/dashboard", "Logs no painel"],
-            ["Ligar ou configurar o agente de IA", "a.agente", "#/dashboard", "Agente no painel"],
+            ["Ligar logs de mensagens e moderação", "—", "#/dashboard", "Logs no painel"],
+            ["Ligar ou configurar o agente de IA", "—", "#/dashboard", "Agente no painel"],
           ],
         },
       },
@@ -424,7 +422,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "limites-memoria",
         heading: "Limites, memória e desempenho",
         paragraphs: [
-          "Estas variáveis controlam o comportamento global do agente. Ajustes por servidor ficam no painel ou no comando a.agente.",
+          "Estas variáveis controlam o comportamento global do agente. Ajustes por servidor ficam no painel.",
         ],
         table: {
           caption: "Variáveis de limites do agente",
@@ -490,7 +488,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Para desenvolvimento local você precisa de Bun 1.4.2 ou mais novo, Git e o token do bot no .env; em produção, o bot roda com Node 22.21+ via npm start.",
         ],
         bullets: [
-          "O bot usa o framework Yuzuha 0.8 com recarga ao vivo em desenvolvimento.",
+          "O bot usa o framework Yuzuha 0.9.1 com recarga ao vivo em desenvolvimento.",
           "O website fica isolado em website/ e usa React, TypeScript, Vite e Ace UI (dev local com Bun).",
           "O .env e o diretório data/ nunca devem entrar no Git.",
         ],
@@ -512,7 +510,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         bullets: [
           "bun run dev recarrega commands/ e módulos quentes de src/ ao salvar.",
           "Em produção, npm install e npm start sobem a CLI via Node/tsx sem recarga ao vivo.",
-          "bun run check valida os 33 comandos sem abrir conexão nem ler o .env.",
+          "bun run check valida todos os comandos sem abrir conexão nem ler o .env.",
           "bun run doctor faz um diagnóstico offline de ambiente e caches.",
           "bun run typecheck, bun run lint e bun run test validam tipos, comentários e a suíte automatizada.",
         ],
@@ -553,7 +551,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           ].join("\n"),
         },
         bullets: [
-          "npm run check mostra 33 comandos válidos e não lê o .env.",
+          "npm run check mostra todos os comandos válidos e não lê o .env.",
           "npm run doctor ajuda a diagnosticar o ambiente, dependências e caches.",
           "O .env e o diretório data/ nunca devem entrar no Git.",
         ],
@@ -665,7 +663,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     group: "Primeiros passos",
     summary:
       "Cargos automáticos na entrada de pessoas e bots: como o all se combina com user e app, limites, exemplos e configuração pelo painel.",
-    related: ["cmd-autorole", "dashboard-autorole", "novato"],
+    related: ["dashboard-autorole", "novato"],
     sections: [
       {
         id: "como-funciona",
@@ -679,44 +677,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Cargos gerenciados, @everyone e cargos acima do bot ou do autor são bloqueados.",
           "O limite é de 15 cargos por categoria.",
         ],
-      },
-      {
-        id: "comando-autorole",
-        heading: "Configurar pelo chat com a.autorole",
-        visual: {
-          type: "chat",
-          title: "Configurando pelo chat",
-          channel: "geral",
-          messages: [
-            { from: "user", author: "Você", meta: "comando", text: "a.autorole user @Membro @Verificado" },
-            { from: "ace", text: "Autorole de Usuários configurado: @Membro @Verificado!" },
-          ],
-        },
-        paragraphs: [
-          "O comando aceita menção, ID ou nome exato dos cargos. Use reset <categoria> para limpar uma categoria ou off para desligar o autorole inteiro.",
-        ],
-        code: {
-          title: "exemplos de autorole",
-          copyLabel: "Copiar exemplos de autorole",
-          content: [
-            "a.autorole user @Membro @Verificado",
-            "a.autorole app @Bots",
-            "a.autorole all @Comunidade",
-            "a.autorole reset user",
-            "a.autorole off",
-            "a.autorole",
-          ].join("\n"),
-        },
-        table: {
-          caption: "Subcomandos do a.autorole",
-          headers: ["Comando", "Efeito"],
-          rows: [
-            ["a.autorole user|app|all @cargo ...", "Substitui os cargos daquela categoria."],
-            ["a.autorole reset <categoria>", "Limpa os cargos de uma categoria."],
-            ["a.autorole off", "Desliga todas as categorias."],
-            ["a.autorole", "Mostra o painel atual com as três categorias."],
-          ],
-        },
       },
       {
         id: "painel-autorole",
@@ -737,17 +697,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
         paragraphs: [
           "Um servidor comum entrega @Membro para pessoas, @Bots para aplicações e @Comunidade para todo mundo que entra. Se você quiser que só pessoas recebam algo, desligue app ou deixe sem cargos.",
         ],
-        code: {
-          title: "fluxo completo pelo chat",
-          copyLabel: "Copiar fluxo de autorole",
-          content: [
-            "a.autorole all @Comunidade",
-            "a.autorole user @Membro @Verificado",
-            "a.autorole app @Bots",
-            "a.autorole",
-            "a.autorole reset app",
-          ].join("\n"),
-        },
       },
       {
         id: "limites-e-erros",
@@ -965,8 +914,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Moderação: canais e mensagens",
     group: "Primeiros passos",
     summary:
-      "Lock, unlock, clear e purge: como trancar canais, limpar mensagens e apagar conversas de um membro com segurança.",
-    related: ["cmd-lock", "cmd-unlock", "cmd-clear", "cmd-purge", "moderacao"],
+      "Lock, unlock, private, unprivate, description, clear e purge: como trancar, privar, descrever e limpar canais com segurança.",
+    related: ["cmd-lock", "cmd-unlock", "cmd-private", "cmd-unprivate", "cmd-description", "cmd-clear", "cmd-purge", "moderacao"],
     sections: [
       {
         id: "lock-unlock",
@@ -989,6 +938,31 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Os dois comandos exigem a permissão Gerenciar cargos.",
           "O motivo opcional é registrado no audit log.",
           "A tranca altera a permissão do canal; confira os overrides antes de usar em canais com permissões personalizadas.",
+        ],
+      },
+      {
+        id: "privar-canais",
+        heading: "Privar canais e editar descrição",
+        paragraphs: [
+          "a.private esconde o canal de @everyone ajustando a permissão Ver canais; a.unprivate remove essa restrição e devolve a visibilidade padrão.",
+          "a.description mostra ou define a descrição (tópico) do canal. Sem texto, exibe a descrição atual; com limpar, apaga.",
+          "Os três comandos exigem Gerenciar canais, usam o canal atual por padrão e aceitam menção ou ID para escolher outro canal.",
+        ],
+        code: {
+          title: "exemplos de private, unprivate e description",
+          copyLabel: "Copiar exemplos de canais privados",
+          content: [
+            "a.private",
+            "a.private #geral reunião interna",
+            "a.unprivate #geral",
+            "a.description #geral Regras e avisos",
+            "a.description limpar",
+          ].join("\n"),
+        },
+        bullets: [
+          "a.private e a.unprivate só alteram a permissão Ver canais de @everyone; cargos e membros com permissão explícita continuam como estão.",
+          "a.description funciona em canais de texto e anúncios, com até 1024 caracteres.",
+          "Esses comandos novos ficam no canal beta e exigem a.beta ativado no servidor.",
         ],
       },
       {
@@ -1199,88 +1173,12 @@ export const DOCS_PAGES: readonly DocPage[] = [
     ],
   },
   {
-    slug: "contribuir",
-    title: "Contribuir",
-    group: "Projeto",
-    summary:
-      "Ambiente, verificações, commits, branches e o passo a passo para criar um comando novo.",
-    related: ["inicio", "seguranca"],
-    sections: [
-      {
-        id: "ambiente",
-        heading: "Ambiente",
-        paragraphs: [
-          "Desenvolvimento local usa Bun 1.4.2 ou mais novo: rode bun install, copie .env.example para .env e preencha FLUXER_BOT_TOKEN. Em produção, use Node 22.21+ com npm install e npm start.",
-        ],
-        code: {
-          title: "ambiente",
-          copyLabel: "Copiar comandos de ambiente",
-          content: "bun install\ncp .env.example .env",
-        },
-      },
-      {
-        id: "antes-de-commitar",
-        heading: "Antes de commitar",
-        paragraphs: [
-          "Os quatro precisam passar: npm run typecheck, npm run lint, npm test e npm run check. Os testes rodam com tsx --test sobre test/ (incluindo test/performance.test.ts).",
-          "Metadados estáticos de comandos (aliases, permissions, botPermissions, examples, checks) devem usar arrays congelados (Object.freeze) e cooldown numérico em ms sempre que possível.",
-        ],
-        code: {
-          title: "verificação",
-          copyLabel: "Copiar verificações",
-          content: "bun run typecheck\nbun run lint\nbun run test\nbun run check",
-        },
-      },
-      {
-        id: "commits",
-        heading: "Commits",
-        bullets: [
-          "Um commit por mudança lógica, no estilo breakable-commits.",
-          "Prefixos: feat:, fix:, refactor:, test:, docs:, chore:, build:.",
-          "Cada commit precisa ser pequeno, revisável e deixar o projeto funcionando.",
-          "Mensagens em pt-BR no infinitivo, como o histórico — feat: comando uptime, fix: rejeita prefixo com espaco.",
-          "Nada de wip, commit vazio ou dois assuntos no mesmo commit.",
-          ".env, data/ e qualquer segredo nunca entram.",
-        ],
-      },
-      {
-        id: "branches",
-        heading: "Branches",
-        paragraphs: [
-          "Desenvolva no canary, tudo local: commits e validação (npm run typecheck + npm test) ficam na máquina. Nada é pushado até o dono do repo pedir; aí vão as duas:",
-          "git push origin canary canary:main",
-          "As duas branches seguem o mesmo histórico — o clone de produção observa main e o de homologação observa canary, e o deploy-watch de cada instância se atualiza quando a sua branch muda no GitHub.",
-        ],
-      },
-      {
-        id: "novo-comando",
-        heading: "Novo comando",
-        bullets: [
-          "commands/nome.ts com defineCommand — name, description, aliases, cooldown, e guildOnly/permissions/botPermissions quando couber.",
-          "Textos em pt-BR, emojis via emoji de src/emoji.ts — resolva dentro do run() para o hot-reload pegar; emoji novo entra como chave nova nesse arquivo.",
-          "Asset, embed ou moderação? Reuse os runners de src/ (replyUserAsset, replyGuildAsset, replyAsset, runModeration) em vez de duplicar fetch/reply.",
-          "Registre o nome no categories de commands/ajuda.ts, senão o comando cai em Outros.",
-          "Teste em test/ no padrão dos existentes (createTestBot de yuzuha/testing).",
-          "Bullet na versão em desenvolvimento do CHANGELOG.md — adições entram; edições e fixes de adições, não.",
-          "Linha na tabela de comandos do README.md.",
-        ],
-      },
-      {
-        id: "hot-reload",
-        heading: "Hot-reload",
-        paragraphs: [
-          "Com bun run dev, salvar recarrega commands/ e os arquivos de runtime de src/ (menção, prefixo, marca, emojis, cargo de entrada, kick/ban). yuzuha.config.ts, a CLI e o resto de src/ pedem reinício. Estado global que se reconstrói a cada reload não se sustenta — cache de prefixo vive na store do Yuzuha por isso.",
-        ],
-      },
-    ],
-  },
-  {
     slug: "licenca",
     title: "Licença",
     group: "Projeto",
     summary:
       "O Ace é distribuído sob a GNU Affero General Public License v3.0 (AGPL-3.0-only): o que você pode fazer, o que precisa manter e o que muda ao oferecer o bot como serviço em rede.",
-    related: ["marca", "contribuir"],
+    related: ["marca"],
     sections: [
       {
         id: "resumo",
@@ -1343,8 +1241,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Termos e condições",
     group: "Projeto",
     summary:
-      "Regras de uso do bot Ace no Fluxer, do painel e do website, incluindo moderação, agente de IA experimental, disponibilidade e licença.",
-    related: ["privacidade", "licenca", "seguranca"],
+      "Regras de uso do bot Ace no Fluxer, do painel e do website, incluindo moderação, agente de IA experimental, privacidade, disponibilidade e licença.",
+    related: ["licenca", "seguranca"],
     sections: [
       {
         id: "uso",
@@ -1397,23 +1295,12 @@ export const DOCS_PAGES: readonly DocPage[] = [
         ],
       },
       {
-        id: "contato",
-        heading: "Contato",
+        id: "privacidade",
+        heading: "Privacidade",
         paragraphs: [
-          "Dúvidas sobre estes termos podem ser enviadas ao autor pelo GitHub: https://github.com/horizzon3507/ace",
-          "Vulnerabilidades de segurança devem ser reportadas em particular, conforme a página de Segurança.",
+          "Esta seção explica quais dados o Ace processa no bot, no agente de IA e no painel, por quanto tempo ficam guardados e como solicitar remoção.",
         ],
       },
-    ],
-  },
-  {
-    slug: "privacidade",
-    title: "Privacidade",
-    group: "Projeto",
-    summary:
-      "Quais dados o Ace processa no bot, no agente de IA e no painel, por quanto tempo ficam guardados e como solicitar remoção.",
-    related: ["termos", "seguranca", "agente-ia"],
-    sections: [
       {
         id: "dados-bot",
         heading: "Dados processados pelo bot",
@@ -1437,8 +1324,14 @@ export const DOCS_PAGES: readonly DocPage[] = [
         bullets: [
           "Turnos recentes de conversa ficam em memória RAM e expiram por ACE_AI_MEMORY_TTL_MS.",
           "Resumos persistidos expiram em 7 dias por padrão (ACE_AI_MEMORY_SUMMARY_TTL_MS) e memos em 90 dias (ACE_AI_MEMORY_MEMO_TTL_MS).",
-          "a.agente limpar eu remove memos pessoais, turnos atribuídos ao autor e resumos participativos; a.agente limpar canal ou a.agente limpar servidor exigem permissão de Gerenciar Servidor.",
           "Quando o agente usa ferramentas externas (clima, bolsa, esportes, pesquisa web, leitura de páginas), os dados necessários à consulta podem ser enviados ao provedor correspondente. O agente fica desativado se nenhuma chave de provedor estiver configurada.",
+        ],
+      },
+      {
+        id: "tickets",
+        heading: "Tickets de suporte",
+        paragraphs: [
+          "O Ace guarda o cargo de suporte e, para cada ticket aberto, os IDs do autor, do canal e do cargo responsável, além da data de abertura. Ao fechar o ticket, o Ace exclui o canal e remove o registro da lista de abertos.",
         ],
       },
       {
@@ -1462,15 +1355,23 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "retencao",
         heading: "Retenção e exclusão",
         paragraphs: [
-          "Configurações do servidor permanecem enquanto o bot estiver no servidor ou até serem alteradas/removidas por um administrador. Memórias do agente seguem os prazos acima ou podem ser apagadas pelos comandos de limpeza.",
+          "Configurações do servidor permanecem enquanto o bot estiver no servidor ou até serem alteradas/removidas por um administrador. Memórias do agente seguem os prazos acima ou podem ser apagadas pelo painel do servidor.",
           "Para pedir a remoção de dados de uma instância ou esclarecer dúvidas, fale com o autor pelo GitHub: https://github.com/horizzon3507/ace",
         ],
       },
       {
-        id: "seguranca",
-        heading: "Segurança",
+        id: "seguranca-dados",
+        heading: "Segurança dos dados",
         paragraphs: [
           "O Ace aplica menor privilégio, valida hierarquia de cargos, bloqueia IPs privados na leitura de páginas (anti-SSRF) e limita o uso do agente. Falhas que afetam permissões ou expõem dados devem ser reportadas em particular pela página de Segurança.",
+        ],
+      },
+      {
+        id: "contato",
+        heading: "Contato",
+        paragraphs: [
+          "Dúvidas sobre estes termos podem ser enviadas ao autor pelo GitHub: https://github.com/horizzon3507/ace",
+          "Vulnerabilidades de segurança devem ser reportadas em particular, conforme a página de Segurança.",
         ],
       },
     ],
@@ -1490,11 +1391,11 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Você não precisa programar para usar o painel. Se você não vai hospedar o bot, ignore a página Login e hospedagem.",
         paragraphs: [
           "O painel fica em https://dash.tryace.site/#/dashboard (o alias #/painel também funciona). A barra superior mostra a marca, o botão de menu no celular e as ações (Documentação, tema e conta).",
-          "O menu lateral reúne o seletor de servidores, Visão geral, Prefixo e os módulos Agente, Autorole, Novato, Logs e Cargos por Reação.",
+          "O menu lateral reúne o seletor de servidores, Visão geral, Prefixo e os módulos Agente, Autorole, Novato, Logs, Tickets, Cargos por Atividade e Cargos por Reação.",
           "Na tela Meus servidores (#/dashboard/servidores), a busca filtra pelo nome. Você só vê servidores em que tem a permissão Gerenciar servidor; servidores onde o Ace ainda não está aparecem em Adicionar Ace com o convite já apontando para o servidor.",
         ],
         bullets: [
-          "Rotas diretas: #/dashboard/<id>/overview, general, ai, autorole, newbie, logs e reactionrole.",
+          "Rotas diretas: #/dashboard/<id>/overview, general, ai, autorole, newbie, logs, tickets, metrics, activity e reactionrole.",
           "A fila de novatos também abre direto em #/dashboard/<id>/newbie/fila.",
           "O título da aba segue o padrão Seção · Servidor · Ace.",
           "O botão de tema alterna entre claro e escuro e é salvo no navegador.",
@@ -1521,7 +1422,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
           title: "Comunidade Fluxer",
           subtitle: "Visão geral do servidor",
           stats: [
-            { label: "Módulos ativos", value: "5 / 5" },
+            { label: "Módulos ativos", value: "6 / 6" },
             { label: "Canais de texto", value: "7" },
             { label: "Cargos disponíveis", value: "5" },
             { label: "Novatos na fila", value: "2" },
@@ -1531,6 +1432,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
             { label: "Autorole", detail: "Cargos para pessoas e bots", state: "on" },
             { label: "Novato", detail: "@Novato por 24h", state: "on" },
             { label: "Logs", detail: "#logs · 4 categorias", state: "on" },
+            { label: "Tickets", detail: "@Suporte · 2 abertos", state: "on" },
             { label: "Cargos por Reação", detail: "1 painel · 2 ligações", state: "on" },
           ],
         },
@@ -1559,17 +1461,52 @@ export const DOCS_PAGES: readonly DocPage[] = [
             ["#/dashboard/<id>/newbie", "Cargo temporário de novato."],
             ["#/dashboard/<id>/newbie/fila", "Fila de remoção do cargo de novato."],
             ["#/dashboard/<id>/logs", "Logs de auditoria."],
+            ["#/dashboard/<id>/tickets", "Cargo de suporte e tickets abertos."],
+            ["#/dashboard/<id>/metrics", "Métricas do servidor e retrospectivas semanais ou mensais."],
+            ["#/dashboard/<id>/activity", "Cargos por Atividade por meta diária, pico ou ranking."],
             ["#/dashboard/<id>/reactionrole", "Cargos por Reação por mensagem."],
           ],
         },
       },
       {
+        id: "tickets",
+        heading: "Tickets de suporte",
+        paragraphs: [
+          "Métricas, logs, convite do Ace, agente do servidor, cargos por reação, cargos por atividade, tickets e autorole estão disponíveis apenas no dashboard.",
+          "Em Tickets, escolha o cargo de suporte e salve.",
+          "Cada pessoa pode manter um ticket aberto por servidor. Com Abrir meu ticket, o Ace cria um canal privado para o autor, o cargo de suporte e o bot. O Ace precisa de permissão para gerenciar canais.",
+          "Trocar o cargo só afeta os próximos tickets. Desativar no painel impede novas aberturas sem apagar os canais existentes.",
+          "Use Atualizar para consultar os tickets abertos. Para encerrar um atendimento, clique em Fechar e confirme a exclusão. O Ace apaga o canal e todo o histórico da conversa.",
+        ],
+      },
+      {
+        id: "guild-metrics",
+        heading: "Métricas",
+        paragraphs: [
+          "No painel do servidor, abra Sistemas, escolha Métricas e ative a coleta. Ao salvar, o Ace começa a contar eventos, mesmo com Logs desligado. Não há importação de atividade anterior.",
+          "Consulte os últimos 7, 30 ou 90 dias. O indicador diário mostra mensagens, entradas, saídas, mudanças nos canais e registros dos sistemas. O pico é a hora com mais mensagens na soma dos dias selecionados. Em caso de empate, aparece a primeira hora.",
+          "O histórico guarda totais, sem texto nem identificação dos membros. A contagem de mensagens exclui bots, webhooks e canais de tickets. Desativar a coleta cancela os envios e mantém o histórico disponível até expirar.",
+          "Para publicar o resumo, escolha um canal de texto em que o Ace possa enviar mensagens e embeds. Quem tiver acesso verá os totais do servidor, inclusive ações de moderação e tickets.",
+          "O Ace publica às 9h de Brasília. A retrospectiva semanal sai na segunda e cobre a semana anterior, de segunda a domingo. A mensal sai no primeiro dia e cobre o mês anterior. Se o envio falhar, o Ace tenta novamente após 15 minutos.",
+        ],
+      },
+      {
+        id: "activity-roles",
+        heading: "Cargos por Atividade",
+        paragraphs: [
+          "Na dashboard, abra Cargos por Atividade e adicione até 20 regras com cargos diferentes. Você e o Ace precisam ter permissão para gerenciar esses cargos.",
+          "Escolha uma meta de mensagens no dia, um pico em qualquer intervalo de 10 minutos ou uma posição entre os 100 primeiros do dia. Em caso de empate, fica à frente quem atingiu o total primeiro.",
+          "A contagem começa ao salvar a primeira regra. O Ace ignora bots, webhooks e tickets. Ele registra IDs, contagens e horários, sem guardar o texto para esse cálculo.",
+          "Os cargos se acumulam. Sair do ranking ou perder o requisito após uma edição remove o cargo. À meia-noite de Brasília, a contagem recomeça e os cargos concedidos por este sistema expiram. Remova todas as regras para desativar.",
+        ],
+      },
+      {
         id: "reaction-role",
         heading: "Cargos por Reação",
         paragraphs: [
-          "O módulo Cargos por Reação liga emojis de mensagens a cargos. Quem reagir recebe o cargo; ao tirar a reação, perde o cargo. O mesmo sistema está disponível pelo comando a.reactionrole.",
+          "O módulo Cargos por Reação liga emojis de mensagens a cargos. Quem reagir recebe o cargo; ao tirar a reação, perde o cargo.",
           "Cada painel é uma mensagem identificada pelo ID, com o canal escolhido no seletor e uma lista de ligações de emoji para cargo. O canal pode ser de texto, anúncio ou de voz, inclusive o chat de canais de voz. O cargo sai do seletor de cargos; o painel mostra o nome quando o cargo está disponível.",
-          "Ao salvar, o Ace reage na mensagem com cada emoji configurado e retira a reação quando uma ligação é removida. O mesmo acontece pelo comando a.reactionrole.",
+          "Ao salvar, o Ace reage na mensagem com cada emoji configurado e retira a reação quando uma ligação é removida.",
         ],
         bullets: [
           "Até 25 mensagens com cargos por reação por servidor e até 20 ligações por mensagem.",
@@ -1744,8 +1681,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Autorole no painel",
     group: "Dashboard",
     summary:
-      "Como configurar os três grupos de cargos automáticos no painel, selecionar cargos, validar hierarquia e usar o equivalente por comando.",
-    related: ["autorole", "cmd-autorole", "dashboard-novato"],
+      "Como configurar os três grupos de cargos automáticos no painel, selecionar cargos e validar a hierarquia.",
+    related: ["autorole", "dashboard-novato"],
     sections: [
       {
         id: "grupos",
@@ -1809,24 +1746,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "Ligue o cartão Bots e selecione @Bots.",
           "Clique em Salvar alterações e confira o ponto verde no menu.",
         ],
-      },
-      {
-        id: "equivalencia-comando",
-        heading: "Equivalente pelo chat",
-        paragraphs: [
-          "O comando a.autorole mexe nos mesmos dados do painel. Use o que for mais confortável; os dois caminhos podem ser combinados.",
-        ],
-        code: {
-          title: "equivalente no chat",
-          copyLabel: "Copiar equivalentes de autorole",
-          content: [
-            "a.autorole all @Comunidade",
-            "a.autorole user @Membro @Verificado",
-            "a.autorole app @Bots",
-            "a.autorole reset app",
-            "a.autorole off",
-          ].join("\n"),
-        },
       },
     ],
   },
@@ -1924,8 +1843,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Logs no painel",
     group: "Dashboard",
     summary:
-      "Canais, categorias, canais dedicados, filtros, teste de envio e os mesmos ajustes pelo comando a.logs.",
-    related: ["cmd-logs", "dashboard", "dashboard-acesso"],
+      "Destinos por categoria, filtros e teste de envio pelo dashboard.",
+    related: ["dashboard", "dashboard-acesso"],
     sections: [
       {
         id: "canais-categorias",
@@ -1943,8 +1862,10 @@ export const DOCS_PAGES: readonly DocPage[] = [
           ],
         },
         paragraphs: [
-          "O módulo Logs registra eventos do servidor em canais de texto, anúncios ou de voz (usando o chat do canal de voz). O canal padrão atende todas as categorias ativas que não tenham um canal dedicado.",
-          "As categorias monitoradas são Mensagens (edições e exclusões), Membros (entradas, saídas, apelidos e cargos), Moderação (banimentos, expulsões e punições), Servidor (canais e cargos criados ou editados) e Voz (entradas, saídas e trocas de call).",
+          "O módulo Logs registra eventos do servidor em canais de texto, anúncios ou de voz (usando o chat do canal de voz). Escolha os destinos em Canais dedicados por categoria.",
+          "Mensagens, Membros, Moderação, Servidor e Voz usam o canal padrão. Voz inclui bloqueios de microfone e áudio pelo servidor.",
+          "Canais, Permissões, Cargos, Convites, Webhooks e Emojis e figurinhas herdam o destino de Servidor até você escolher outro canal.",
+          "Auditoria de exclusões, Reações, Automações e Tickets exigem canal dedicado. Automações registra cargos de entrada, de novato e por reação. Tickets registra operações de suporte sem copiar a conversa.",
         ],
         bullets: [
           "Mensagens dos próprios canais de log são ignoradas automaticamente.",
@@ -1956,7 +1877,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "dedicados",
         heading: "Canais dedicados por categoria",
         paragraphs: [
-          "No painel Canais dedicados por categoria, cada categoria pode apontar para um canal diferente. Sem canal dedicado, a categoria usa o canal padrão; o botão Usar padrão limpa o desvio.",
+          "No painel Canais dedicados por categoria, cada categoria pode apontar para um canal diferente. Remover destino dedicado restaura o destino herdado ou interrompe o envio nas categorias que exigem canal dedicado.",
         ],
         bullets: [
           "O contador no cabeçalho mostra quantas categorias têm canal dedicado.",
@@ -1968,7 +1889,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
         id: "filtros",
         heading: "Canais ignorados e bots",
         paragraphs: [
-          "Canais ignorados (mensagens) excluem edições e exclusões daqueles canais, até 30 canais. Ignorar mensagens de bots evita ruído de outros bots no log de mensagens.",
+          "Você pode ignorar até 30 canais nos registros de mensagens, reações e auditoria de exclusões. Ignorar mensagens de bots evita ruído de outros bots no log de mensagens.",
         ],
         bullets: [
           "Esses filtros valem para o log de mensagens; ações de moderação continuam sendo registradas.",
@@ -1989,49 +1910,13 @@ export const DOCS_PAGES: readonly DocPage[] = [
         ],
       },
       {
-        id: "comando-logs",
-        heading: "Configurar pelo chat com a.logs",
-        paragraphs: [
-          "O comando a.logs cobre todas as opções do painel. A forma mais rápida é passar um canal direto para ativar o canal padrão; depois use categorias para dedicar canais.",
-        ],
-        code: {
-          title: "exemplos de logs",
-          copyLabel: "Copiar exemplos de logs",
-          content: [
-            "a.logs #logs",
-            "a.logs mensagens #log-mensagens",
-            "a.logs moderacao #log-moderacao",
-            "a.logs voz off",
-            "a.logs voz padrao",
-            "a.logs ignorar #staff",
-            "a.logs bots off",
-            "a.logs testar",
-            "a.logs off",
-            "a.logs reset",
-          ].join("\n"),
-        },
-        table: {
-          caption: "Subcomandos do a.logs",
-          headers: ["Comando", "Efeito"],
-          rows: [
-            ["a.logs #canal", "Define o canal padrão e ativa os logs."],
-            ["a.logs <categoria> #canal", "Define um canal dedicado para a categoria."],
-            ["a.logs <categoria> on|off|padrao", "Liga, desliga ou volta ao canal padrão."],
-            ["a.logs ignorar #canal", "Alterna o canal na lista de ignorados."],
-            ["a.logs ignorar limpar", "Limpa a lista de ignorados."],
-            ["a.logs bots on|off", "Define se mensagens de bots entram nos logs."],
-            ["a.logs on|off|reset|testar", "Liga, desliga, limpa ou testa os logs."],
-          ],
-        },
-      },
-      {
         id: "limites-e-erros",
         heading: "Limites e erros comuns",
         bullets: [
           "Sem canal padrão ou dedicado ativo, a validação recusa ligar os logs.",
           "Canal informado precisa ser de texto, anúncio ou de voz do mesmo servidor.",
           "O Ace precisa de permissão para enviar mensagens e embeds no canal de logs.",
-          "Logs desligados preservam a configuração; use a.logs reset ou Desligar para limpar.",
+          "Desligar os logs preserva os canais configurados.",
         ],
       },
     ],
@@ -2042,7 +1927,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     group: "Agente",
     summary:
       "O agente conversacional do Ace: como acionar, provedores e roteamento, ferramentas, memória, limites, segurança e exemplos de uso.",
-    related: ["agente-configuracao", "dashboard-agente", "configuracao-avancada", "cmd-agente"],
+    related: ["agente-configuracao", "dashboard-agente", "configuracao-avancada"],
     sections: [
       {
         id: "usar-em-um-minuto",
@@ -2059,13 +1944,12 @@ export const DOCS_PAGES: readonly DocPage[] = [
         note:
           "Você não precisa entender de modelos ou programação para usar o agente. Basta mencionar @Ace no canal.",
         paragraphs: [
+          "Em uma DM ou grupo privado, qualquer participante pode usar a.agente off para interromper as respostas do agente para todos nessa conversa, inclusive menções e respostas diretas. O ajuste permanece após reiniciar o Ace. Use a.agente on para reativar. As configurações do servidor ficam no painel.",
           "Para conversar, mencione @Ace com uma pergunta em um canal permitido, responda a uma mensagem do Ace ou mande DM.",
           "Você fala em português normal, sem comando e sem prefixo. O agente decide sozinho quando precisa pesquisar, calcular ou gerar uma imagem.",
         ],
         bullets: [
-          "Se o agente não responder, um administrador pode ligar com a.agente on ou no painel.",
-          "Para mudar o jeito de responder, use a.agente estilo curto ou o módulo Agente no painel.",
-          "Para limitar onde ele responde, use a.agente canais #canal ou o painel em #/dashboard.",
+          "Configure o estado, o estilo e os canais em Agente no dashboard.",
         ],
       },
       {
@@ -2073,11 +1957,11 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "O que é o agente",
         paragraphs: [
           "O agente é um assistente conversacional com ferramentas que vive dentro do Fluxer. Ele não usa comando com prefixo: responde quando você menciona @Ace com texto, quando responde (reply) a uma mensagem do Ace ou quando manda DM, se ACE_AI_ALLOW_DMS estiver ligado.",
-          "Uma menção seca (@Ace sem texto) continua exibindo a apresentação curta do bot e o link de convite, sem chamar o modelo.",
+          "Uma menção seca (@Ace sem texto) continua exibindo a apresentação curta do bot e o link do dashboard, sem chamar o modelo.",
         ],
         bullets: [
           "Funciona por servidor com configuração própria de canais, estilo, cooldown e recursos.",
-          "Pode ser desligado no servidor com a.agente off sem perder as configurações.",
+          "Pode ser desligado no servidor pelo dashboard sem perder as configurações.",
           "Sem credenciais de provedor no .env, o agente fica silenciosamente desativado.",
         ],
       },
@@ -2138,13 +2022,8 @@ export const DOCS_PAGES: readonly DocPage[] = [
         heading: "Memória e privacidade",
         paragraphs: [
           "Turnos recentes ficam em RAM por ACE_AI_MEMORY_TTL_MS. Resumos persistidos expiram em 7 dias e memos de usuário ou servidor em 90 dias por padrão.",
-          "Cada pessoa pode limpar as próprias memórias com a.agente limpar eu ou a.agente esquecer. Limpar canal ou servidor exige Gerenciar servidor.",
         ],
         bullets: [
-          "a.agente memorias lista suas memórias, as do servidor e o resumo recente do canal.",
-          "a.agente limpar eu remove memos pessoais, turnos atribuídos ao autor e resumos participativos.",
-          "a.agente limpar canal limpa o histórico e o resumo do canal atual.",
-          "a.agente limpar servidor apaga as memórias compartilhadas do servidor.",
           "O painel também lista e limpa as memórias do servidor.",
         ],
       },
@@ -2187,81 +2066,14 @@ export const DOCS_PAGES: readonly DocPage[] = [
     title: "Configurar o agente",
     group: "Agente",
     summary:
-      "Todas as formas de configurar o agente: pelo chat com a.agente, pelo painel, por variáveis de ambiente, provedores, modelos, limites e solução de problemas.",
-    related: ["agente-ia", "dashboard-agente", "configuracao-avancada", "cmd-agente"],
+      "Configuração pelo painel, variáveis de ambiente, provedores, modelos, limites e solução de problemas.",
+    related: ["agente-ia", "dashboard-agente", "configuracao-avancada"],
     sections: [
-      {
-        id: "comece-por-aqui",
-        heading: "Comece por aqui",
-        visual: {
-          type: "command",
-          title: "Configuração pelo chat",
-          command: "a.agente estilo curto",
-          output: "Estilo do agente definido para curto neste servidor!",
-        },
-        note:
-          "Se você não programa, use o painel do servidor. As variáveis de ambiente são opcionais e só importam para quem hospeda o bot.",
-        paragraphs: [
-          "Para ligar, desligar ou mudar estilo, canais e recursos, use o painel em #/dashboard ou o comando a.agente no chat. As duas formas alteram a mesma configuração do servidor.",
-        ],
-        bullets: [
-          "Painel: abra o servidor e entre em Agente.",
-          "Chat: use a.agente para ver o painel atual e os subcomandos.",
-          "Avançado: chaves de provedor, modelos e limites globais ficam no .env.",
-        ],
-      },
-      {
-        id: "pelo-chat",
-        heading: "Configurar pelo chat com a.agente",
-        paragraphs: [
-          "O comando a.agente mostra o painel do servidor e altera todas as opções locais. Alterações exigem a permissão Gerenciar servidor; consultar o painel e limpar as próprias memórias é livre.",
-        ],
-        code: {
-          title: "exemplos de agente",
-          copyLabel: "Copiar exemplos de agente",
-          content: [
-            "a.agente",
-            "a.agente on",
-            "a.agente off",
-            "a.agente estilo curto",
-            "a.agente cooldown 10",
-            "a.agente canais #ia #ajuda",
-            "a.agente canais todos",
-            "a.agente canvas off",
-            "a.agente web off",
-            "a.agente memoria off",
-            "a.agente bots off",
-            "a.agente modelos",
-            "a.agente memorias",
-            "a.agente limpar eu",
-            "a.agente limpar canal",
-            "a.agente limpar servidor",
-            "a.agente reset",
-          ].join("\n"),
-        },
-        table: {
-          caption: "Subcomandos do a.agente",
-          headers: ["Comando", "Efeito"],
-          rows: [
-            ["a.agente", "Mostra status, canais, estilo, cooldown, recursos, memórias e modelos."],
-            ["a.agente on|off", "Liga ou desliga o agente no servidor."],
-            ["a.agente estilo padrao|curto|tecnico", "Define o tom das respostas."],
-            ["a.agente cooldown <1-120|padrao>", "Intervalo por usuário em segundos."],
-            ["a.agente canais #canal...|todos", "Limita os canais onde o agente responde (até 20)."],
-            ["a.agente canvas|web|memoria|bots on|off", "Liga ou desliga recursos do servidor."],
-            ["a.agente modelos", "Mostra modelos, pool, ferramentas, orçamento e memória."],
-            ["a.agente memorias", "Lista memórias pessoais, do servidor e resumo do canal."],
-            ["a.agente limpar eu|canal|servidor", "Apaga memórias do escopo escolhido."],
-            ["a.agente reset", "Volta todas as configurações do servidor ao padrão."],
-          ],
-        },
-      },
       {
         id: "pelo-painel",
         heading: "Configurar pelo painel",
         paragraphs: [
           "No painel, o módulo Agente em #/dashboard/<id>/ai expõe estado, estilo, intervalo, recursos ativos, canais permitidos, runtime e memórias do servidor.",
-          "O painel usa os mesmos dados do comando a.agente. O passo a passo detalhado está na página Agente no painel.",
         ],
         bullets: [
           "O switch principal liga ou desliga sem apagar o resto.",
@@ -2350,34 +2162,15 @@ export const DOCS_PAGES: readonly DocPage[] = [
         ],
       },
       {
-        id: "exemplos",
-        heading: "Exemplos de configuração por servidor",
-        paragraphs: [
-          "Um servidor de suporte pode restringir o agente a dois canais e desligar canvas. Um servidor de comunidade pode manter tudo ligado e só aumentar o cooldown.",
-        ],
-        code: {
-          title: "exemplos de configuração",
-          copyLabel: "Copiar configurações de exemplo",
-          content: [
-            "a.agente canais #ia #ajuda",
-            "a.agente canvas off",
-            "a.agente cooldown 10",
-            "a.agente estilo tecnico",
-            "a.agente memoria on",
-            "a.agente",
-          ].join("\n"),
-        },
-      },
-      {
         id: "solucao-problemas",
         heading: "Solução de problemas",
         bullets: [
           "IA desativada: confira se existe GROQ_API_KEY, NVIDIA_NIM_API_KEY ou par CF_ACCOUNT_ID/CF_API_TOKEN no .env.",
           "Não responde no canal: veja se o agente está on no servidor e se o canal está na lista de canais permitidos.",
           "Responde devagar ou falha: confira cooldown, limites por minuto e o pool de chaves.",
-          "Não responde em DM: confira ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY.",
-          "Memória estranha: limpe com a.agente limpar eu, canal ou servidor; no painel use Limpar memórias.",
-          "Ajustes não aplicam: salve no painel ou confirme a resposta do comando a.agente.",
+          "Se o agente não responder na DM, use a.agente on e confira ACE_AI_ALLOW_DMS e ACE_AI_OWNERS_ONLY.",
+          "Memória desatualizada: use Limpar memórias no painel.",
+          "Ajustes não aplicados: confira se salvou as alterações no painel.",
         ],
       },
     ],
@@ -2388,7 +2181,7 @@ export const DOCS_PAGES: readonly DocPage[] = [
     group: "Agente",
     summary:
       "Como configurar o agente de IA pelo painel: estado, estilo, intervalo, recursos, canais, runtime, memórias e exemplos passo a passo.",
-    related: ["agente-ia", "agente-configuracao", "cmd-agente", "dashboard"],
+    related: ["agente-ia", "agente-configuracao", "dashboard"],
     sections: [
       {
         id: "estado-estilo",
@@ -2409,7 +2202,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "O estilo define o tom das respostas: Padrão, Curto ou Técnico. O intervalo por usuário vai de 1 a 120 segundos e evita respostas em sequência da mesma pessoa.",
         ],
         bullets: [
-          "O estilo e o intervalo equivalem às opções de a.agente estilo e a.agente cooldown.",
           "Alterações só valem para o bot depois de Salvar alterações.",
           "O intervalo por usuário não substitui os limites globais de minuto do .env.",
         ],
@@ -2442,7 +2234,6 @@ export const DOCS_PAGES: readonly DocPage[] = [
           "O cartão Memórias do servidor lista os fatos salvos pelo Ace e permite limpar tudo. A limpeza é permanente e não pode ser desfeita.",
         ],
         bullets: [
-          "Memórias também podem ser limpas pelo comando a.agente limpar.",
           "As chaves de provedores e os limites de uso ficam nas variáveis de ambiente, não no painel.",
           "O botão Atualizar recarrega runtime, memórias e configuração do servidor.",
         ],

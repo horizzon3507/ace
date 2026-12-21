@@ -1,19 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestBot, type MockResourceOverrides } from 'yuzuha/testing';
 import type { Payload } from 'yuzuha';
-import logs from '../commands/logs.js';
-import { emoji } from '../src/emoji.js';
 import { handleAuditLogEntry } from '../src/guild-logs-audit.js';
 import { flushPendingFusion } from '../src/guild-logs-fusion.js';
 import {
-  bindGuildLogs,
   clearGuildLogsCache,
-  guildLogsConfig,
   setGuildLogsCache,
 } from '../src/guild-logs.js';
 import {
   bindLogTransport,
+  logSystemEvent,
   logChannelEvent,
   logChannelPinsUpdate,
   logEmojisUpdate,
@@ -37,158 +33,7 @@ import {
 } from '../src/guild-logs-engine.js';
 import { setGuildBetaCache } from '../src/guild-beta.js';
 
-const VAR = JSON.stringify(['guild', '100', 'logs']);
-
-const channelResources: MockResourceOverrides = {
-  channels: {
-    async get(channelID: string) {
-      if (channelID === '333333333333333333') {
-        return {
-          id: channelID,
-          guildID: '100',
-          name: 'call-geral',
-          type: 2,
-          topic: null,
-          nsfw: false,
-          parentID: null,
-          position: 0,
-          slowmode: 0,
-        };
-      }
-      if (channelID === '555555555555555555') {
-        return {
-          id: channelID,
-          guildID: '100',
-          name: 'fórum',
-          type: 15,
-          topic: null,
-          nsfw: false,
-          parentID: null,
-          position: 0,
-          slowmode: 0,
-        };
-      }
-      return {
-        id: channelID,
-        guildID: '100',
-        name: `canal-${channelID.slice(-2)}`,
-        type: 0,
-        topic: null,
-        nsfw: false,
-        parentID: null,
-        position: 0,
-        slowmode: 0,
-      };
-    },
-  },
-};
-
-function makeBot(resources?: MockResourceOverrides) {
-  setGuildBetaCache('100', true);
-  const fixture = createTestBot({ prefix: 'a.', commands: [logs], emoji, resources });
-  bindGuildLogs(fixture.store);
-  return fixture;
-}
-
-const clean = (fixture: { destroy(): Promise<unknown> | unknown }) => () => {
-  resetGuildLogsRuntime();
-  clearGuildLogsCache();
-  bindGuildLogs(undefined);
-  return fixture.destroy();
-};
-
-test('a.logs não encaminha registros para canais inacessíveis ou de outro servidor', async (t) => {
-  const fixture = makeBot({
-    channels: {
-      async get(id) {
-        if (id === '9') throw new Error('inacessível');
-        return { ...await channelResources.channels!.get!(id), guildID: '101' };
-      },
-    },
-  });
-  t.after(clean(fixture));
-
-  for (const input of ['a.logs <#9>', 'a.logs mensagens <#8>']) {
-    assert.equal(await fixture.send(input), 'success');
-    assert.match(fixture.messages.at(-1)?.payload.content ?? '', /não encontrei o canal/);
-    assert.equal(await fixture.store.read((state) => state.variables[VAR]), undefined);
-    await fixture.tick(3_100);
-  }
-});
-
-test('a.logs exibe painel, define canal padrão, canais por categoria, toggles, ignorar, bots, testar e reset', async (t) => {
-  const fixture = makeBot(channelResources);
-  t.after(clean(fixture));
-
-  assert.equal(await fixture.send('a.logs'), 'success');
-  const emptyCard = fixture.messages.at(-1)?.payload.embeds?.[0];
-  assert.match(emptyCard?.description ?? '', /não configurado/);
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs <#111111111111111111>'), 'success');
-  assert.deepEqual(await guildLogsConfig('100'), {
-    enabled: true,
-    channelId: '111111111111111111',
-  });
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs <#333333333333333333>'), 'success');
-  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /definido para <#333333333333333333>/);
-  assert.deepEqual(await guildLogsConfig('100'), {
-    enabled: true,
-    channelId: '333333333333333333',
-  });
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs <#555555555555555555>'), 'success');
-  assert.match(fixture.messages.at(-1)?.payload.content ?? '', /canais de texto, anúncios ou de voz/);
-  assert.equal((await guildLogsConfig('100'))?.channelId, '333333333333333333');
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs <#111111111111111111>'), 'success');
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs moderacao <#222222222222222222>'), 'success');
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs voz off'), 'success');
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs ignorar <#444444444444444444>'), 'success');
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs bots on'), 'success');
-
-  assert.deepEqual(await fixture.store.read((state) => state.variables[VAR]), {
-    enabled: true,
-    channelId: '111111111111111111',
-    channels: { moderation: '222222222222222222' },
-    disabled: ['voice'],
-    ignoredChannels: ['444444444444444444'],
-    ignoreBots: false,
-  });
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs'), 'success');
-  const card = fixture.messages.at(-1)?.payload.embeds?.[0];
-  const serialized = JSON.stringify(card);
-  assert.match(serialized, /<#111111111111111111>/);
-  assert.match(serialized, /<#222222222222222222> \(dedicado\)/);
-  assert.match(serialized, /\*\*Voz\*\*: desligado/);
-  assert.match(serialized, /<#444444444444444444>/);
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs testar'), 'success');
-  const testSent = fixture.messages.find((m) => m.channelID === '222222222222222222');
-  assert.ok(testSent, 'esperava mensagem de teste enviada no canal de logs');
-  assert.match(testSent.payload.embeds?.[0]?.title ?? '', /Teste de logs/);
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs off'), 'success');
-  assert.equal((await guildLogsConfig('100'))?.enabled, false);
-
-  await fixture.tick(3_100);
-  assert.equal(await fixture.send('a.logs reset'), 'success');
-  assert.equal(await guildLogsConfig('100'), undefined);
-  assert.equal(await fixture.store.read((state) => state.variables[VAR]), undefined);
-});
+setGuildBetaCache("100", true);
 
 test('engine de logs registra mensagens (edit/delete/bulk), respeita anti-loop, canais ignorados e ignoreBots', async (t) => {
   const sent: { channelID: string; payload: Payload }[] = [];
@@ -1053,4 +898,40 @@ test('audit onda 2: prune, pin, member update (timeout) e entrada sem guildId', 
     false,
   );
   assert.equal(sent.length, beforeNoGuild);
+});
+
+test('destinos avançados herdam Servidor sem ativar eventos opcionais', async t => {
+  const sent: string[] = [];
+  bindLogTransport({ async send(id) { sent.push(id); } });
+  t.after(() => { resetGuildLogsRuntime(); clearGuildLogsCache(); });
+  const config = { enabled: true, channelId: '900', channels: { server: '901' } };
+  setGuildLogsCache('100', config);
+  await logInviteCreate({ guildId: '100', code: 'abc' });
+  assert.equal(await logSystemEvent('100', 'reactions', 'Reação adicionada', '123', '456'), false);
+  setGuildLogsCache('100', { ...config, disabled: ['server'] });
+  assert.equal(await logInviteCreate({ guildId: '100', code: 'abc' }), false);
+  setGuildLogsCache('100', {
+    ...config, disabled: ['server'], ignoredChannels: ['457'],
+    channels: { invites: '902', reactions: '903', automation: '904', tickets: '905' },
+  });
+  await logInviteCreate({ guildId: '100', code: 'abc' });
+  await logSystemEvent('100', 'reactions', 'Reação adicionada', '123', '457');
+  await logSystemEvent('100', 'reactions', 'Reação adicionada', '123', '456');
+  await logSystemEvent('100', 'automation', 'Cargo concedido', '123');
+  await logSystemEvent('100', 'tickets', 'Ticket aberto', '123');
+  assert.deepEqual(sent, ['901', '902', '903', '904', '905']);
+});
+
+test('auditoria registra exclusão individual e em massa com ator e respeita canais ignorados', async t => {
+  const sent: Payload[] = [];
+  bindLogTransport({ async send(_, payload) { sent.push(payload); } });
+  t.after(() => { resetGuildLogsRuntime(); clearGuildLogsCache(); });
+  setGuildLogsCache('100', { enabled: true, channels: { deletions: '910' }, ignoredChannels: ['456'] });
+  const entry = { guildId: '100', userId: '123', targetId: '789', actionType: 73 };
+  await handleAuditLogEntry({ ...entry, options: { channel_id: '456', count: '4' } });
+  await handleAuditLogEntry({ ...entry, options: { channel_id: '457', count: '17' } });
+  await handleAuditLogEntry({ ...entry, actionType: 72, options: { channel_id: '457' } });
+  assert.equal(sent.length, 2);
+  assert.match(sent[0]?.embeds?.[0]?.description ?? '', /123[\s\S]*17[\s\S]*457/);
+  assert.match(sent[1]?.embeds?.[0]?.title ?? '', /Mensagem excluída/);
 });

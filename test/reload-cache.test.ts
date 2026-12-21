@@ -35,12 +35,12 @@ test('snapshot de comandos reescreve imports para o src/live.js original', async
   const commandsPath = await prepareCommandsSnapshot(root, resolve(root, 'commands'), 'teste-comandos');
   t.after(() => rm(resolve(root, '.tmp', 'commands'), { recursive: true, force: true }));
 
-  const file = resolve(commandsPath, 'agente.ts');
+  const file = resolve(commandsPath, 'beta.ts');
   const content = await readFile(file, 'utf8');
   const match = content.match(/from '([^']*src\/live\.js)'/);
   assert.ok(match);
   assert.equal(resolve(dirname(file), match[1]!), resolve(root, 'src/live.js'));
   assert.equal(content.includes("'../src/"), false);
   const module = await import(pathToFileURL(file).href) as { default?: { name?: string } };
-  assert.equal(module.default?.name, 'agente');
+  assert.equal(module.default?.name, 'beta');
 });

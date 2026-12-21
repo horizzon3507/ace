@@ -1,8 +1,11 @@
+import { startGuildMetrics, track } from './src/guild-metrics.js';
+import { startActivityRoles } from './src/activity-roles.js';
 import { defineConfig, SDK, type Command } from 'yuzuha';
 import { bindAiStore, resetBotChain } from './src/ai/state.js';
 import { bindGuildAi } from './src/guild-ai.js';
 import { bindGuildAutoroles } from './src/guild-autorole.js';
 import { bindGuildBeta, guildBeta } from './src/guild-beta.js';
+import { bindTickets, forgetDeletedChannel, isTicketChannel } from './src/tickets.js';
 import { handleAuditLogEntry } from './src/guild-logs-audit.js';
 import { bindGuildLogs } from './src/guild-logs.js';
 import {
@@ -22,6 +25,7 @@ import {
   logMessageEdit,
   logRoleEvent,
   logStickersUpdate,
+  logSystemEvent,
   logVoiceState,
   logWebhooksUpdate,
   rememberMessageForLogs,
@@ -67,6 +71,9 @@ export default defineConfig({
     bindGuildLogs(bot.store);
     bindGuildReactionRoles(bot.store);
     bindGuildBeta(bot.store);
+    bindTickets(bot.store);
+    startGuildMetrics(bot.store, (channel, payload) => bot.transport.send(channel, payload));
+    const activity = startActivityRoles(bot.store, bot.resources);
     bindLogTransport(bot.transport);
     bindNewbieStore(bot.store);
     bindAiStore(bot.store);
@@ -105,6 +112,12 @@ export default defineConfig({
     };
 
     bot.on(SDK.Events.MessageCreate, async (message) => {
+      if (message.guildId && await isTicketChannel(message.guildId, message.channelId)) return;
+      if (message.guildId && !message.author.bot && !message.webhookId &&
+          (message.type === SDK.MessageType.Default || message.type === SDK.MessageType.Reply)) {
+        track(message.guildId, 'messages', message.createdAt.getTime(), message.id);
+        void activity.record(message.guildId, message.author.id, message.createdAt.getTime(), message.id).catch(console.error);
+      }
       rememberMessageForLogs(message);
       const me = bot.client.user;
       if (!me || !message.content) return;
@@ -158,11 +171,17 @@ export default defineConfig({
     });
 
     const logReactionRole = (
-      input: { action: 'add' | 'remove'; userID: string; messageID: string },
+      input: { guildID: string; channelID: string; action: 'add' | 'remove'; userID: string; messageID: string },
+      roleId: string | undefined,
       status: 'added' | 'removed' | 'kept' | 'error',
       startedAt: number,
       author?: string,
     ) => {
+      if (status === 'added' || status === 'removed') track(input.guildID, status === 'added' ? 'reactions' : 'removals');
+      void logSystemEvent(input.guildID, 'automation', {
+        added: 'Cargo por reação concedido', removed: 'Cargo por reação removido',
+        kept: 'Cargo mantido por outra reação', error: 'Falha ao aplicar cargo por reação',
+      }[status], input.userID, input.channelID, `Mensagem: ${input.messageID} · Cargo: ${roleId ?? "desconhecido"}`).catch(console.error);
       if (status === 'kept') return;
       logInteraction({
         label: 'reacao',
@@ -186,8 +205,10 @@ export default defineConfig({
         if (!guildID || !emojiKey || payload.userId === bot.client.user?.id || payload.user?.bot) return;
         const startedAt = performance.now();
         const input = { action, guildID, channelID: payload.channelId, messageID: payload.messageId, userID: payload.userId, emojiKey };
+        void logSystemEvent(input.guildID, 'reactions', input.action === 'add' ? 'Reação adicionada' : 'Reação removida',
+          input.userID, input.channelID, `Mensagem: ${input.messageID} · ${emojiKey}`).catch(console.error);
         const result = await applyReactionRole(bot.resources, input);
-        if (result.status !== 'ignored') logReactionRole(input, result.status, startedAt, payload.user?.username);
+        if (result.status !== 'ignored') logReactionRole(input, result.roleId, result.status, startedAt, payload.user?.username);
       });
     }
 
@@ -198,15 +219,18 @@ export default defineConfig({
         if (!emojiKey || entry.userId === bot.client.user?.id || entry.member?.user?.bot) return;
         const startedAt = performance.now();
         const input = { action: 'add' as const, guildID: payload.guildId!, channelID: payload.channelId, messageID: payload.messageId, userID: entry.userId, emojiKey };
+        void logSystemEvent(input.guildID, 'reactions', input.action === 'add' ? 'Reação adicionada' : 'Reação removida',
+          input.userID, input.channelID, `Mensagem: ${input.messageID} · ${emojiKey}`).catch(console.error);
         const result = await applyReactionRole(bot.resources, input);
         if (result.status !== 'ignored') {
-          logReactionRole(input, result.status, startedAt, entry.member?.user?.username);
+          logReactionRole(input, result.roleId, result.status, startedAt, entry.member?.user?.username);
         }
       }));
     });
 
     bot.on(SDK.Events.GuildMemberAdd, async (member) => {
       const startedAt = performance.now();
+      track(member.guild?.id, 'joins');
       const input = member.user?.username ?? member.id ?? '';
       const beta = member.guild?.id ? await guildBeta(member.guild.id) : false;
       const [granted, newbie] = await Promise.all([
@@ -216,6 +240,9 @@ export default defineConfig({
       ]);
       for (const [label, applied] of [['autorole', granted], ['novato', newbie.granted]] as const) {
         if (!applied) continue;
+        track(member.guild?.id, label === 'autorole' ? 'autorole' : 'newbie');
+        if (member.guild?.id && member.id) void logSystemEvent(member.guild.id, 'automation',
+          label === 'autorole' ? 'Cargos de entrada concedidos' : 'Cargo de novato concedido', member.id).catch(console.error);
         logInteraction({
           label,
           name: 'join',
@@ -230,8 +257,10 @@ export default defineConfig({
 
     bot.on(SDK.Events.GuildMemberRemove, async (member) => {
       const guildId = member.guild?.id;
+      track(guildId, 'leaves');
       const userId = member.user?.id ?? member.id;
       await Promise.all([
+        activity.leave(guildId, userId),
         cancelNewbieRoleForMember(guildId, userId),
         logMemberLeave(member).catch(() => false),
       ]);
@@ -256,12 +285,18 @@ export default defineConfig({
       void logGuildBan(ban, 'unban');
     });
     bot.on(SDK.Events.ChannelCreate, (channel) => {
+      if ('guildId' in channel && typeof channel.guildId === 'string') track(channel.guildId, 'created');
       void logChannelEvent('create', channel);
     });
     bot.on(SDK.Events.ChannelDelete, (channel) => {
+      if ('guildId' in channel && typeof channel.guildId === 'string') {
+        track(channel.guildId, 'deleted');
+        void forgetDeletedChannel(channel.guildId, channel.id).catch(error => console.error('tickets:', error));
+      }
       void logChannelEvent('delete', channel);
     });
     bot.on(SDK.Events.ChannelUpdate, (oldChannel, newChannel) => {
+      if ('guildId' in newChannel && typeof newChannel.guildId === 'string') track(newChannel.guildId, 'updated');
       void logChannelEvent('update', oldChannel, newChannel);
     });
     bot.on(SDK.Events.GuildRoleCreate, (role) => {

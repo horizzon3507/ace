@@ -17,4 +17,13 @@ export function readPackageVersion(relativePath = 'package.json', fallback = '0.
   return fallback;
 }
 
+export function formatVersion(raw: string): string {
+  const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([a-z]+))?$/i.exec(raw);
+  if (!match) return raw;
+  const patch = match[3];
+  const base = patch && patch !== '0' ? `${match[1]}.${match[2]}.${patch}` : `${match[1]}.${match[2]}`;
+  const channel = match[4];
+  return channel ? `${base} (${channel[0]!.toUpperCase()}${channel.slice(1).toLowerCase()})` : base;
+}
+
 export const version: string = readPackageVersion();

@@ -1,5 +1,6 @@
 import { embed, formatDuration, type Embed, type Payload } from 'yuzuha';
 import { brand } from './brand.js';
+import { track } from './guild-metrics.js';
 import { emoji } from './emoji.js';
 import {
   LOG_CATEGORIES,
@@ -22,6 +23,7 @@ import {
   type LogFusionData,
 } from './guild-logs-fusion.js';
 import { guildBeta } from './guild-beta.js';
+import { isTicketChannel } from './tickets.js';
 
 export { LOG_CATEGORIES, LOG_CATEGORY_LABELS };
 export type { GuildLogsConfig, LogCategory };
@@ -124,6 +126,8 @@ export type VoiceStateLikeForLog = {
   readonly guild_id?: string | null;
   readonly channel_id?: string | null;
   readonly user_id?: string;
+  readonly mute?: boolean;
+  readonly deaf?: boolean;
   readonly self_mute?: boolean;
   readonly self_deaf?: boolean;
   readonly self_stream?: boolean;
@@ -233,6 +237,8 @@ export type ModerationLogEntry = {
 
 type CachedVoiceState = {
   readonly channelId: string | null;
+  readonly serverMute: boolean;
+  readonly serverDeaf: boolean;
   readonly selfMute: boolean;
   readonly selfDeaf: boolean;
   readonly selfStream: boolean;
@@ -497,7 +503,7 @@ function logDestination(
   const target = resolveLogChannel(config, category);
   if (!target || !sourceChannelId) return target;
   if (isLogChannel(config, sourceChannelId)) return undefined;
-  if (category === 'messages' && config?.ignoredChannels?.includes(sourceChannelId)) return undefined;
+  if ((category === 'messages' || category === 'reactions' || category === 'deletions') && config?.ignoredChannels?.includes(sourceChannelId)) return undefined;
   return target;
 }
 
@@ -577,7 +583,7 @@ export async function logMessageEdit(
   const config = await guildLogsConfig(guildId);
   if (isBot && config?.ignoreBots !== false) return false;
   const target = logDestination(config, 'messages', channelId);
-  if (!target) return false;
+  if (!target || await isTicketChannel(guildId, channelId)) return false;
 
   const authorText = formatUserLabel({ id: authorId, username: authorTag });
 
@@ -608,7 +614,7 @@ export async function logMessageDelete(message: MessageLikeForLog): Promise<bool
   const config = await guildLogsConfig(guildId);
   if ((message.author?.bot ?? cached?.authorBot) && config?.ignoreBots !== false) return false;
   const target = logDestination(config, 'messages', channelId);
-  if (!target) return false;
+  if (!target || await isTicketChannel(guildId, channelId)) return false;
 
   const content = message.content ?? cached?.content;
   const attachments = extractAttachmentNames(message.attachments);
@@ -665,7 +671,7 @@ export async function logMessageDeleteBulk(payload: {
   if (!transport) return false;
   const config = await guildLogsConfig(guildId);
   const target = logDestination(config, 'messages', channelId);
-  if (!target) return false;
+  if (!target || await isTicketChannel(guildId, channelId)) return false;
   const previews: string[] = [];
   for (const snap of samples) {
     if (snap.authorBot && config?.ignoreBots !== false) continue;
@@ -889,6 +895,7 @@ const MOD_META: Readonly<Record<ModerationLogEntry['action'], { readonly title: 
 export async function logModerationAction(entry: ModerationLogEntry): Promise<boolean> {
   if (!entry.guildId) return false;
 
+  track(entry.guildId, 'moderation');
   if ((entry.action === 'ban' || entry.action === 'softban' || entry.action === 'unban' || entry.action === 'kick') && entry.targetId) {
     if (entry.action === 'softban') {
       recordModDedup(entry.guildId, 'ban', entry.targetId);
@@ -987,14 +994,14 @@ export async function logChannelEvent(
       timestamp: new Date().toISOString(),
     });
     const targetId = channel.id ?? first.id;
-    if (!targetId) return dispatchLog(guildId, 'server', card);
+    if (!targetId) return dispatchLog(guildId, 'channels', card);
     const targetName = channel.name ?? first.name ?? undefined;
     return scheduleCardFusion({
       kind: 'channel:update',
       guildId,
       targetId,
       data: targetName ? { targetName } : {},
-      category: 'server',
+      category: 'channels',
       card,
     });
   }
@@ -1007,14 +1014,14 @@ export async function logChannelEvent(
     timestamp: new Date().toISOString(),
   });
   const targetId = channel.id ?? first.id;
-  if (!targetId) return dispatchLog(guildId, 'server', card);
+  if (!targetId) return dispatchLog(guildId, 'channels', card);
   const targetName = channel.name ?? first.name ?? undefined;
   return scheduleCardFusion({
     kind: `channel:${kind}`,
     guildId,
     targetId,
     data: targetName ? { targetName } : {},
-    category: 'server',
+    category: 'channels',
     card,
   });
 }
@@ -1088,14 +1095,14 @@ export async function logRoleEvent(
       description: [`${emoji.dot} **Cargo**: ${roleId ? `<@&${roleId}>` : `**${params.role.name ?? '—'}**`}`, ...changes].join('\n'),
       timestamp: new Date().toISOString(),
     });
-    if (!roleId) return dispatchLog(guildId, 'server', card);
+    if (!roleId) return dispatchLog(guildId, 'roles', card);
     const targetName = params.role.name ?? params.oldRole.name ?? undefined;
     return scheduleCardFusion({
       kind: 'role:update',
       guildId,
       targetId: roleId,
       data: targetName ? { targetName } : {},
-      category: 'server',
+      category: 'roles',
       card,
     });
   }
@@ -1108,18 +1115,18 @@ export async function logRoleEvent(
     description: `${emoji.dot} **Cargo**: ${isCreate && roleId ? `<@&${roleId}>` : `**${name ?? roleId ?? '—'}**`}\n${emoji.dot} **ID**: \`${roleId ?? '—'}\``,
     timestamp: new Date().toISOString(),
   });
-  if (!roleId) return dispatchLog(guildId, 'server', card);
+  if (!roleId) return dispatchLog(guildId, 'roles', card);
   return scheduleCardFusion({
     kind: `role:${kind}`,
     guildId,
     targetId: roleId,
     data: name ? { targetName: name } : {},
-    category: 'server',
+    category: 'roles',
     card,
   });
 }
 
-type VoiceFlagKey = 'selfMute' | 'selfDeaf' | 'selfStream' | 'selfVideo';
+type VoiceFlagKey = 'serverMute' | 'serverDeaf' | 'selfMute' | 'selfDeaf' | 'selfStream' | 'selfVideo';
 
 const VOICE_FLAG_CHANGES: Readonly<
   Record<
@@ -1133,6 +1140,20 @@ const VOICE_FLAG_CHANGES: Readonly<
     }
   >
 > = Object.freeze({
+  serverMute: {
+    onTitle: 'Microfone bloqueado pelo servidor',
+    offTitle: 'Microfone liberado pelo servidor',
+    icon: 'volumeMute',
+    onColor: brand.canary,
+    offColor: brand.online,
+  },
+  serverDeaf: {
+    onTitle: 'Áudio bloqueado pelo servidor',
+    offTitle: 'Áudio liberado pelo servidor',
+    icon: 'volumeMute',
+    onColor: brand.canary,
+    offColor: brand.online,
+  },
   selfMute: {
     onTitle: 'Membro silenciou-se',
     offTitle: 'Membro reativou o microfone',
@@ -1175,6 +1196,8 @@ export async function logVoiceState(data: VoiceStateLikeForLog): Promise<boolean
   const nextChannel = data.channel_id ?? null;
   const nextState: CachedVoiceState = {
     channelId: nextChannel,
+    serverMute: data.mute ?? prev?.serverMute ?? false,
+    serverDeaf: data.deaf ?? prev?.serverDeaf ?? false,
     selfMute: data.self_mute ?? prev?.selfMute ?? false,
     selfDeaf: data.self_deaf ?? prev?.selfDeaf ?? false,
     selfStream: data.self_stream ?? prev?.selfStream ?? false,
@@ -1223,7 +1246,7 @@ export async function logVoiceState(data: VoiceStateLikeForLog): Promise<boolean
 
   let logged = false;
   const channelText = nextChannel ? `<#${nextChannel}>` : '—';
-  for (const flag of ['selfMute', 'selfDeaf', 'selfStream', 'selfVideo'] as const) {
+  for (const flag of ['selfMute', 'serverDeaf', 'serverMute', 'selfDeaf', 'selfStream', 'selfVideo'] as const) {
     if (prev[flag] === nextState[flag]) continue;
     const meta = VOICE_FLAG_CHANGES[flag];
     const active = nextState[flag];
@@ -1271,7 +1294,7 @@ export async function logInviteCreate(invite: InviteLikeForLog): Promise<boolean
     description: lines.join('\n'),
     timestamp: new Date().toISOString(),
   });
-  return dispatchLog(guildId, 'server', card, channelId && channelId !== '0' ? channelId : undefined);
+  return dispatchLog(guildId, 'invites', card, channelId && channelId !== '0' ? channelId : undefined);
 }
 
 export async function logInviteDelete(payload: InviteDeleteLikeForLog): Promise<boolean> {
@@ -1290,7 +1313,7 @@ export async function logInviteDelete(payload: InviteDeleteLikeForLog): Promise<
     description: lines.join('\n'),
     timestamp: new Date().toISOString(),
   });
-  return dispatchLog(guildId, 'server', card, channelId ?? undefined);
+  return dispatchLog(guildId, 'invites', card, channelId ?? undefined);
 }
 
 function snapshotExpressions(
@@ -1349,7 +1372,7 @@ async function logExpressionCollectionChange(params: {
     description: lines.join('\n'),
     timestamp: new Date().toISOString(),
   });
-  return dispatchLog(params.guildId, 'server', card);
+  return dispatchLog(params.guildId, 'expressions', card);
 }
 
 export async function logEmojisUpdate(payload: EmojisUpdateLikeForLog): Promise<boolean> {
@@ -1564,7 +1587,7 @@ export async function logWebhooksUpdate(payload: WebhooksUpdateLikeForLog): Prom
     guildId,
     targetId: channelId,
     data: { channelId },
-    category: 'server',
+    category: 'webhooks',
     card,
     sourceChannelId: channelId,
   });
@@ -1597,4 +1620,16 @@ export async function logDashboardConfigChange(entry: DashboardConfigChangeLogEn
     return true;
   }
   return dispatchLog(entry.guildId, 'server', card);
+}
+
+export async function logSystemEvent(guildId: string, category: 'reactions' | 'automation' | 'tickets',
+  title: string, userId: string, channelId?: string, detail?: string): Promise<boolean> {
+  if (!transport || !resolveLogChannel(await guildLogsConfig(guildId), category)) return false;
+  if (channelId && await isTicketChannel(guildId, channelId)) return false;
+  return dispatchLog(guildId, category, embed({
+    color: brand.primary,
+    title: `${emoji.settings} ${title}`,
+    description: [`**Usuário**: <@${userId}>`, channelId && `**Canal**: <#${channelId}>`, detail].filter(Boolean).join('\n'),
+    timestamp: new Date().toISOString(),
+  }), channelId);
 }

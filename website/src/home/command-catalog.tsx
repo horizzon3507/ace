@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type SyntheticEvent,
+} from "react";
 import {
   ACE_COMMANDS,
   COMMAND_CATEGORIES,
-  COMMAND_CATEGORY_DESCRIPTIONS,
   type AceCommand,
   type CommandCategory,
 } from "@/data/commands";
 import { routeHref } from "@/lib/router";
 import { Search } from "./ui-icons";
 
-const SCOPES: readonly AceCommand["scope"][] = ["Servidor", "Servidor e DM"];
+const SCOPES: readonly AceCommand["scope"][] = ["Servidor", "Servidor e DM", "DM e grupo privado"];
 const normalizeText = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -29,6 +35,8 @@ const searchFields = new Map(ACE_COMMANDS.map((cmd) => [cmd, [
   ...cmd.aliases, cmd.permission ?? "",
 ].map(normalizeText)]));
 
+const COLLAPSE_MS = 240;
+
 function CommandGroup({ category, commands, forceOpen, docs }: {
   readonly category: CommandCategory;
   readonly commands: readonly AceCommand[];
@@ -36,9 +44,69 @@ function CommandGroup({ category, commands, forceOpen, docs }: {
   readonly docs: boolean;
 }) {
   const [open, setOpen] = useState(true);
+  const [expanded, setExpanded] = useState(true);
+  const closeTimer = useRef<number | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimer.current === null) return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+
+  useEffect(() => clearCloseTimer, []);
+
   useEffect(() => {
-    if (forceOpen) setOpen(true);
+    if (!forceOpen) return;
+    clearCloseTimer();
+    if (open) {
+      setExpanded(true);
+    } else {
+      setOpen(true);
+    }
   }, [forceOpen]);
+
+  useEffect(() => {
+    if (!open) {
+      setExpanded(false);
+      return;
+    }
+    if (expanded) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setExpanded(true);
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => setExpanded(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
+  const handleToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    if (event.currentTarget.open) {
+      setOpen(true);
+      return;
+    }
+    clearCloseTimer();
+    setOpen(false);
+    setExpanded(false);
+  };
+
+  const handleSummaryClick = (event: MouseEvent<HTMLElement>) => {
+    if (!open) return;
+    event.preventDefault();
+    clearCloseTimer();
+    if (!expanded) {
+      setExpanded(true);
+      return;
+    }
+    setExpanded(false);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setOpen(false);
+      return;
+    }
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      setOpen(false);
+    }, COLLAPSE_MS);
+  };
 
   const group = docs ? "docs-catalog-category" : "cmd-group";
   const headingId = docs ? undefined : `cmd-group-${categorySlug(category)}`;
@@ -48,52 +116,56 @@ function CommandGroup({ category, commands, forceOpen, docs }: {
       className={group}
       id={docs ? commandCategoryId(category) : undefined}
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      data-expanded={expanded}
+      onToggle={handleToggle}
     >
-      <summary className={docs ? undefined : "cmd-group-head"}>
+      <summary className={docs ? undefined : "cmd-group-head"} onClick={handleSummaryClick}>
         <span className={`${group}-heading`}>
           <span className={`${group}-title`} id={headingId} role="heading" aria-level={docs ? 2 : 3}>
             {category}
           </span>
-          <span className={`${group}-desc`}>{COMMAND_CATEGORY_DESCRIPTIONS[category]}</span>
         </span>
         <span className={docs ? "docs-catalog-count" : "cmd-group-count"}>
           {commands.length} {commands.length === 1 ? "comando" : "comandos"}
         </span>
       </summary>
-      <div className={docs ? "docs-table-wrap" : "cmd-table-wrap"} role="region" aria-label={`Comandos de ${category}`} tabIndex={0}>
-        <table className={docs ? "docs-table docs-catalog-table" : "cmd-table"}>
-          {docs && <caption>Comandos de {category}</caption>}
-          <thead>
-            <tr>
-              <th scope="col">Nome</th>
-              <th scope="col">Descrição</th>
-              <th scope="col">{docs ? "Onde funciona" : "Escopo"}</th>
-              <th scope="col">{docs ? "Permissão necessária" : "Permissão"}</th>
-              <th scope="col">Exemplo</th>
-              <th scope="col">Aliases</th>
-            </tr>
-          </thead>
-          <tbody>
-            {commands.map((cmd) => (
-              <tr key={cmd.id}>
-                <NameCell className={docs ? "docs-table-key" : undefined} scope={docs ? undefined : "row"}>
-                  <a className={docs ? "docs-cmd-name" : "cmd-name"} href={routeHref("docs", `cmd-${cmd.id}`)}>
-                    {cmd.name}
-                  </a>
-                  {cmd.usage !== cmd.name && (
-                    <span className={docs ? "docs-cmd-usage" : "cmd-usage"}>{cmd.usage}</span>
-                  )}
-                </NameCell>
-                <td>{cmd.description}</td>
-                <td>{cmd.scope}</td>
-                <td>{cmd.permission ?? "—"}</td>
-                <td><code>{cmd.example}</code></td>
-                <td>{cmd.aliases.length > 0 ? cmd.aliases.join(", ") : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="cmd-collapse" data-open={expanded}>
+        <div className="cmd-collapse-inner" inert={expanded ? undefined : true}>
+          <div className={docs ? "docs-table-wrap" : "cmd-table-wrap"} role="region" aria-label={`Comandos de ${category}`} tabIndex={0}>
+            <table className={docs ? "docs-table docs-catalog-table" : "cmd-table"}>
+              {docs && <caption>Comandos de {category}</caption>}
+              <thead>
+                <tr>
+                  <th scope="col">Nome</th>
+                  <th scope="col">Descrição</th>
+                  <th scope="col">{docs ? "Onde funciona" : "Escopo"}</th>
+                  <th scope="col">{docs ? "Permissão necessária" : "Permissão"}</th>
+                  <th scope="col">Exemplo</th>
+                  <th scope="col">Aliases</th>
+                </tr>
+              </thead>
+              <tbody>
+                {commands.map((cmd) => (
+                  <tr key={cmd.id}>
+                    <NameCell className={docs ? "docs-table-key" : undefined} scope={docs ? undefined : "row"}>
+                      <a className={docs ? "docs-cmd-name" : "cmd-name"} href={routeHref("docs", `cmd-${cmd.id}`)}>
+                        {cmd.name}
+                      </a>
+                      {cmd.usage !== cmd.name && (
+                        <span className={docs ? "docs-cmd-usage" : "cmd-usage"}>{cmd.usage}</span>
+                      )}
+                    </NameCell>
+                    <td>{cmd.description}</td>
+                    <td>{cmd.scope}</td>
+                    <td>{cmd.permission ?? "—"}</td>
+                    <td><code>{cmd.example}</code></td>
+                    <td>{cmd.aliases.length > 0 ? cmd.aliases.join(", ") : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </details>
   );

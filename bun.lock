@@ -6,7 +6,7 @@
       "name": "ace",
       "dependencies": {
         "@napi-rs/canvas": "^1.1.1",
-        "yuzuha": "^0.8.0",
+        "yuzuha": "^0.9.1",
       },
       "devDependencies": {
         "@types/node": "^22.19.0",
@@ -69,19 +69,19 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@fluxerjs/builders": ["@fluxerjs/builders@3.0.0", "", { "dependencies": { "@fluxerjs/types": "3.0.0", "@fluxerjs/util": "3.0.0" } }, ""],
+    "@fluxerjs/builders": ["@fluxerjs/builders@3.4.0", "", { "dependencies": { "@fluxerjs/types": "3.4.0", "@fluxerjs/util": "3.4.0" } }, "sha512-/viv8swdCAhajqE+GBiQiaoYCFs0WNx1TUaJlqdmx5gAxmIGSok9htJUPLODaq4RsIpZIROuHh9SPuBir2aovw=="],
 
-    "@fluxerjs/collection": ["@fluxerjs/collection@3.0.0", "", {}, ""],
+    "@fluxerjs/collection": ["@fluxerjs/collection@3.4.0", "", {}, "sha512-qU9Yf0whoh6L4g3mV3NCyl2f9WBZeRMKP7wMeg3kk9sFsLvHTe6yvDXGjxjxD0zB/S1iobCtbQXiVxZHDE5Fhg=="],
 
-    "@fluxerjs/core": ["@fluxerjs/core@3.3.0", "", { "dependencies": { "@fluxerjs/builders": "3.0.0", "@fluxerjs/collection": "3.0.0", "@fluxerjs/rest": "3.1.0", "@fluxerjs/types": "3.3.0", "@fluxerjs/util": "3.1.0", "@fluxerjs/ws": "3.1.0" } }, ""],
+    "@fluxerjs/core": ["@fluxerjs/core@3.4.0", "", { "dependencies": { "@fluxerjs/builders": "3.4.0", "@fluxerjs/collection": "3.4.0", "@fluxerjs/rest": "3.4.0", "@fluxerjs/types": "3.4.0", "@fluxerjs/util": "3.4.0", "@fluxerjs/ws": "3.4.0" } }, "sha512-64RYaJ02KMWjfTMbd7ykdn7UzeSlQThCrjnqngEX6Y0Ga7j+pd+jSwDcXt3yOXAOGh00gHmWp66ZKNCJZqQAmg=="],
 
-    "@fluxerjs/rest": ["@fluxerjs/rest@3.1.0", "", { "dependencies": { "@fluxerjs/types": "3.1.0", "undici": "^7.29.0" } }, ""],
+    "@fluxerjs/rest": ["@fluxerjs/rest@3.4.0", "", { "dependencies": { "@fluxerjs/types": "3.4.0", "undici": "^8.13.1" } }, "sha512-9P2WyYeAqXz25tMJEruybtTnK5XlGAXQ+2PH26KE7+O5lYoK8oI1tiqqKAP3povElnMHMwGGwFKgZdssdr+oHA=="],
 
-    "@fluxerjs/types": ["@fluxerjs/types@3.3.0", "", {}, ""],
+    "@fluxerjs/types": ["@fluxerjs/types@3.4.0", "", {}, "sha512-K1kNA+cLiq5kpmvz0QnBlZR4CVOgI1BdLmShnCOPW3iGDhAjujFdbHG9sPQxoSEtgjXFxLZ41c2kojlA0M26TQ=="],
 
-    "@fluxerjs/util": ["@fluxerjs/util@3.1.0", "", { "dependencies": { "@fluxerjs/types": "3.1.0" } }, ""],
+    "@fluxerjs/util": ["@fluxerjs/util@3.4.0", "", { "dependencies": { "@fluxerjs/types": "3.4.0" } }, "sha512-/pZsnHaP3kvz+DfTlv/aor29B4aRY4z2WJpkGOAbBVwCDTiCC6op1pUMY+LPgfSeTj2TWLMH1ZKgh/Y3Ae2+Ww=="],
 
-    "@fluxerjs/ws": ["@fluxerjs/ws@3.1.0", "", { "dependencies": { "@fluxerjs/types": "3.1.0", "@fluxerjs/util": "3.1.0", "ws": "^8.21.0" } }, ""],
+    "@fluxerjs/ws": ["@fluxerjs/ws@3.4.0", "", { "dependencies": { "@fluxerjs/types": "3.4.0", "@fluxerjs/util": "3.4.0", "ws": "^8.21.0" } }, "sha512-imAoGyvL3wLK4a9sI9FvLKZf5UV2HTgMibrAk1uIJcs9WwbPF7d8F9ulGLpWLDLqcsizHhbXqKSurGZ3Y8bV2Q=="],
 
     "@napi-rs/canvas": ["@napi-rs/canvas@1.1.1", "", { "optionalDependencies": { "@napi-rs/canvas-android-arm64": "1.1.1", "@napi-rs/canvas-darwin-arm64": "1.1.1", "@napi-rs/canvas-darwin-x64": "1.1.1", "@napi-rs/canvas-linux-arm-gnueabihf": "1.1.1", "@napi-rs/canvas-linux-arm64-gnu": "1.1.1", "@napi-rs/canvas-linux-arm64-musl": "1.1.1", "@napi-rs/canvas-linux-riscv64-gnu": "1.1.1", "@napi-rs/canvas-linux-x64-gnu": "1.1.1", "@napi-rs/canvas-linux-x64-musl": "1.1.1", "@napi-rs/canvas-win32-arm64-msvc": "1.1.1", "@napi-rs/canvas-win32-x64-msvc": "1.1.1" } }, ""],
 
@@ -137,7 +137,7 @@
 
     "typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, ""],
 
-    "undici": ["undici@7.30.1", "", {}, ""],
+    "undici": ["undici@8.14.1", "", {}, "sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ=="],
 
     "undici-types": ["undici-types@6.21.0", "", {}, ""],
 
@@ -147,16 +147,6 @@
 
     "ws": ["ws@8.22.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, ""],
 
-    "yuzuha": ["yuzuha@0.8.0", "", { "dependencies": { "@fluxerjs/builders": "3.0.0", "@fluxerjs/collection": "3.0.0", "@fluxerjs/core": "3.3.0", "@fluxerjs/rest": "3.1.0", "@fluxerjs/types": "3.3.0", "@fluxerjs/util": "3.1.0", "@fluxerjs/ws": "3.1.0", "tsx": "^4.20.0", "ws": "^8.22.0" }, "peerDependencies": { "@fluxerjs/sharding": "^3.0.0", "@fluxerjs/voice": "^3.1.0", "@napi-rs/canvas": "^1.0.13", "sharp": "^0.35.5" }, "optionalPeers": ["@fluxerjs/sharding", "@fluxerjs/voice", "@napi-rs/canvas", "sharp"], "bin": "dist/cli.js" }, ""],
-
-    "@fluxerjs/builders/@fluxerjs/types": ["@fluxerjs/types@3.0.0", "", {}, ""],
-
-    "@fluxerjs/builders/@fluxerjs/util": ["@fluxerjs/util@3.0.0", "", { "dependencies": { "@fluxerjs/types": "3.0.0" } }, ""],
-
-    "@fluxerjs/rest/@fluxerjs/types": ["@fluxerjs/types@3.1.0", "", {}, ""],
-
-    "@fluxerjs/util/@fluxerjs/types": ["@fluxerjs/types@3.1.0", "", {}, ""],
-
-    "@fluxerjs/ws/@fluxerjs/types": ["@fluxerjs/types@3.1.0", "", {}, ""],
+    "yuzuha": ["yuzuha@0.9.1", "", { "dependencies": { "@fluxerjs/builders": "3.4.0", "@fluxerjs/collection": "3.4.0", "@fluxerjs/core": "3.4.0", "@fluxerjs/rest": "3.4.0", "@fluxerjs/types": "3.4.0", "@fluxerjs/util": "3.4.0", "@fluxerjs/ws": "3.4.0", "tsx": "^4.20.0", "ws": "^8.22.0" }, "peerDependencies": { "@fluxerjs/sharding": "^3.4.0", "@fluxerjs/sharding-redis": "^3.4.0", "@fluxerjs/voice": "^3.4.0", "@napi-rs/canvas": "^1.0.13", "sharp": "^0.35.5" }, "optionalPeers": ["@fluxerjs/sharding", "@fluxerjs/sharding-redis", "@fluxerjs/voice", "@napi-rs/canvas", "sharp"], "bin": { "yuzuha": "dist/cli.js" } }, "sha512-/2a1tgw3Txjk2uGcsU4nohnk+sFPsdPmSzrihuJUdlRRLwleC2ME2VRDFPH5bowNdz4vD2LFq8dvQJrLc1M+hA=="],
   }
 }

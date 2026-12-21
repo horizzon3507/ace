@@ -1,6 +1,13 @@
 import { emoji } from './emoji.js';
 
-export const INVITE_URL = 'https://web.fluxer.app/oauth2/authorize?client_id=1565400101596172288&scope=bot&permissions=18014398509829120';
+const DASHBOARD_URL = 'https://tryace.site/#/dashboard';
+const dashboardSystems = new Set([
+  'logs', 'log', 'audit', 'auditoria', 'modlog', 'modlogs', 'registro', 'registros', 'setlogs',
+  'agente', 'agent', 'ia', 'ai', 'botia', 'configagente', 'agenteconfig', 'aiinfo',
+  'autorole', 'joinrole', 'autocargo', 'autojoinrole',
+  'reactionrole', 'reactionroles', 'rr', 'cargoreacao', 'cargoporreacao', 'cargosporreacao', 'reacao', 'reactions',
+  'ticket', 'tickets', 'convite', 'invite', 'sistemas',
+]);
 const FIRST_TOKEN_RE = /^(\S+)/;
 const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
 const MAX_REGEX_CACHE = 64;
@@ -33,7 +40,7 @@ function getKnownSet(names: readonly string[]): Set<string> {
 }
 
 export function mentionMessage(commandPrefix: string): string {
-  return `${emoji.happy} Heey! Me chamo **Ace**. Sou uma aplicação **multifuncional** para o Fluxer. Saiba mais usando \`${commandPrefix}ajuda\` e [me adicione](${INVITE_URL}) em seu servidor...`;
+  return `${emoji.happy} Heey! Me chamo **Ace**. Sou uma aplicação **multifuncional** para o Fluxer. Saiba mais usando \`${commandPrefix}ajuda\` e [abra o dashboard](${DASHBOARD_URL}) para me adicionar ao servidor.`;
 }
 
 export function unknownCommandMessage(content: string, commandPrefix: string, names: readonly string[]): string | undefined {
@@ -43,6 +50,9 @@ export function unknownCommandMessage(content: string, commandPrefix: string, na
   const name = FIRST_TOKEN_RE.exec(rest)?.[1]?.toLowerCase();
   if (!name) return undefined;
   if (getKnownSet(names).has(name)) return undefined;
+  if (dashboardSystems.has(name)) {
+    return `**Sistemas** · Logs, convite do Ace, agente, cargos por reação, tickets e autorole estão disponíveis apenas no [dashboard](${DASHBOARD_URL}).`;
+  }
   return `${emoji.unhappy} Infelizmente, eu **não consegui encontrar nenhum comando** com este nome.\n-# ╰ Psst, você pode usar \`${commandPrefix}ajuda\` para ver meus comandos...`;
 }
 

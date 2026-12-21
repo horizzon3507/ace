@@ -38,35 +38,8 @@ const STACK = [
   },
   {
     name: `${ACE_COMMANDS.length} comandos`,
-    note: "Moderação, administração, configuração, informações e utilidades no chat.",
+    note: "Moderação, servidor, configuração, agente, informações e utilidades no chat.",
   },
-];
-
-const CONTRIB_STEPS = [
-  {
-    title: "Prepare o ambiente",
-    body: "Node 22.21 ou mais novo, npm install e FLUXER_BOT_TOKEN preenchido no .env.",
-  },
-  {
-    title: "Rode as verificações",
-    body: "npm run typecheck, npm run lint, npm test e npm run check precisam passar antes de commitar.",
-  },
-  {
-    title: "Commite no canary, local",
-    body: "Um commit por mudança lógica, em pt-BR e no infinitivo. Nada é enviado ao GitHub sem o dono do repo pedir.",
-  },
-  {
-    title: "Abra o caminho para a main",
-    body: "O histórico local segue no canary; quando o push acontece, canary e main caminham juntas.",
-  },
-];
-
-const NEW_COMMAND_STEPS = [
-  "Crie commands/nome.ts com defineCommand, name, description, aliases e cooldown.",
-  "Reaproveite os runners de src/ para respostas, assets e moderação.",
-  "Registre o comando nas categorias de commands/ajuda.ts.",
-  "Escreva o teste em test/ no padrão de createTestBot.",
-  "Adicione o bullet na versão em desenvolvimento do CHANGELOG.md e a linha no README.md.",
 ];
 
 export function ProjectPage() {
@@ -196,87 +169,6 @@ export function ProjectPage() {
                 Ver o changelog <ArrowUpRightIcon />
               </a>
             </div>
-          </div>
-        </section>
-
-        <PageBand variant="ridge" compact />
-
-        <section
-          className="chapter doc-chapter"
-          aria-labelledby="project-contrib-title"
-        >
-          <header className="chapter-head">
-            <div className="chapter-heading">
-              <span className="eyebrow">Contribuir</span>
-              <h2 id="project-contrib-title">
-                O fluxo real de quem mexe no projeto.
-              </h2>
-            </div>
-            <div className="chapter-aside">
-              <p>
-                O guia completo está em Contribuir nas docs. Em resumo: desenvolva no
-                canary, rode as verificações e mantenha cada commit pequeno e
-                revisável.
-              </p>
-            </div>
-          </header>
-
-          <div className="contrib-grid">
-            <div className="contrib-flow">
-              <ol className="step-list">
-                {CONTRIB_STEPS.map((step) => (
-                  <li key={step.title}>
-                    <span className="step-title">{step.title}</span>
-                    <span className="step-body">{step.body}</span>
-                  </li>
-                ))}
-              </ol>
-
-              <pre className="code-panel">
-                <code>{`npm install
-npm run typecheck
-npm run lint
-npm test
-npm run check
-npm run dev`}</code>
-              </pre>
-
-              <div className="branch-line">
-                <span className="branch-chip">canary</span>
-                <span className="branch-arrow" aria-hidden="true">
-                  →
-                </span>
-                <span className="branch-chip">main</span>
-                <span className="branch-note">
-                  só com push autorizado pelo dono do repo
-                </span>
-              </div>
-            </div>
-
-            <div className="contrib-note">
-              <h3>Novo comando</h3>
-              <ol className="step-list step-list-compact">
-                {NEW_COMMAND_STEPS.map((step) => (
-                  <li key={step}>
-                    <span className="step-body">{step}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
-
-          <div className="link-row">
-            <a
-              className="text-link"
-              href={routeHref("docs", "contribuir")}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Abrir guia de contribuição <ArrowUpRightIcon />
-            </a>
-            <a className="text-link" href={routeHref("docs", "inicio")}>
-              Guia de início <ArrowUpRightIcon />
-            </a>
           </div>
         </section>
 

@@ -13,6 +13,10 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 40;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
+export function clearDashboardRateLimits(): void {
+  rateBuckets.clear();
+}
+
 export function checkRateLimit(req: IncomingMessage, bucketKey: string): boolean {
   const now = Date.now();
   const ip =

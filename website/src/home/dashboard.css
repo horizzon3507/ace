@@ -106,7 +106,7 @@
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
-    transition: color 150ms var(--ease);
+    transition: color 150ms var(--ease), background-color 150ms var(--ease);
     &:hover { color: var(--fg); }
     &[aria-current] {
       background: var(--accent-wash);
@@ -121,29 +121,15 @@ html[data-theme="dark"] .dashboard-home-scope {
   .dash-nav a[aria-current], .ace-avatar-fallback { color: var(--ace-accent-hover); }
 }
 
-.dash-sidebar .dash-nav a::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--dash-nav-hover);
-  opacity: 0;
-  transform: translateX(-6px) scaleX(0.92);
-  pointer-events: none;
-  transition: transform 0.24s var(--ease), opacity 0.18s var(--ease);
+@media (hover: hover) and (pointer: fine) {
+  .dash-sidebar .dash-nav a:not([aria-current]):hover { background-color: var(--dash-nav-hover); }
 }
-.dash-sidebar .dash-nav a:not([aria-current]):hover::before,
-.dash-sidebar .dash-nav a:not([aria-current]):focus-visible::before {
-  opacity: 1;
-  transform: translateX(0) scaleX(1);
+.dash-nav a:focus-visible, .dash-links a:focus-visible {
+  outline: 2px solid var(--ace-accent-line);
+  outline-offset: -2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dash-sidebar .dash-nav a::before { transition: none; }
-}
 
-.dash-nav-sep { flex: none; width: 1px; height: 18px; margin: 0 3px; background: var(--line-strong); }
 .dash-nav a[aria-current] .dash-menu { display: none; }
 .dash-drawer-switcher { display: none; }
 .dash-top dialog {
@@ -210,10 +196,30 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
     a:hover { background: var(--surface-2); }
     a[aria-current] { background: var(--accent-wash); color: var(--accent-line); font-weight: 600; }
   }
-  .dash-nav-sep { width: auto; height: 1px; margin: 12px 4px; }
 }
-.dash-sidebar .dash-nav-sep { width: auto; height: 1px; margin: 10px 4px; }
-.dash-sidebar .dash-top { height: 100%; }
+.dash-nav-group {
+  display: grid;
+  gap: 2px;
+  > span {
+    padding: 0 12px 6px;
+    color: var(--fg-3);
+    font: 500 11px/1.4 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  & + & { margin-top: 18px; }
+  a[aria-current]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    width: 3px;
+    height: 18px;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+  }
+}
+.dash-modules { display: grid; gap: 24px; }
+.dash-sidebar .dash-top { min-height: 100%; }
 .dash-top.dash-dialogs { display: contents; }
 
 .dash-links {
@@ -423,6 +429,14 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
   }
 }
 
+.ace-home .dashboard-content [data-section="tickets"] {
+  overflow-wrap: anywhere;
+  .dash-queue-item { padding: 14px; }
+  button:disabled { color: var(--fg-2); }
+  .dash-hint { font-size: 14px; line-height: 1.5; }
+  button { min-height: 44px; }
+}
+
 .ace-home .dashboard-content:has([data-section="logs"]) {
   max-width: none;
   container-type: inline-size;
@@ -576,12 +590,6 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
   }
   @media (hover: hover) and (pointer: fine) {
     .dash-tile { transition: color 140ms ease, background-color 140ms ease; }
-    .dash-row a > svg, .dash-extra > span svg,
-    .dash-tile[data-module="ai"] path:last-child {
-      transition: transform 150ms var(--dash-out);
-    }
-    .dash-row a:hover > svg, .dash-extra:hover > span svg { transform: translateX(2px); }
-    .dash-row a:hover .dash-tile[data-module="ai"] path:last-child { transform: translateX(1.5px); }
   }
 }
 
@@ -777,4 +785,32 @@ html:has(.dash-top dialog[open]) { overflow: hidden; }
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   box-shadow: none;
+}
+
+@keyframes dash-reveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dash-mark {
+  from { transform: scaleY(.3); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-content > .dash-title > div:first-child { animation: dash-reveal 180ms var(--dash-out); }
+  .dash-summary > .dash-stats,
+  .dash-modules > section,
+  .dash-summary > .dash-extras { animation: dash-reveal 240ms var(--dash-out) backwards; }
+  .dash-modules > section:first-child { animation-delay: 40ms; }
+  .dash-summary > .dash-extras { animation-delay: 80ms; }
+  .dash-modules > section:nth-child(2) { animation-delay: 120ms; }
+  .dash-nav-group a[aria-current]::after { animation: dash-mark 200ms ease-out; }
+}
+
+@media (max-width: 1120px), (pointer: coarse) {
+  .dash-top .dash-drawer .dash-nav a,
+  .dash-top .dash-links a,
+  .dash-top .dash-picker,
+  .dash-top .dash-icon,
+  .dash-bar .dash-icon,
+  .ace-home .dash-actions .dash-action { min-height: 44px; }
+  .dash-top .dash-icon, .dash-bar .dash-icon { min-width: 44px; }
 }

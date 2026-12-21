@@ -133,7 +133,8 @@ export function parseRoute(rawHash: string, hostname?: string): ParsedRoute {
     };
   }
   if (head === "docs") {
-    const slug = safeDecode(segments[1] ?? "").toLowerCase() || DEFAULT_DOC_SLUG;
+    const rawSlug = safeDecode(segments[1] ?? "").toLowerCase() || DEFAULT_DOC_SLUG;
+    const slug = rawSlug === "privacidade" ? "termos" : rawSlug;
     return {
       page: "docs",
       docSlug: slug,

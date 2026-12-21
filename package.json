@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.1",
-    "yuzuha": "^0.8.0"
+    "yuzuha": "^0.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

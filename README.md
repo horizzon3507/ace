@@ -1,7 +1,7 @@
 <div align="center">
   <table>
     <tr>
-      <td><img src="assets/readme/banner.gif" width="900" alt=""></td>
+      <td><img src="brand/kit/06-banners/ace-banner-aces.gif" width="900" alt=""></td>
     </tr>
   </table>
 </div>
@@ -58,24 +58,30 @@ O prefixo padrão é `a.`; cada servidor troca o seu com `a.setprefix`. Argument
 | `a.timeout` | `<usuário> <duração> [motivo]` | Silencia um membro temporariamente (até 28 dias). |
 | `a.lock` | `[canal] [motivo]` | Tranca o canal para novas mensagens. |
 | `a.unlock` | `[canal] [motivo]` | Destranca o canal novamente. |
+| `a.private` | `[canal] [motivo]` | Esconde o canal de @everyone, deixando-o privado. Requer `a.beta`. |
+| `a.unprivate` | `[canal] [motivo]` | Remove a restrição de visualização de @everyone no canal. Requer `a.beta`. |
+| `a.description` | `[canal] [texto\|limpar]` | Mostra, define ou limpa a descrição (tópico) do canal. Requer `a.beta`. |
 | `a.clear` | `<n>` | Apaga as últimas mensagens do canal. |
 | `a.purge` | `<usuário> [n]` | Apaga mensagens recentes de um membro no canal. |
 | `a.setprefix` | `<prefixo>` ou `reset` | Troca o prefixo do Ace no servidor. |
-| `a.autorole` | `<all|user|app> [cargos]`, `reset <categoria>` ou `off` | Cargos automáticos pra quem entra, por tipo de conta. |
-| `a.reactionrole` | `add/remover/listar/limpar ...` | Liga emojis de mensagens (ID ou link) a cargos; reagir entrega e tirar a reação remove. |
+| `a.agente` | `off` ou `on` | Desliga ou religa o agente para todos na DM ou no grupo privado atual. |
 | `a.beta` | | Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação; libera os recursos novos e avisa sobre risco de perda de dados. |
 | `a.novato` | `<cargo> <duração> [all|user|app]`, `off` ou `reset` | Cargo temporário para membros novos, removido sozinho depois do tempo. |
-| `a.logs` | `#canal`, `<categoria> #canal`, `<categoria> off`, `ignorar` ou `testar` | Configura logs de mensagens, membros, moderação, servidor e voz. |
-| `a.agente` | `modelos/canais/cooldown/estilo/memorias/off ...` | Mostra informações e configura o agente de IA no servidor. |
 | `a.cargo` | `criar/dar/tirar/editar/apagar ...` | Administra cargos, permissões, cor, separação, menção e posição. |
 | `a.canal` | `criar/renomear/topico/slowmode/apagar ...` | Cria e edita canais, categoria, posição, modo lento e NSFW. |
 | `a.servidor` | `nome/sistema/afk/afktempo ...` | Edita nome, canal de sistema e configuração AFK do servidor. |
 
-Na `main`, os comandos e recursos novos (agente de IA, logs, novato, cargos por reação, administração, changelog, stickerdump e painel do servidor) ficam atrás do `a.beta`. Quem não ativou o acesso antecipado continua só com os comandos antigos; o `a.beta` libera tudo e mostra o aviso de risco de perda de dados.
+Na `main`, os comandos e recursos novos (agente de IA, logs, novato, cargos por reação, administração, privacidade de canais, changelog, stickerdump e painel do servidor) ficam atrás do `a.beta`. Quem não ativou o acesso antecipado continua só com os comandos antigos; o `a.beta` libera tudo e mostra o aviso de risco de perda de dados.
 
 `usuário` aceita menção, ID ou nome (nome resolve por busca no servidor; no `a.unban`, na lista de bans). Sem argumento, `a.avatar`, `a.userbanner` e `a.userinfo` mostram o seu.
 
-`a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.clear`, `a.purge`, `a.setprefix`, `a.autorole`, `a.reactionrole`, `a.beta`, `a.novato`, `a.logs`, `a.cargo`, `a.canal` e `a.servidor` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock`, `a.autorole`, `a.reactionrole` e `a.novato` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix`, `a.logs`, `a.beta` e `a.servidor` pedem Gerenciar Servidor; configurar o `a.agente` também pede Gerenciar Servidor; `a.cargo` pede Gerenciar Cargos; `a.canal` pede Gerenciar Canais. O `a.reactionrole` também exige que o Ace tenha Adicionar Reações no canal da mensagem.
+`a.guildicon`, `a.guildbanner`, `a.userinfo`, `a.guildinfo`, `a.emojilist`, `a.emojidump`, `a.stickerdump`, `a.kick`, `a.ban`, `a.softban`, `a.unban`, `a.timeout`, `a.lock`, `a.unlock`, `a.private`, `a.unprivate`, `a.description`, `a.clear`, `a.purge`, `a.setprefix`, `a.beta`, `a.novato`, `a.cargo`, `a.canal` e `a.servidor` só rodam dentro de um servidor. `a.kick`, `a.ban`, `a.softban` e `a.unban` pedem a permissão equivalente; `a.timeout` pede Moderar Membros; `a.lock`, `a.unlock` e `a.novato` pedem Gerenciar Cargos; `a.clear` e `a.purge` pedem Gerenciar Mensagens; `a.setprefix`, `a.beta` e `a.servidor` pedem Gerenciar Servidor; `a.cargo` pede Gerenciar Cargos; `a.canal`, `a.private`, `a.unprivate` e `a.description` pedem Gerenciar Canais. O sistema de cargos por reação também exige que o Ace tenha Adicionar Reações no canal da mensagem.
+
+## Sistemas
+
+Métricas, logs, convite do Ace, agente do servidor, cargos por reação, cargos por atividade, tickets e autorole ficam exclusivamente no [dashboard](https://tryace.site/#/dashboard). Ative `a.beta` para acessar o painel do servidor.
+
+Em Tickets, escolha o cargo de suporte e salve. O Ace precisa gerenciar canais e cargos. Use **Abrir meu ticket** para criar um canal privado. Cada conta pode ter um ticket aberto por servidor. Fechar exige confirmação e exclui o canal e suas mensagens.
 
 ## Agente de IA (experimental `1.0-alpha`)
 
@@ -86,7 +92,7 @@ Na branch `canary`, o Ace traz um agente conversacional com ferramentas — sem 
 - **Fallback NVIDIA NIM:** configure `NVIDIA_NIM_API_KEY` (ou `NVIDIA_API_KEY`). O modelo padrão é `moonshotai/kimi-k3.1-pro` (configurável com `NVIDIA_NIM_MODEL`); depois de uma falha, o pool tenta o próximo provedor e prioriza Cerebras novamente na próxima chamada.
 - **Modo alternativo Cloudflare:** `CF_ACCOUNT_ID` + `CF_API_TOKEN` ativam Workers AI somente se nenhuma chave Cerebras, Groq ou NVIDIA estiver definida. Cloudflare não é adicionado ao pool externo como fallback final.
 - **Ferramentas integradas:** cálculos e conversões locais, previsão do tempo (Open-Meteo), bolsa/câmbio/cripto (Yahoo Finance / AwesomeAPI / Brapi opcional), esportes (ESPN), pesquisa web com fontes (`TAVILY_API_KEY` multi-chave opcional ou fallback DuckDuckGo/Wikipedia), leitura segura de páginas (anti-SSRF) e criação de embeds com tokens de `src/brand.ts`.
-- **Memória com retenção e privacidade:** turnos recentes ficam em RAM por `ACE_AI_MEMORY_TTL_MS`; resumos persistidos expiram em 7 dias e memos em 90 dias por padrão (`ACE_AI_MEMORY_SUMMARY_TTL_MS` / `ACE_AI_MEMORY_MEMO_TTL_MS`). `a.agente limpar eu` remove memos pessoais, turnos atribuídos ao autor e resumos participativos; `a.agente limpar canal|servidor` exige Gerenciar Servidor.
+- **Memória com retenção e privacidade:** turnos recentes ficam em RAM por `ACE_AI_MEMORY_TTL_MS`; resumos persistidos expiram em 7 dias e memos em 90 dias por padrão (`ACE_AI_MEMORY_SUMMARY_TTL_MS` / `ACE_AI_MEMORY_MEMO_TTL_MS`).
 - **Participação no canal beta:** em servidores com `a.beta`, o agente também responde por nome, continuação de conversa e interjeição opcional (`ACE_AI_NAME_MENTION_ENABLED`, `ACE_AI_FOLLOWUP_ENABLED`, `ACE_AI_INTERJECT_ENABLED`, `ACE_AI_SOCIAL_CLASSIFIER_ENABLED`).
 - **Visão e administração:** `ACE_AI_VISION_MODELS` habilita imagens nos modelos escolhidos; `ACE_AI_ADMIN_TOOLS_ENABLED=1` libera, para o dono do bot, criar canal/cargo, alternar toggles e gerenciar crenças do servidor por menção com confirmação por código.
 - **Progresso:** `ACE_AI_PROGRESS_ENABLED` (ligado no `dev`/`start`) edita uma mensagem com o passo em andamento e anexa tokens, velocidade e tempo ao final.
@@ -141,7 +147,7 @@ Teste rápido: `https://ace.seudominio/api/status` deve responder com a API do b
 
 O token fica só no `.env`; `data/` e `.env` nunca entram no Git. Variáveis (como o prefixo de cada servidor) vão para o diretório de dados do Yuzuha sob o nome `ace`.
 
-`assets/` guarda a arte do Ace, fora de runtime: o avatar na raiz e o banner em `assets/readme/`.
+O kit de marca fica em `brand/kit/`, com os banners em `brand/kit/06-banners/`.
 
 ## Roadmap
 

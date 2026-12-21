@@ -1,3 +1,7 @@
+import { metricsConfig, metricsReport, scheduleMetrics, track } from '../guild-metrics.js';
+import { metricsSettings } from '../metrics-model.js';
+import { activityConfig, refreshActivityRoles } from '../activity-roles.js';
+import { activityRules } from '../activity-rules.js';
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { embed, type JsonValue } from 'yuzuha';
@@ -14,8 +18,9 @@ import {
   type AutoroleCategory,
   type AutoroleConfig,
 } from '../guild-autorole.js';
-import { logDashboardConfigChange } from '../guild-logs-engine.js';
+import { logDashboardConfigChange, logSystemEvent } from '../guild-logs-engine.js';
 import {
+  LOG_CATEGORIES,
   guildLogsConfig,
   normalizeGuildLogsConfig,
   resolveLogChannel,
@@ -28,6 +33,7 @@ import {
 } from '../guild-newbie.js';
 import { setGuildPrefixCache } from '../guild-prefix.js';
 import { guildBeta } from '../guild-beta.js';
+import { openTicket, closeTicket, configureTickets, readTickets, TicketError } from '../tickets.js';
 import {
   guildReactionRoles,
   normalizeReactionRoleConfig,
@@ -414,12 +420,13 @@ export async function handleDashboardRequest(
     return;
   }
 
-  const guildMatch = /^\/api\/guilds\/(\d+)\/(config|resources|logs\/test|memos)$/.exec(pathname);
+  const guildMatch = /^\/api\/guilds\/(\d+)\/(config|metrics|resources|logs\/test|memos|tickets|tickets\/open|tickets\/close)$/.exec(pathname);
   if (guildMatch) {
     const endpoint = guildMatch[2]!;
     const supported =
-      (endpoint === 'config' && (method === 'GET' || method === 'PUT')) ||
-      (endpoint === 'resources' && method === 'GET') ||
+      ((endpoint === 'config' || endpoint === 'tickets') && (method === 'GET' || method === 'PUT')) ||
+      ((endpoint === 'tickets/close' || endpoint === 'tickets/open') && method === 'POST') ||
+      ((endpoint === 'resources' || endpoint === 'metrics') && method === 'GET') ||
       (endpoint === 'logs/test' && method === 'POST') ||
       (endpoint === 'memos' && method === 'DELETE');
     if (!supported) {
@@ -443,6 +450,14 @@ export async function handleDashboardRequest(
       return;
     }
 
+    if (method === 'GET' && endpoint === 'metrics') {
+      sendJson(res, 200, await metricsReport(bridge.store, guildId));
+      return;
+    }
+    if (method === 'GET' && endpoint === 'tickets') {
+      sendJson(res, 200, await readTickets(guildId));
+      return;
+    }
     if (method === 'GET' && endpoint === 'config') {
       sendJson(res, 200, await readGuildConfigPayload(guildId));
       return;
@@ -483,17 +498,77 @@ export async function handleDashboardRequest(
     const body = await readObjectJsonBody(req, res, endpoint === 'logs/test');
     if (!body) return;
 
+    const ticketLog = (title: string, detail?: string) =>
+      void logSystemEvent(guildId, 'tickets', title, session.user.id, undefined, detail).catch(console.error);
+    if (endpoint === 'tickets/open') {
+      const create = bridge.createTicketChannel;
+      const remove = bridge.deleteTicketChannel;
+      if (!create || !remove) {
+        sendJson(res, 503, { error: 'Suporte indisponível.' });
+        return;
+      }
+      try {
+        let created = false;
+        await openTicket(guildId, session.user.id, async roleId => {
+          const id = await create(guildId, session.user.id, roleId);
+          created = true;
+          return id;
+        }, async id => { await remove(id); });
+        if (created) {
+          track(guildId, 'opened');
+          ticketLog('Ticket aberto');
+        }
+        sendJson(res, 200, await readTickets(guildId));
+      } catch (error) {
+        sendJson(res, error instanceof TicketError ? 400 : 502, {
+          error: error instanceof TicketError ? error.message : 'Não consegui abrir o ticket.',
+        });
+      }
+      return;
+    }
+    if (endpoint === 'tickets') {
+      const roleId = body.roleId;
+      if (roleId !== null && (typeof roleId !== 'string' || !ID_RE.test(roleId) ||
+          !(await fetchGuildResources(bridge, guildId)).roles.some(role => role.id === roleId))) {
+        sendJson(res, 400, { error: 'Escolha um cargo de suporte válido deste servidor.' });
+        return;
+      }
+      sendJson(res, 200, await configureTickets(guildId, roleId));
+      track(guildId, 'settings');
+      ticketLog(roleId ? 'Cargo de suporte alterado' : 'Suporte desativado');
+      return;
+    }
+    if (endpoint === 'tickets/close') {
+      const { channelId, confirm } = body;
+      if (typeof channelId !== 'string' || !ID_RE.test(channelId) || confirm !== true) {
+        sendJson(res, 400, { error: 'Confirme a exclusão do canal do ticket.' });
+        return;
+      }
+      const remove = bridge.deleteTicketChannel;
+      if (!remove) {
+        sendJson(res, 503, { error: 'O Ace não consegue excluir canais no momento.' });
+        return;
+      }
+      try {
+        sendJson(res, 200, await closeTicket(guildId, channelId, async ticket => {
+          await remove(ticket.channelId);
+          track(guildId, 'closed');
+          ticketLog('Canal de ticket excluído');
+        }));
+      } catch (error) {
+        if (error instanceof TicketError) sendJson(res, 404, { error: error.message });
+        else sendJson(res, 502, { error: 'Não consegui encerrar o ticket. Verifique as permissões do Ace.' });
+      }
+      return;
+    }
+
     if (endpoint === 'logs/test') {
       let targetChannel = typeof body.channelId === 'string' ? body.channelId.trim() : undefined;
       if (!targetChannel || !ID_RE.test(targetChannel)) {
         const cfg = await guildLogsConfig(guildId);
         targetChannel =
           resolveLogChannel(cfg, 'moderation') ??
-          resolveLogChannel(cfg, 'messages') ??
-          resolveLogChannel(cfg, 'members') ??
-          resolveLogChannel(cfg, 'server') ??
-          resolveLogChannel(cfg, 'voice') ??
-          cfg?.channelId;
+          LOG_CATEGORIES.map(id => resolveLogChannel(cfg, id)).find(Boolean);
       }
 
       if (!targetChannel) {
@@ -561,8 +636,36 @@ export async function handleDashboardRequest(
       stage('prefix', 'prefixo', nextPrefix, setGuildPrefixCache);
     }
 
+    const nextMetrics = 'metrics' in body ? metricsSettings(body.metrics) : undefined;
+    if ('metrics' in body) {
+      if (!nextMetrics) {
+        sendJson(res, 400, { error: 'Confira a frequência e o canal da retrospectiva.' });
+        return;
+      }
+      stage('metrics', 'métricas', nextMetrics, metricsConfig.setCache);
+    }
     const hasAi = 'ai' in body;
     const nextAi = hasAi ? normalizeGuildAiConfig(body.ai) : undefined;
+    if ('activityRoles' in body) {
+      const rules = activityRules(body.activityRoles);
+      if (!rules) {
+        sendJson(res, 400, { error: 'Confira os cargos, os requisitos e os limites das regras de atividade.' });
+        return;
+      }
+      if (rules.length) {
+        const allowed = await bridge.canAssignActivityRoles?.(guildId, session.user.id, rules.map(rule => rule.roleId))
+          .catch(() => undefined);
+        if (!allowed) {
+          sendJson(res, allowed === false ? 403 : 502, {
+            error: allowed === false
+              ? 'Confira se você e o Ace podem gerenciar e atribuir todos os cargos de atividade.'
+              : 'Não foi possível verificar as permissões dos cargos de atividade.',
+          });
+          return;
+        }
+      }
+      stage('activity_roles', 'cargos por atividade', rules.length ? rules : undefined, activityConfig.setCache);
+    }
     const hasAutorole = 'autorole' in body;
     const nextAutorole = hasAutorole ? normalizeAutoroleInput(body.autorole) : undefined;
     const hasNewbie = 'newbie' in body;
@@ -588,6 +691,7 @@ export async function handleDashboardRequest(
     const reactionRoleIds = reactionPanels.flatMap((panel) => panel.entries.map((entry) => entry.roleId));
 
     if (
+      nextMetrics?.channelId ||
       aiChannelIds.length > 0 ||
       autoroleRoleIds.length > 0 ||
       Boolean(newbieRoleId) ||
@@ -609,6 +713,10 @@ export async function handleDashboardRequest(
         resources.channels.filter((channel) => !isVoiceChannelType(channel.type)).map((channel) => channel.id),
       );
       const roleIds = new Set(resources.roles.map((role) => role.id));
+      if (nextMetrics?.channelId && !aiChannelIdsAllowed.has(nextMetrics.channelId)) {
+        sendJson(res, 400, { error: 'Escolha um canal de texto deste servidor para a retrospectiva.' });
+        return;
+      }
       if (aiChannelIds.some((channelId) => !aiChannelIdsAllowed.has(channelId))) {
         sendJson(res, 400, {
           error: 'Um ou mais canais do agente não pertencem a este servidor ou não aceitam texto.',
@@ -656,12 +764,15 @@ export async function handleDashboardRequest(
 
     if (changes.length) {
       await updateVariables(bridge.store, (vars) => {
+        if (nextMetrics) scheduleMetrics(vars, guildId, nextMetrics);
         for (const { key, value } of changes) {
           if (value === undefined) vars.delete(key);
           else vars.set(key, value, null);
         }
       });
       for (const change of changes) change.publish();
+      track(guildId, 'settings');
+      if ('activityRoles' in body) refreshActivityRoles(guildId);
       if (hasReactionRoles) {
         await syncReactionRoleReactions(bridge, previousReactionRoles, nextReactionRoles);
       }

@@ -1,6 +1,6 @@
 export type CommandCategory =
   | "Moderação"
-  | "Administração"
+  | "Servidor"
   | "Configuração"
   | "Informações"
   | "Utilidades";
@@ -12,14 +12,14 @@ export type AceCommand = {
   readonly usage: string;
   readonly example: string;
   readonly description: string;
-  readonly scope: "Servidor" | "Servidor e DM";
+  readonly scope: "Servidor" | "Servidor e DM" | "DM e grupo privado";
   readonly permission: string | null;
   readonly aliases: readonly string[];
 };
 
 export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
   "Moderação",
-  "Administração",
+  "Servidor",
   "Configuração",
   "Informações",
   "Utilidades",
@@ -27,10 +27,10 @@ export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
 
 export const COMMAND_CATEGORY_DESCRIPTIONS: Readonly<Record<CommandCategory, string>> = {
   "Moderação": "Punições, bloqueio de canais e limpeza de mensagens.",
-  "Administração": "Criação e edição de cargos, canais e ajustes estruturais do servidor.",
-  "Configuração": "Prefixo, entrada de membros, logs e agente de IA.",
-  "Informações": "Status do Ace, ajuda e dados de usuários e servidores.",
-  "Utilidades": "Avatares, banners, ícones e exportação de emojis e stickers.",
+  "Servidor": "Estrutura do servidor: cargos, canais, privacidade e descrição.",
+  "Configuração": "Prefixo, cargo de novato e acesso antecipado.",
+  "Informações": "Status, versão e ajuda do próprio Ace.",
+  "Utilidades": "Avatares, banners, ícones, dados de usuários e do servidor, e exportação de emojis e stickers.",
 };
 
 export const ACE_COMMANDS: readonly AceCommand[] = [
@@ -136,7 +136,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "cargo",
     name: "a.cargo",
-    category: "Administração",
+    category: "Servidor",
     usage: "a.cargo <criar|dar|tirar|renomear|cor|separar|mencionar|perms|mover|apagar> ...",
     example: "a.cargo criar Membro Verificado #57f287",
     description: "Cria, edita, entrega, remove e apaga cargos do servidor.",
@@ -147,7 +147,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "canal",
     name: "a.canal",
-    category: "Administração",
+    category: "Servidor",
     usage: "a.canal <criar|renomear|topico|slowmode|nsfw|categoria|mover|apagar> ...",
     example: "a.canal criar texto bate-papo",
     description: "Cria, edita, move e apaga canais do servidor.",
@@ -158,7 +158,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "servidor",
     name: "a.servidor",
-    category: "Administração",
+    category: "Servidor",
     usage: "a.servidor <nome|sistema|afk|afktempo> ...",
     example: "a.servidor nome Comunidade Ace",
     description: "Edita configurações estruturais básicas do servidor.",
@@ -167,23 +167,53 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     aliases: ["guilda", "adminservidor", "srv"],
   },
   {
-    id: "reactionrole",
-    name: "a.reactionrole",
-    category: "Administração",
-    usage: "a.reactionrole <add|remover|listar|limpar> ...",
-    example: "a.reactionrole add #cargos 123456789012345678 🔥 @Verificado",
-    description: "Liga reações de mensagens (ID ou link) a cargos; reagir entrega e tirar a reação remove.",
+    id: "private",
+    name: "a.private",
+    category: "Servidor",
+    usage: "a.private [canal] [motivo]",
+    example: "a.private #geral reunião interna",
+    description: "Esconde o canal de @everyone, deixando-o privado.",
     scope: "Servidor",
-    permission: "Gerenciar cargos",
-    aliases: [
-      "reactionroles", "rr", "cargoreacao", "cargoporreacao",
-      "cargosporreacao", "reacao", "reactions",
-    ],
+    permission: "Gerenciar canais",
+    aliases: ["privar", "privado", "esconder", "ocultar", "hide", "hidechannel"],
+  },
+  {
+    id: "unprivate",
+    name: "a.unprivate",
+    category: "Servidor",
+    usage: "a.unprivate [canal] [motivo]",
+    example: "a.unprivate #geral",
+    description: "Remove a restrição de visualização de @everyone no canal.",
+    scope: "Servidor",
+    permission: "Gerenciar canais",
+    aliases: ["desprivar", "revelar", "expor", "unhide", "showchannel", "mostrar"],
+  },
+  {
+    id: "description",
+    name: "a.description",
+    category: "Servidor",
+    usage: "a.description [canal] [texto|limpar]",
+    example: "a.description #geral Regras e avisos",
+    description: "Mostra, define ou limpa a descrição (tópico) do canal.",
+    scope: "Servidor",
+    permission: "Gerenciar canais",
+    aliases: ["descricao", "descrição", "desc", "topico", "tópico", "topic"],
+  },
+  {
+    id: "agente",
+    name: "a.agente",
+    category: "Configuração",
+    usage: "a.agente off|on",
+    example: "a.agente off",
+    description: "Desliga ou religa o agente para todos na conversa privada atual, inclusive em menções e respostas.",
+    scope: "DM e grupo privado",
+    permission: null,
+    aliases: [],
   },
   {
     id: "beta",
     name: "a.beta",
-    category: "Administração",
+    category: "Configuração",
     usage: "a.beta",
     example: "a.beta",
     description: "Entra ou sai do canal beta (acesso antecipado) deste servidor, com confirmação por reação; libera todos os recursos novos e avisa sobre risco de perda de dados.",
@@ -206,20 +236,9 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     ],
   },
   {
-    id: "autorole",
-    name: "a.autorole",
-    category: "Configuração",
-    usage: "a.autorole <all|user|app> [cargos]",
-    example: "a.autorole user @Membro",
-    description: "Define cargos automáticos para quem entra por tipo de conta.",
-    scope: "Servidor",
-    permission: "Gerenciar cargos",
-    aliases: ["joinrole", "autocargo", "autojoinrole"],
-  },
-  {
     id: "novato",
     name: "a.novato",
-    category: "Administração",
+    category: "Configuração",
     usage: "a.novato <@cargo> <duração> [user|all|app]",
     example: "a.novato @Novato 24h",
     description: "Entrega um cargo temporário para novos membros e remove depois do tempo definido.",
@@ -231,37 +250,9 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
     ],
   },
   {
-    id: "logs",
-    name: "a.logs",
-    category: "Administração",
-    usage: "a.logs <#canal|categoria|off>",
-    example: "a.logs #logs",
-    description: "Configura logs de mensagens, membros, moderação, servidor e voz.",
-    scope: "Servidor",
-    permission: "Gerenciar servidor",
-    aliases: [
-      "log", "audit", "auditoria", "modlog", "modlogs",
-      "registro", "registros", "setlogs",
-    ],
-  },
-  {
-    id: "agente",
-    name: "a.agente",
-    category: "Configuração",
-    usage: "a.agente [modelos|estilo|cooldown|canais|on|off]",
-    example: "a.agente estilo curto",
-    description: "Mostra informações e configura o agente de IA no servidor.",
-    scope: "Servidor e DM",
-    permission: "Gerenciar servidor",
-    aliases: [
-      "agent", "ia", "ai", "botia", "configagente",
-      "agenteconfig", "aiinfo",
-    ],
-  },
-  {
     id: "ajuda",
     name: "a.ajuda",
-    category: "Administração",
+    category: "Informações",
     usage: "a.ajuda [página]",
     example: "a.ajuda 2",
     description: "Lista os comandos do Ace com navegação por página.",
@@ -316,7 +307,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "userinfo",
     name: "a.userinfo",
-    category: "Informações",
+    category: "Utilidades",
     usage: "a.userinfo [usuário]",
     example: "a.userinfo @usuario",
     description: "Mostra informações detalhadas de um usuário.",
@@ -327,7 +318,7 @@ export const ACE_COMMANDS: readonly AceCommand[] = [
   {
     id: "guildinfo",
     name: "a.guildinfo",
-    category: "Informações",
+    category: "Utilidades",
     usage: "a.guildinfo",
     example: "a.guildinfo",
     description: "Mostra informações e contagens do servidor atual.",

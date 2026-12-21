@@ -1,3 +1,4 @@
+import { refreshActivityRoles } from '../src/activity-roles.js';
 import { defineCommand, embed } from 'yuzuha';
 import { brand as palette } from '../src/brand.js';
 import { BETA_VARIABLE, guildBeta, setGuildBetaCache } from '../src/guild-beta.js';
@@ -66,6 +67,7 @@ export default defineCommand({
       await ctx.data.guild.delete(BETA_VARIABLE);
       setGuildBetaCache(guildID, undefined);
     }
+    refreshActivityRoles(guildID);
     await clear();
     const text = next
       ? `Acesso antecipado **ativado** neste servidor.\nRecursos experimentais do canal beta passam a valer aqui primeiro.\nUse \`${p}beta\` de novo para sair.`

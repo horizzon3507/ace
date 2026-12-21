@@ -34,6 +34,7 @@ export type StepToolChoiceContext = {
 };
 
 export type AgentLoopParams = {
+  readonly signal?: AbortSignal;
   readonly report?: (name: string) => Promise<void>;
   readonly pool: AiPool;
   readonly config: AiConfig;
@@ -212,6 +213,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
   const toolHistory = { signature: buildToolCallSignature, succeeded: new Set<string>() };
 
   for (let step = 0; step <= maxToolSteps; step += 1) {
+    params.signal?.throwIfAborted();
     const canUseTools = allowToolsNextStep && step < maxToolSteps;
     const stepTemperature = canUseTools && (step === 0 || forcedCanvasRetry) ? 0.3 : 0.72;
     const currentMaxTokens =
@@ -266,6 +268,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
       throw err;
     }
 
+    params.signal?.throwIfAborted();
     lastModel = result.model;
     lastAccountIndex = result.accountIndex;
     if (result.usage?.promptTokens !== undefined) {
@@ -297,6 +300,7 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
       });
 
       await params.report?.(result.toolCalls[0]!.function.name);
+      params.signal?.throwIfAborted();
       const executed = await executeToolCalls(result.toolCalls, activeToolNames, toolCtx, toolHistory);
       messages.push(...executed.messages);
       if (!executed.timings.length) {

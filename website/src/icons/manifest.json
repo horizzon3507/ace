@@ -1,0 +1,56 @@
+{
+  "name": "@ace/icons",
+  "style": "outline",
+  "framework": "react",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "product",
+      "label": "Produto",
+      "group": "footer",
+      "tags": [
+        "produto",
+        "categorias",
+        "grade",
+        "recursos"
+      ],
+      "component": "ProductIcon"
+    },
+    {
+      "name": "reference",
+      "label": "Referência",
+      "group": "footer",
+      "tags": [
+        "referencia",
+        "documentacao",
+        "livro",
+        "guia"
+      ],
+      "component": "ReferenceIcon"
+    },
+    {
+      "name": "getting-started",
+      "label": "Começar",
+      "group": "footer",
+      "tags": [
+        "comecar",
+        "inicio",
+        "play",
+        "tutorial"
+      ],
+      "component": "GettingStartedIcon"
+    },
+    {
+      "name": "project",
+      "label": "Projeto",
+      "group": "footer",
+      "tags": [
+        "projeto",
+        "codigo",
+        "repositorio",
+        "github"
+      ],
+      "component": "ProjectIcon"
+    }
+  ]
+}

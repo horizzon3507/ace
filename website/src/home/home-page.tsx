@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -11,7 +12,9 @@ import { routeHref } from "@/lib/router";
 import { AceIdleSvg } from "./ace-studio";
 import { ChatDemo } from "./chat-demo";
 import { DitherBand } from "./dither-band";
+import type { FeatureName } from "./feature-scenes";
 import { HalftoneSky } from "./halftone-sky";
+import { HomeHeroRef } from "./home-shell";
 import { useHomeDark } from "./home-theme";
 import { ArrowUpRightIcon } from "./icons";
 import { useReveal } from "./use-reveal";
@@ -53,9 +56,9 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   },
   {
     id: "open-source",
-    question: "Posso ver como o projeto funciona ou contribuir?",
+    question: "Posso ver como o projeto funciona?",
     answer:
-      "Todo o código do Ace está aberto no GitHub sob AGPL-3.0. Você pode explorar, sugerir melhorias ou rodar a sua própria versão seguindo a documentação.",
+      "Todo o código do Ace está aberto no GitHub sob AGPL-3.0. Você pode explorar o código ou rodar a sua própria versão seguindo a documentação.",
   },
 ];
 
@@ -89,10 +92,6 @@ function HeroAce({ awake }: { readonly awake: boolean }) {
       className="hero-ace-wrap"
       aria-hidden="true"
       data-excited={excited ? "true" : "false"}
-      onPointerEnter={(event) => {
-        if (event.pointerType === "touch") return;
-        setBlinkAt(performance.now());
-      }}
       onClick={poke}
     >
       <span className="hero-ace">
@@ -108,11 +107,13 @@ function HeroAce({ awake }: { readonly awake: boolean }) {
 }
 
 function Hero() {
+  const heroRef = useContext(HomeHeroRef);
   const dark = useHomeDark();
   const [awake, setAwake] = useState(false);
 
   return (
     <section
+      ref={heroRef}
       className="hero"
       aria-labelledby="hero-title"
       onPointerEnter={(event) => {
@@ -133,20 +134,19 @@ function Hero() {
       <div className="wrap hero-inner">
         <h1 id="hero-title">
           <span className="hero-line hero-line-one">
-            Um bot leve <HeroAce awake={awake} /> para
+            Leve o seu servidor
           </span>{" "}
-          <span className="hero-line hero-line-two">o seu Fluxer.</span>
+          <span className="hero-line hero-line-two">para as <span className="hero-ending">alturas.<HeroAce awake={awake} /></span></span>
         </h1>
 
         <p className="hero-lede">
-          Moderação, cargos, utilidades e um agente de IA para mencionar no
-          chat. Sem painel separado para configurar.
+          Uma aplicação segura, divertida, intuitiva e agêntica para a sua comunidade!
         </p>
 
         <div className="hero-actions">
           <a
             className="pill pill-solid"
-            href={ACE_META.inviteUrl}
+            href={routeHref("dashboard")}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -162,16 +162,18 @@ function Hero() {
 }
 
 function Band({
+  revealKey,
   variant = "fade-down",
   accent = false,
   compact = false,
 }: {
+  readonly revealKey: string;
   readonly variant?: BandVariant;
   readonly accent?: boolean;
   readonly compact?: boolean;
 }) {
   const dark = useHomeDark();
-  const ref = useReveal<HTMLDivElement>();
+  const ref = useReveal<HTMLDivElement>(revealKey);
 
   return (
     <div
@@ -199,7 +201,7 @@ function ChapterHead({
   readonly lede: ReactNode;
   readonly link: { readonly label: string; readonly href: string };
 }) {
-  const ref = useReveal<HTMLElement>();
+  const ref = useReveal<HTMLElement>(id);
 
   return (
     <header className="chapter-head" ref={ref}>
@@ -218,7 +220,7 @@ function ChapterHead({
 }
 
 function ChatSection() {
-  const demoRef = useReveal<HTMLDivElement>();
+  const demoRef = useReveal<HTMLDivElement>("chat-demo");
 
   return (
     <section
@@ -247,213 +249,41 @@ function ChatSection() {
   );
 }
 
-function FeatureVisual({ children }: { readonly children: ReactNode }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    if (!("IntersectionObserver" in window)) {
-      node.dataset.visible = "true";
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.target instanceof HTMLElement) {
-            entry.target.dataset.visible = entry.isIntersecting ? "true" : "false";
-          }
-        }
-      },
-      { threshold: 0.25 },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div className="feature-visual" data-visible="false" ref={ref}>
-      {children}
-    </div>
-  );
-}
-
-function MentionSpecimen() {
-  return (
-    <div className="specimen specimen-conversation">
-      <div className="spec-line spec-request">
-        <span className="spec-author">Marina</span>
-        <p>
-          <span className="mention">@Ace</span> quanto é 15% de 240?
-        </p>
-      </div>
-      <div className="spec-line spec-reply">
-        <span className="spec-author">Ace</span>
-        <p>15% de 240 é 36.</p>
-      </div>
-    </div>
-  );
-}
-
-function ModerationSpecimen() {
-  return (
-    <div className="specimen specimen-command-demo">
-      <code className="spec-command spec-request">
-        <span className="code-fade">a.</span>timeout @Lucas 10m spam
-      </code>
-      <div className="spec-response spec-reply">
-        <span className="spec-status-mark" aria-hidden="true" />
-        <p>
-          <b>Lucas</b> foi <b>silenciado</b> por <b>10 minutos</b>.
-        </p>
-      </div>
-      <p className="spec-foot spec-detail">Motivo: spam</p>
-    </div>
-  );
-}
-
-function ChartSpecimen() {
-  const bars = [
-    { label: "Hollow Knight", pct: "48%", width: "100%", delay: "chart-delay-1" },
-    { label: "Celeste", pct: "31%", width: "64.6%", delay: "chart-delay-2", soft: true },
-    { label: "Hades", pct: "21%", width: "43.8%", delay: "chart-delay-3", soft: true },
-  ];
-
-  return (
-    <div className="specimen specimen-chart-demo">
-      <code className="spec-command spec-request">
-        <span className="mention">@Ace</span> gráfico dos jogos mais votados
-      </code>
-      <div
-        className="spec-chart spec-reply"
-        role="img"
-        aria-label="Gráfico de jogos mais votados: Hollow Knight 48%, Celeste 31%, Hades 21%."
-      >
-        {bars.map((bar) => (
-          <div className="bar-row" key={bar.label}>
-            <span className="bar-label">{bar.label}</span>
-            <span className="bar-track">
-              <span
-                className={`bar-fill${bar.soft ? " soft" : ""} ${bar.delay}`}
-                style={{ width: bar.width }}
-              />
-            </span>
-            <span className="bar-pct">{bar.pct}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function RolesSpecimen() {
-  return (
-    <div className="specimen specimen-roles">
-      <code className="spec-command spec-request">
-        <span className="code-fade">a.</span>novato @Novato 24h user
-      </code>
-      <div className="role-flow spec-reply" role="group" aria-label="Cargo temporário entregue na entrada e removido depois de 24 horas">
-        <span className="role-chip role-chip-start">@Novato</span>
-        <span className="role-event role-add">
-          entrega
-          <small>ao entrar</small>
-        </span>
-        <span className="role-duration">24h</span>
-        <span className="role-event role-remove">
-          remove
-          <small>sozinho</small>
-        </span>
-      </div>
-      <p className="spec-foot role-note">
-        Para cargo permanente, <code>a.autorole user @Membro</code> fica ativo até alguém desligar.
-      </p>
-    </div>
-  );
-}
-
-function EmojiSpecimen() {
-  return (
-    <div className="specimen specimen-emojis">
-      <code className="spec-command spec-request">
-        <span className="code-fade">a.</span>emojidump
-      </code>
-      <div className="file-card spec-reply">
-        <span className="file-kind">zip</span>
-        <span className="file-copy">
-          <b>emojis-servidor.zip</b>
-          <small>todos os emojis do servidor</small>
-        </span>
-      </div>
-      <p className="spec-foot">
-        <code>a.stickerdump</code> faz o mesmo com stickers em <code>stickers-servidor.zip</code>.
-      </p>
-    </div>
-  );
-}
-
-function OssSpecimen() {
-  return (
-    <div className="specimen specimen-oss">
-      <code className="spec-command spec-request">
-        <span className="code-fade">a.</span>changelog 1.0-alpha
-      </code>
-      <div className="release-card spec-reply">
-        <span className="release-card-title">1.0-alpha · 19/12/2026</span>
-        <p>
-          Primeira prévia da 1.0: agente de IA por menção, acesso antecipado por servidor, cargos por reação e logs.
-        </p>
-      </div>
-      <div className="oss-meta">
-        <span className="oss-mark">AGPL-3.0</span>
-        <span className="oss-repo">github.com/horizzon3507/ace</span>
-      </div>
-    </div>
-  );
-}
-
 const FEATURES: readonly {
-  readonly tag: string;
+  readonly image: FeatureName;
   readonly title: string;
   readonly body: string;
-  readonly Visual: () => ReactNode;
   readonly link?: { readonly label: string; readonly href: string };
 }[] = [
   {
-    tag: "IA",
-    title: "Conversa com contexto.",
-    body: "Menção, resposta ou DM. Ele entende pedidos rápidos, faz contas e devolve a resposta ali mesmo.",
-    Visual: MentionSpecimen,
+    image: "chat",
+    title: "Agente de IA",
+    body: "Mencione o Ace no chat ou mande uma DM. Ele usa o contexto da conversa para responder.",
   },
   {
-    tag: "Moderação",
-    title: "Moderação no comando.",
-    body: "Timeout com duração e motivo registrados na resposta. Sem caçar botão em painel.",
-    Visual: ModerationSpecimen,
+    image: "moderation",
+    title: "Moderação",
+    body: "Silencie um membro por tempo determinado. O Ace confirma a duração e o motivo no chat.",
   },
   {
-    tag: "Gráficos",
-    title: "Resposta que vira imagem.",
-    body: "Peça um gráfico com valores reais da conversa e receba a imagem pronta no Fluxer.",
-    Visual: ChartSpecimen,
+    image: "charts",
+    title: "Gráficos",
+    body: "Peça um gráfico com os números da conversa e receba a imagem no próprio canal.",
   },
   {
-    tag: "Cargos",
-    title: "Cargos no automático.",
-    body: "a.novato entrega um cargo temporário que sai sozinho. Para cargos permanentes de entrada, use a.autorole.",
-    Visual: RolesSpecimen,
+    image: "roles",
+    title: "Cargos automáticos",
+    body: "Defina um cargo para quem entrar no servidor e escolha por quanto tempo ele vale.",
   },
   {
-    tag: "Emojis",
-    title: "Emojis sem bagunça.",
-    body: "a.emojidump empacota emojis e a.stickerdump empacota stickers, cada um em seu zip.",
-    Visual: EmojiSpecimen,
+    image: "emoji",
+    title: "Emojis e stickers",
+    body: "Baixe os emojis ou stickers do servidor em ZIP com a.emojidump ou a.stickerdump.",
   },
   {
-    tag: "Código aberto",
-    title: "Sem caixa-preta.",
-    body: "Todo o projeto no GitHub, sob AGPL-3.0, com documentação para rodar a sua instância.",
-    Visual: OssSpecimen,
+    image: "code",
+    title: "Código aberto",
+    body: "Consulte o código do Ace e o guia para rodar sua própria instância sob a licença AGPL-3.0.",
     link: { label: "Ver no GitHub", href: ACE_META.repoUrl },
   },
 ];
@@ -461,15 +291,67 @@ const FEATURES: readonly {
 type Feature = (typeof FEATURES)[number];
 
 function FeatureCell({ feature }: { readonly feature: Feature }) {
-  const ref = useReveal<HTMLElement>();
-  const Visual = feature.Visual;
+  const ref = useReveal<HTMLElement>(feature.image);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const node = canvas.current;
+    if (!node || !window.IntersectionObserver || ref.current?.dataset.reveal === "seen") return;
+    const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    const image = node.nextElementSibling;
+    if (!(image instanceof HTMLImageElement)) return;
+    let dispose: (() => void) | undefined;
+    let active = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      void Promise.all([import("./feature-motion"), image.decode()]).then(([{ playFeature }]) => {
+        if (active && motion.matches && !dispose && ref.current?.dataset.reveal !== "seen") {
+          dispose = playFeature(node, feature.image, image);
+        }
+      }).catch(() => {
+        // @preserve Keep the WebP illustration if the optional 3D chunk is unavailable.
+      }).finally(() => {
+        delete node.dataset.loading;
+      });
+    }, { rootMargin: "360px 0px" });
+    const sync = () => {
+      if (motion.matches && ref.current?.dataset.reveal !== "seen") {
+        node.dataset.loading = "true";
+        observer.observe(node);
+      } else {
+        delete node.dataset.loading;
+        observer.disconnect();
+        dispose?.();
+        dispose = undefined;
+      }
+    };
+    sync();
+    motion.addEventListener("change", sync);
+    return () => {
+      active = false;
+      delete node.dataset.loading;
+      observer.disconnect();
+      motion.removeEventListener("change", sync);
+      dispose?.();
+    };
+  }, [feature.image, ref]);
 
   return (
     <article className="feature-cell" ref={ref}>
-      <FeatureVisual>
-        <Visual />
-      </FeatureVisual>
-      <span className="feature-tag">{feature.tag}</span>
+      <div className="feature-visual">
+        <canvas ref={canvas} width={512} height={512} aria-hidden="true" />
+        <img
+          src={`/assets/features/${feature.image}.webp`}
+          alt=""
+          width={512}
+          height={512}
+          loading="lazy"
+          decoding="async"
+        />
+        {feature.image === "chat" && (
+          <img className="feature-spark" src="/assets/features/chat.webp" alt="" width={512} height={512} loading="lazy" />
+        )}
+      </div>
       <h3 className="feature-cell-title">{feature.title}</h3>
       <p className="feature-cell-body">{feature.body}</p>
       {feature.link && (
@@ -515,8 +397,8 @@ function Features() {
 
 function Questions() {
   const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0]!.id);
-  const releaseRef = useReveal<HTMLDivElement>();
-  const faqRef = useReveal<HTMLDivElement>();
+  const releaseRef = useReveal<HTMLDivElement>("releases");
+  const faqRef = useReveal<HTMLDivElement>("faq");
 
   return (
     <section
@@ -611,7 +493,7 @@ function Questions() {
 
 function FinalCta() {
   const dark = useHomeDark();
-  const ref = useReveal<HTMLElement>();
+  const ref = useReveal<HTMLElement>("cta");
 
   return (
     <section className="cta-band" aria-labelledby="cta-title" ref={ref}>
@@ -622,13 +504,13 @@ function FinalCta() {
       <div className="wrap cta-inner">
         <h2 id="cta-title">Coloque o Ace no seu servidor.</h2>
         <p>
-          Entra no servidor em segundos. Gratuito, aberto e pronto para
-          responder no chat.
+          Entra no servidor em segundos. Seguro, intuitivo, divertido e
+          agêntico!
         </p>
         <div className="cta-actions">
           <a
             className="pill pill-solid"
-            href={ACE_META.inviteUrl}
+            href={routeHref("dashboard")}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -662,9 +544,9 @@ export function HomePage({ anchor = "" }: { readonly anchor?: string }) {
       <Hero />
       <div className="rails">
         <ChatSection />
-        <Band variant="ridge" compact />
+        <Band revealKey="band-features" variant="ridge" compact />
         <Features />
-        <Band variant="ridge" compact />
+        <Band revealKey="band-questions" variant="ridge" compact />
         <Questions />
       </div>
       <FinalCta />

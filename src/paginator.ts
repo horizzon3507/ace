@@ -11,9 +11,9 @@ const DEFAULT_RIGHT_TAG = '<:arrowrightfill:1566639126151700482>';
 const DEFAULT_HOME_TAG = '<:home4fill:1570905409848344576>';
 const NAMES = [LEFT, RIGHT, HOME];
 const WANTED_NAMES = new Set(NAMES);
-const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 5 * 60_000;
 
-export type PaginatorOptions = { timeoutMs?: number; startPage?: number };
+export type PaginatorOptions = { timeoutMs?: number; startPage?: number; showHome?: boolean };
 
 const safe = <T>(fn: () => Promise<T>): Promise<T | null> => Promise.resolve().then(fn).catch(() => null);
 
@@ -25,25 +25,27 @@ const DEFAULT_BUTTONS: Record<string, Button> = Object.freeze({
   [HOME]: Object.freeze({ name: HOME, tag: DEFAULT_HOME_TAG }),
 });
 
-function buttons(ctx: AceContext): Record<string, Button> {
+function buttons(ctx: AceContext, showHome: boolean): Record<string, Button> {
   const leftTag = ctx.emoji.arrowLeft ?? DEFAULT_LEFT_TAG;
   const rightTag = ctx.emoji.arrowRight ?? DEFAULT_RIGHT_TAG;
   const homeTag = ctx.emoji.home ?? DEFAULT_HOME_TAG;
-  if (leftTag === DEFAULT_LEFT_TAG && rightTag === DEFAULT_RIGHT_TAG && homeTag === DEFAULT_HOME_TAG) {
+  if (showHome && leftTag === DEFAULT_LEFT_TAG && rightTag === DEFAULT_RIGHT_TAG && homeTag === DEFAULT_HOME_TAG) {
     return DEFAULT_BUTTONS;
   }
-  return {
+  const all: Record<string, Button> = {
     [LEFT]: { name: LEFT, tag: leftTag },
     [RIGHT]: { name: RIGHT, tag: rightTag },
-    [HOME]: { name: HOME, tag: homeTag },
   };
+  if (showHome) all[HOME] = { name: HOME, tag: homeTag };
+  return all;
 }
 
 function barFor(page: number, total: number, all: Record<string, Button>): Button[] {
   const bar: Button[] = [];
   if (page > 0) bar.push(all[LEFT]!);
   if (page < total - 1) bar.push(all[RIGHT]!);
-  bar.push(all[HOME]!);
+  const home = all[HOME];
+  if (home) bar.push(home);
   return bar;
 }
 
@@ -83,7 +85,7 @@ function toBuilder(e: Embed): EmbedBuilder {
 type Ops = {
   react(tag: string): Promise<unknown>;
   edit(page: Embed): Promise<unknown>;
-  removeVote(tag: string, userID: string): Promise<unknown>;
+  removeReaction(tag: string, userID?: string): Promise<unknown>;
   wipe(): Promise<unknown>;
 };
 
@@ -91,7 +93,7 @@ type Ops = {
 const nativeOps = (msg: Message): Ops => ({
   react: (tag) => msg.react(tag),
   edit: (page) => msg.edit({ embeds: [toBuilder(page)] }),
-  removeVote: (tag, userID) => msg.removeReaction(tag, userID),
+  removeReaction: (tag, userID) => msg.removeReaction(tag, userID),
   wipe: () => msg.removeAllReactions(),
 });
 
@@ -107,7 +109,7 @@ async function makeOps(ctx: AceContext, id: string): Promise<Ops> {
     return {
       react: (tag: string) => ctx.react(tag, id),
       edit: (page: Embed) => ctx.edit(id, { embeds: [page] }),
-      removeVote: (tag: string, userID: string) =>
+      removeReaction: (tag, userID) =>
         ctx.resources.messages.removeReaction(ctx.channelID, id, tag, userID),
       wipe: () => ctx.resources.messages.clearReactions(ctx.channelID, id),
     };
@@ -168,7 +170,7 @@ async function place(ops: Ops, bar: Button[]): Promise<void> {
   for (const button of bar) await safe(() => ops.react(button.tag));
 }
 
-export async function startPaginator(ctx: AceContext, pages: readonly Embed[], { timeoutMs = DEFAULT_TIMEOUT_MS, startPage = 0 }: PaginatorOptions = {}): Promise<void> {
+export async function startPaginator(ctx: AceContext, pages: readonly Embed[], { timeoutMs = DEFAULT_TIMEOUT_MS, startPage = 0, showHome = true }: PaginatorOptions = {}): Promise<void> {
   if (pages.length === 0) return;
   const start = Number.isInteger(startPage) ? Math.min(Math.max(startPage, 0), pages.length - 1) : 0;
   const raw = ctx.message?.raw;
@@ -180,7 +182,7 @@ export async function startPaginator(ctx: AceContext, pages: readonly Embed[], {
     if (!sent) await ctx.reply({ embeds: [pages[start]] });
     return;
   }
-  const all = buttons(ctx);
+  const all = buttons(ctx, showHome);
   const bar = barFor(start, pages.length, all);
   if (sent) {
     const ops = nativeOps(sent);
@@ -213,32 +215,38 @@ async function watch(
       if (!vote) break;
       const clicked = all[vote.emoji];
       if (!clicked) continue;
-      const target = clicked.name === LEFT ? Math.max(0, page - 1)
-        : clicked.name === RIGHT ? Math.min(pages.length - 1, page + 1)
-        : 0;
-      const userID = vote.userID;
-      if (target === page) {
-        tail = tail.then(() => safe(() => ops.removeVote(clicked.tag, userID)));
-        continue;
-      }
-      const embed = pages[target];
-      const nextBar = barFor(target, pages.length, all);
-      const unchanged = sameBar(currentBar, nextBar);
-      page = target;
-      currentBar = nextBar;
       tail = tail.then(async () => {
-        if (unchanged) {
-          for (const result of await Promise.allSettled([
-            ops.edit(embed),
-            ops.removeVote(clicked.tag, userID),
-          ])) {
-            if (result.status === 'rejected') warn(result.reason);
-          }
+        const target = clicked.name === LEFT ? Math.max(0, page - 1)
+          : clicked.name === RIGHT ? Math.min(pages.length - 1, page + 1)
+          : 0;
+        if (target === page) {
+          await safe(() => ops.removeReaction(clicked.tag, vote.userID));
           return;
         }
-        const [editResult] = await Promise.allSettled([ops.edit(embed), ops.wipe()]);
-        await place(ops, nextBar);
-        if (editResult?.status === 'rejected') warn(editResult.reason);
+        const nextBar = barFor(target, pages.length, all);
+        if (sameBar(currentBar, nextBar)) {
+          const [editResult, removeResult] = await Promise.allSettled([
+            ops.edit(pages[target]),
+            ops.removeReaction(clicked.tag, vote.userID),
+          ]);
+          if (editResult?.status === 'rejected') {
+            warn(editResult.reason);
+            return;
+          }
+          if (removeResult?.status === 'rejected') warn(removeResult.reason);
+        } else {
+          try {
+            await ops.edit(pages[target]);
+          } catch (error) {
+            warn(error);
+            await safe(() => ops.removeReaction(clicked.tag, vote.userID));
+            return;
+          }
+          await safe(() => ops.wipe());
+          await place(ops, nextBar);
+        }
+        page = target;
+        currentBar = nextBar;
       });
     }
   } finally {

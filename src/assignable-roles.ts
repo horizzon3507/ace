@@ -4,7 +4,7 @@ const ADMIN = 0x8n;
 
 type MemberRef = { roles: string[]; permissions: string };
 
-function topOf(
+export function topOf(
   roles: readonly { id: string; position: number }[],
   member: MemberRef,
   ownerID: string,

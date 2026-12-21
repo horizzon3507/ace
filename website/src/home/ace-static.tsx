@@ -1,3 +1,4 @@
+import { BLINK_MS, blinkWeight } from "./ace-blink";
 import { useEffect, useState } from "react";
 import { aceBrandHex } from "@/brand/ace-brand";
 import { aceStaticEyePaths } from "./ace-eyes";
@@ -19,13 +20,13 @@ export function AceStaticSvg({
   const [blink, setBlink] = useState(0);
 
   useEffect(() => {
-    if (!blinkAt) return;
+    if (!blinkAt || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const tick = (now: number) => {
-      const weight = Math.max(0, 1 - (now - blinkAt) / 220);
-      setBlink(weight);
-      if (weight > 0) scheduleAnimation(tick, 1000 / 12);
+      const elapsed = now - blinkAt;
+      setBlink(blinkWeight(elapsed));
+      if (elapsed < BLINK_MS) scheduleAnimation(tick);
     };
-    tick(performance.now());
+    scheduleAnimation(tick);
     return () => cancelAnimation(tick);
   }, [blinkAt]);
 

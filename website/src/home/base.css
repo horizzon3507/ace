@@ -175,6 +175,25 @@ html:has(.ace-home.docs-shell) {
   outline: none;
 }
 
+.ace-home > main#conteudo {
+  margin: 72px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  overflow: clip;
+}
+
+.ace-home.docs-shell > main#conteudo {
+  margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .ace-home > main#conteudo {
+    margin-inline: 12px;
+    margin-bottom: 16px;
+    border-radius: 16px;
+  }
+}
+
 .ace-home ::selection {
   background: var(--accent);
   color: var(--on-accent);

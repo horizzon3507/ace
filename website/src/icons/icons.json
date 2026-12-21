@@ -1,0 +1,62 @@
+{
+  "package": {
+    "name": "@ace/icons",
+    "version": "1.0.0"
+  },
+  "framework": "react",
+  "style": "./icon-style.json",
+  "icons": [
+    {
+      "name": "product",
+      "label": "Produto",
+      "group": "footer",
+      "tags": ["produto", "categorias", "grade", "recursos"],
+      "shapes": [
+        { "tone": "line", "type": "rect", "x": 3, "y": 3, "width": 7, "height": 7, "rx": 2.2 },
+        { "tone": "line", "type": "rect", "x": 14, "y": 3, "width": 7, "height": 7, "rx": 2.2 },
+        { "tone": "line", "type": "rect", "x": 3, "y": 14, "width": 7, "height": 7, "rx": 2.2 },
+        { "tone": "line", "type": "rect", "x": 14, "y": 14, "width": 7, "height": 7, "rx": 2.2 }
+      ]
+    },
+    {
+      "name": "reference",
+      "label": "Referência",
+      "group": "footer",
+      "tags": ["referencia", "documentacao", "livro", "guia"],
+      "shapes": [
+        {
+          "tone": "line",
+          "type": "path",
+          "d": "M12 7.5C10.2 6.3 7.3 6 3.5 6.5V18.5C7.3 18 10.2 18.2 12 19.5"
+        },
+        {
+          "tone": "line",
+          "type": "path",
+          "d": "M12 7.5C13.8 6.3 16.7 6 20.5 6.5V18.5C16.7 18 13.8 18.2 12 19.5"
+        },
+        { "tone": "line", "type": "path", "d": "M12 7.5V19.5" }
+      ]
+    },
+    {
+      "name": "getting-started",
+      "label": "Começar",
+      "group": "footer",
+      "tags": ["comecar", "inicio", "play", "tutorial"],
+      "shapes": [
+        { "tone": "line", "type": "circle", "cx": 12, "cy": 12, "r": 9 },
+        { "tone": "line", "type": "path", "d": "M10.2 8.6L15.8 12L10.2 15.4Z" }
+      ]
+    },
+    {
+      "name": "project",
+      "label": "Projeto",
+      "group": "footer",
+      "tags": ["projeto", "codigo", "repositorio", "github"],
+      "shapes": [
+        { "tone": "line", "type": "path", "d": "M9 7L4.5 12L9 17" },
+        { "tone": "line", "type": "path", "d": "M15 7L19.5 12L15 17" },
+        { "tone": "line", "type": "path", "d": "M13.5 5.5L10.5 18.5" }
+      ]
+    }
+  ]
+}

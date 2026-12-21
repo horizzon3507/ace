@@ -1,4 +1,5 @@
 import { embed, type Embed } from 'yuzuha';
+import { isTicketChannel } from './tickets.js';
 import { brand } from './brand.js';
 import { emoji } from './emoji.js';
 import {
@@ -73,12 +74,12 @@ type AuditActionMeta = {
 };
 
 const ACTION_META: Readonly<Record<number, AuditActionMeta>> = Object.freeze({
-  10: { title: 'Canal criado', icon: 'hashtag', color: brand.online, category: 'server' },
-  11: { title: 'Canal atualizado', icon: 'hashtag', color: brand.primary, category: 'server' },
-  12: { title: 'Canal removido', icon: 'hashtag', color: brand.error, category: 'server' },
-  13: { title: 'Permissão de canal criada', icon: 'lock', color: brand.online, category: 'server' },
-  14: { title: 'Permissão de canal atualizada', icon: 'lock', color: brand.primary, category: 'server' },
-  15: { title: 'Permissão de canal removida', icon: 'unlock', color: brand.error, category: 'server' },
+  10: { title: 'Canal criado', icon: 'hashtag', color: brand.online, category: 'channels' },
+  11: { title: 'Canal atualizado', icon: 'hashtag', color: brand.primary, category: 'channels' },
+  12: { title: 'Canal removido', icon: 'hashtag', color: brand.error, category: 'channels' },
+  13: { title: 'Permissão de canal criada', icon: 'lock', color: brand.online, category: 'permissions' },
+  14: { title: 'Permissão de canal atualizada', icon: 'lock', color: brand.primary, category: 'permissions' },
+  15: { title: 'Permissão de canal removida', icon: 'unlock', color: brand.error, category: 'permissions' },
   20: { title: 'Membro expulso', icon: 'kick', color: brand.error, category: 'moderation' },
   21: { title: 'Membros inativos removidos', icon: 'purge', color: brand.canary, category: 'moderation' },
   22: { title: 'Membro banido', icon: 'ban', color: brand.error, category: 'moderation' },
@@ -88,18 +89,20 @@ const ACTION_META: Readonly<Record<number, AuditActionMeta>> = Object.freeze({
   26: { title: 'Membros movidos em canal de voz', icon: 'links', color: brand.primary, category: 'moderation' },
   27: { title: 'Membros desconectados de canal de voz', icon: 'volumeMute', color: brand.canary, category: 'moderation' },
   28: { title: 'Bot adicionado', icon: 'loginBox', color: brand.online, category: 'moderation' },
-  30: { title: 'Cargo criado', icon: 'priceTag', color: brand.online, category: 'server' },
-  31: { title: 'Cargo atualizado', icon: 'priceTag', color: brand.primary, category: 'server' },
-  32: { title: 'Cargo removido', icon: 'priceTag', color: brand.error, category: 'server' },
-  41: { title: 'Convite atualizado', icon: 'links', color: brand.primary, category: 'server' },
-  50: { title: 'Webhook criado', icon: 'settings', color: brand.online, category: 'server' },
-  51: { title: 'Webhook atualizado', icon: 'settings', color: brand.primary, category: 'server' },
-  52: { title: 'Webhook removido', icon: 'settings', color: brand.error, category: 'server' },
+  30: { title: 'Cargo criado', icon: 'priceTag', color: brand.online, category: 'roles' },
+  31: { title: 'Cargo atualizado', icon: 'priceTag', color: brand.primary, category: 'roles' },
+  32: { title: 'Cargo removido', icon: 'priceTag', color: brand.error, category: 'roles' },
+  41: { title: 'Convite atualizado', icon: 'links', color: brand.primary, category: 'invites' },
+  50: { title: 'Webhook criado', icon: 'settings', color: brand.online, category: 'webhooks' },
+  51: { title: 'Webhook atualizado', icon: 'settings', color: brand.primary, category: 'webhooks' },
+  52: { title: 'Webhook removido', icon: 'settings', color: brand.error, category: 'webhooks' },
+  72: { title: 'Mensagem excluída pela moderação', icon: 'purge', color: brand.error, category: 'deletions' },
+  73: { title: 'Exclusão em massa pela moderação', icon: 'purge', color: brand.error, category: 'deletions' },
   74: { title: 'Mensagem fixada', icon: 'stickyNote', color: brand.primary, category: 'messages' },
   75: { title: 'Mensagem desafixada', icon: 'stickyNote', color: brand.canary, category: 'messages' },
-  110: { title: 'Thread criada', icon: 'chatThread', color: brand.online, category: 'server' },
-  111: { title: 'Thread atualizada', icon: 'chatThread', color: brand.primary, category: 'server' },
-  112: { title: 'Thread removida', icon: 'chatThread', color: brand.error, category: 'server' },
+  110: { title: 'Thread criada', icon: 'chatThread', color: brand.online, category: 'channels' },
+  111: { title: 'Thread atualizada', icon: 'chatThread', color: brand.primary, category: 'channels' },
+  112: { title: 'Thread removida', icon: 'chatThread', color: brand.error, category: 'channels' },
 });
 
 const FUSION_KIND: Readonly<Record<number, string>> = {
@@ -361,7 +364,11 @@ function renderOptionLines(actionType: number, options: Record<string, unknown> 
     if (members) lines.push(`${emoji.dot} **Membros**: ${sanitizeText(members)}`);
     return lines;
   }
-  if (actionType === 74 || actionType === 75) {
+  if (actionType === 72 || actionType === 73) {
+    const count = optionValue(options, 'count', 'message_count', 'messageCount');
+    if (count) lines.push(`${emoji.dot} **Mensagens excluídas**: ${sanitizeText(count)}`);
+  }
+  if (actionType >= 72 && actionType <= 75) {
     const channelId = optionValue(options, 'channel_id', 'channelId');
     if (channelId) lines.push(`${emoji.dot} **Canal**: ${formatMentionId(channelId, 'channel')}`);
     const messageId = optionValue(options, 'message_id', 'messageId');
@@ -457,7 +464,10 @@ export async function handleAuditLogEntry(
 
   const kind = FUSION_KIND[actionType];
   const byChannel = kind === 'pin:update' || kind === 'webhook:update';
-  const channelId = byChannel ? deriveChannelId(entry) : undefined;
+  const channelId = byChannel || meta.category === 'deletions'
+    ? deriveChannelId(entry) ?? (actionType === 73 ? entry.targetId : undefined)
+    : undefined;
+  if (meta.category === 'deletions' && (!channelId || await isTicketChannel(guildId, channelId))) return false;
   const targetId = byChannel ? channelId : entry.targetId;
   const key = kind && targetId ? fusionKey(kind, guildId, targetId) : undefined;
   const leaveKey = actionType === 22 && targetId ? fusionKey('leave', guildId, targetId) : undefined;

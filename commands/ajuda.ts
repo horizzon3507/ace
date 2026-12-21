@@ -2,29 +2,30 @@ import { defineCommand, embed, type Embed } from 'yuzuha';
 import type { emoji as catalog } from '../src/emoji.js';
 import { guildPrefix } from '../src/guild-prefix.js';
 import { brand, prefix, startPaginator } from '../src/live.js';
-import { version } from '../src/version.js';
-import { formatUptime } from './uptime.js';
+import { formatVersion, version } from '../src/version.js';
 
 type EmojiKey = keyof typeof catalog;
 type Category = { icon: EmojiKey; label: string; commands: readonly string[] };
 
 const categories: readonly Category[] = Object.freeze([
   Object.freeze({ icon: 'ban', label: 'Moderação', commands: Object.freeze(['kick', 'ban', 'softban', 'lock', 'unlock', 'clear', 'purge', 'timeout', 'unban']) }),
-  Object.freeze({ icon: 'settings', label: 'Administração', commands: Object.freeze(['cargo', 'canal', 'servidor', 'reactionrole', 'beta', 'ajuda', 'logs', 'novato']) }),
-  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ping', 'uptime', 'changelog', 'agente', 'setprefix', 'userinfo', 'guildinfo', 'autorole']) }),
-  Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump']) }),
+  Object.freeze({ icon: 'settings', label: 'Servidor', commands: Object.freeze(['cargo', 'canal', 'servidor', 'private', 'unprivate', 'description']) }),
+  Object.freeze({ icon: 'shield', label: 'Configuração', commands: Object.freeze(['setprefix', 'novato', 'beta', 'agente']) }),
+  Object.freeze({ icon: 'information', label: 'Informações', commands: Object.freeze(['ping', 'uptime', 'changelog', 'ajuda']) }),
+  Object.freeze({ icon: 'globe', label: 'Utilidades', commands: Object.freeze(['avatar', 'userbanner', 'guildicon', 'guildbanner', 'emojilist', 'emojidump', 'stickerdump', 'userinfo', 'guildinfo']) }),
 ]);
 
 const PAGE_NUMBER_RE = /^\d+$/;
 
 const commandIcons: Readonly<Record<string, EmojiKey>> = Object.freeze({
-  ajuda: 'information', ping: 'globe', uptime: 'time', changelog: 'stickyNote', agente: 'sparkling', setprefix: 'settings',
+  ajuda: 'information', ping: 'globe', uptime: 'time', changelog: 'stickyNote', setprefix: 'settings',
   userinfo: 'accountCircle', guildinfo: 'idCard',
   avatar: 'accountBox', userbanner: 'stickyNote', guildicon: 'medal', guildbanner: 'shining',
   emojilist: 'sparkling', emojidump: 'sparkling', stickerdump: 'sparkling',
   kick: 'kick', ban: 'ban', softban: 'ban', lock: 'lock', unlock: 'unlock',
-  clear: 'purge', purge: 'purge', timeout: 'time', unban: 'unban', autorole: 'team', novato: 'userHeart', logs: 'shield',
-  cargo: 'priceTag', canal: 'hashtag', servidor: 'settings', reactionrole: 'team', beta: 'sparkling',
+  clear: 'purge', purge: 'purge', timeout: 'time', unban: 'unban', novato: 'userHeart',
+  cargo: 'priceTag', canal: 'hashtag', servidor: 'settings', beta: 'sparkling', agente: 'settings',
+  private: 'lock', unprivate: 'unlock', description: 'stickyNote',
 });
 
 
@@ -85,15 +86,13 @@ export default defineCommand({
     const home = embed({
       color: brand.primary,
       title: `${ctx.emoji.home} Ace`,
-      description: [
-        'Heey! Eu sou o **Ace**! Eu seguro a **moderação** com kicks, bans, timeouts e limpeza de mensagens, te conto tudo sobre **usuários** e este **servidor**, busco artes como **avatares** e **banners** e listo e empacoto os **emojis** e **stickers** daqui...',
-        '',
-        `${ctx.emoji.dot} Prefixo: \`${p}\``,
-        `${ctx.emoji.dot} Comandos: **${commandCount}**`,
-        `${ctx.emoji.dot} Versão: \`${version}\``,
-        `${ctx.emoji.dot} Acordado: há ${formatUptime(process.uptime())}`,
-        `${ctx.emoji.dot} Detentor: <@1473035660161241245>`,
-      ].join('\n'),
+      description: 'Heey, eu me chamo Ace! Eu possuo diversas categorias, mas meu diferencial é minhas **capacidades agênticas** de poder mexer no seu servidor com **inteligência artificial** e meu incrível sistema de moderação.',
+      fields: [
+        { name: 'Prefixo', value: p, inline: true },
+        { name: 'Comandos', value: String(commandCount), inline: true },
+        { name: 'Versão', value: formatVersion(version), inline: true },
+        { name: 'Sistemas', value: 'Métricas, logs, convite do Ace, agente do servidor, cargos por reação, cargos por atividade, tickets e autorole estão disponíveis apenas no [dashboard](https://tryace.site/#/dashboard).' },
+      ],
       footer: { text: `Página 1 de ${total} — Sobre mim` },
     });
     const embeds: Embed[] = [
@@ -105,6 +104,6 @@ export default defineCommand({
         footer: { text: `Página ${i + 2} de ${total} — Confira meus comandos` },
       })),
     ];
-    await startPaginator(ctx, embeds, { startPage });
+    await startPaginator(ctx, embeds, { startPage, showHome: false });
   },
 });

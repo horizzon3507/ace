@@ -18,6 +18,7 @@ test("route parsing canonicalizes pages, docs, aliases, and home anchors", () =>
 test("route parsing survives malformed escapes and extra segments", () => {
   assert.equal(parseRoute("#/docs/%E0%A4%A").docSlug, "%e0%a4%a");
   assert.equal(parseRoute("#/docs/inicio/ignored").docSlug, "inicio");
+  assert.equal(parseRoute("#/docs/privacidade").docSlug, "termos");
   assert.equal(parseRoute("#/unknown/path").page, "home");
 });
 

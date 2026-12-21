@@ -1,3 +1,6 @@
+import { metricsConfig } from '../guild-metrics.js';
+import { metricsOff } from '../metrics-model.js';
+import { activityConfig } from '../activity-roles.js';
 import type { Payload } from 'yuzuha';
 import { aiProviderNames, loadAiConfig, summarizeAiProviders } from '../ai/config.js';
 import { readGuildMemos } from '../ai/memory.js';
@@ -212,10 +215,12 @@ export async function sendTestLogMessage(
 }
 
 export async function readGuildConfigPayload(guildId: string) {
-  const [prefixValue, ai, autorole, newbie, logs, reactionRoles, pendingExpirations, guildMemos] = await Promise.all([
+  const [prefixValue, ai, autorole, activityRoles, metrics, newbie, logs, reactionRoles, pendingExpirations, guildMemos] = await Promise.all([
     guildPrefix(guildId),
     guildAiConfig(guildId),
     guildAutorole(guildId),
+    activityConfig.read(guildId),
+    metricsConfig.read(guildId),
     guildNewbieRole(guildId),
     guildLogsConfig(guildId),
     guildReactionRoles(guildId),
@@ -227,6 +232,8 @@ export async function readGuildConfigPayload(guildId: string) {
     prefix: prefixValue ?? prefix(),
     ai: ai ?? {},
     autorole: autorole ?? {},
+    metrics: metrics ?? metricsOff,
+    activityRoles: activityRoles ?? [],
     newbie: newbie ?? null,
     logs: logs ?? null,
     reactionRoles: reactionRoles ?? { messages: {} },

@@ -352,3 +352,63 @@
   .ace-btn, .ace-chip, .ace-switch, .ace-switch-thumb, .ace-input, .ace-chip-check,
   .ace-accordion-chevron, .ace-accordion-content, .ace-segmented-item { transition-duration: 0ms; }
 }
+
+.ace-number { position: relative; min-width: 0; }
+.ace-number .ace-input {
+  appearance: textfield;
+  padding-inline-end: 84px;
+  font-variant-numeric: tabular-nums;
+}
+.ace-number input::-webkit-inner-spin-button,
+.ace-number input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.ace-number-actions {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-end: 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.ace-number-actions::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  order: 1;
+}
+.ace-number-actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius-field) - 3px);
+  background: transparent;
+  color: var(--fg);
+  font: inherit; font-size: 18px; line-height: 1;
+  cursor: pointer;
+}
+.ace-number-actions button:last-child { order: 2; }
+.ace-number-actions button:hover:enabled { background: var(--surface-2); color: var(--accent); }
+.ace-number-actions button:active:enabled { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ace-number-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ace-number-actions button:disabled { opacity: .38; cursor: not-allowed; }
+
+:is(.ace-btn, .ace-chip, .ace-switch, .ace-accordion-trigger, .ace-segmented-item, .ace-number-actions button) {
+  touch-action: manipulation;
+  user-select: none;
+}
+button.ace-switch { touch-action: pan-y pinch-zoom; }
+.ace-number-actions button { -webkit-touch-callout: none; }
+:is(.ace-btn, .ace-chip, .ace-switch, .ace-accordion-trigger):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .ace-input:focus-visible, .ace-segmented-item:has(input:focus-visible) { outline: 2px solid Highlight; }
+  .ace-switch[aria-checked="true"], .ace-chip[aria-pressed="true"], .ace-segmented-item[data-checked] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

@@ -1,3 +1,4 @@
+import { BLINK_MS, blinkWeight } from "./ace-blink";
 import { useEffect, useId, useRef, useState } from "react";
 import { aceBrandHex } from "@/brand/ace-brand";
 import { cancelAnimation, scheduleAnimation } from "./animation-scheduler";
@@ -259,12 +260,14 @@ export function AceStudioSvg({
   });
   const gazeRef = useRef(gaze);
   const modeRef = useRef(gazeMode);
-  const propsRef = useRef({ expression, color, pose, blink, breathe, blinkAt, blinkHeld, gesture, lookSpeed, state, still });
+  const [hoverAt, setHoverAt] = useState(0);
+  const latestBlink = Math.max(blinkAt, hoverAt);
+  const propsRef = useRef({ expression, color, pose, blink, breathe, blinkAt: latestBlink, blinkHeld, gesture, lookSpeed, state, still });
   const gazeChangeRef = useRef(onGazeChange);
   gazeRef.current = gaze;
   modeRef.current = gazeMode;
   gazeChangeRef.current = onGazeChange;
-  propsRef.current = { expression, color, pose, blink, breathe, blinkAt, blinkHeld, gesture, lookSpeed, state, still };
+  propsRef.current = { expression, color, pose, blink, breathe, blinkAt: latestBlink, blinkHeld, gesture, lookSpeed, state, still };
 
   const frameRef = useRef<AceFrame>({
     g: [0, 0],
@@ -296,6 +299,10 @@ export function AceStudioSvg({
 
     const scheduleTick = () => {
       const p = propsRef.current;
+      if (!reduce && p.blinkAt > 0 && performance.now() - p.blinkAt < BLINK_MS) {
+        scheduleAnimation(tick);
+        return;
+      }
       const resting =
         st.autoSince !== 0 &&
         performance.now() / 1000 - st.autoSince >= ACTIVE_IDLE_SECONDS;
@@ -403,7 +410,8 @@ export function AceStudioSvg({
         st.g[i]! += st.v[i]! * dt;
       }
       if (t > st.nb) { st.bt = t; st.nb = t + 3 + Math.random() * 3; }
-      const forced = p.blinkAt > 0 ? Math.max(0, 1 - (performance.now() - p.blinkAt) / 220) : 0;
+      const elapsed = performance.now() - p.blinkAt;
+      const forced = !reduce && p.blinkAt > 0 ? blinkWeight(elapsed) : 0;
       const stillNow = reduce || p.still;
       const auto = !reduce && p.blink && t - st.bt < 0.2 ? 0.5 - 0.5 * Math.cos((TAU * (t - st.bt)) / 0.2) : 0;
       const k = p.blinkHeld ? 1 : Math.max(forced, auto);
@@ -485,7 +493,7 @@ export function AceStudioSvg({
 
   useEffect(() => {
     wakeRef.current();
-  }, [blinkAt, blinkHeld, state, gesture, expression, pose, gazeMode, gaze, blink, breathe, lookSpeed, still]);
+  }, [latestBlink, blinkHeld, state, gesture, expression, pose, gazeMode, gaze, blink, breathe, lookSpeed, still]);
 
   const onKeyDown = (e: React.KeyboardEvent<SVGSVGElement>) => {
     if (gazeMode !== "man" || !onGazeChange) return;
@@ -548,6 +556,9 @@ export function AceStudioSvg({
   return (
     <svg
       ref={svgRef}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") setHoverAt(performance.now());
+      }}
       className={className}
       viewBox={`${-pad} ${-pad} ${VB + pad * 2} ${VB + pad * 2}`}
       width={size}
@@ -609,6 +620,7 @@ export function AceStudioSvg({
 }
 
 type AceIdleSvgProps = {
+  readonly pose?: AcePoseId;
   readonly expression?: AceExpressionId;
   readonly color?: string;
   readonly size?: number;
@@ -623,6 +635,7 @@ type AceIdleSvgProps = {
 };
 
 export function AceIdleSvg({
+  pose = "ass",
   expression = "normal",
   color = aceBrandHex.blue,
   size = 32,
@@ -642,7 +655,7 @@ export function AceIdleSvg({
       gazeMode={gazeMode}
       gaze={[0, 0]}
       blinkAt={blinkAt}
-      pose="ass"
+      pose={pose}
       blink={blink}
       breathe={breathe}
       gesture={gesture}

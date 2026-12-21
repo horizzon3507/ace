@@ -53,10 +53,10 @@ const COMMAND_CATEGORY_TIPS: Readonly<Record<CommandCategory, readonly string[]>
     "Use um motivo curto e claro; ele ajuda no audit log e nos logs de moderação.",
     "Para interromper um incidente, prefira timeout ou lock antes de expulsar ou banir.",
   ],
-  "Administração": [
+  "Servidor": [
     "Use menção ou ID quando o nome do cargo ou canal tiver espaços.",
     "Cargos e canais exigem permissões equivalentes no Fluxer para o autor e para o Ace.",
-    "Alterações estruturais ficam registradas no audit log do servidor.",
+    "a.private e a.unprivate alteram apenas a permissão Ver canais de @everyone no canal.",
   ],
   "Configuração": [
     "As mesmas opções ficam no painel do servidor, no módulo correspondente.",
@@ -64,13 +64,13 @@ const COMMAND_CATEGORY_TIPS: Readonly<Record<CommandCategory, readonly string[]>
     "Confira o módulo relacionado abaixo para ver exemplos completos e limites.",
   ],
   "Informações": [
-    "Comandos de informação não alteram o servidor.",
+    "Esta categoria fala só sobre o próprio Ace: latência, tempo online, versão e ajuda.",
     "Quando o escopo inclui DM, o comando funciona também fora de servidor.",
     "Use a.ajuda para ver o catálogo paginado no próprio Fluxer.",
   ],
   "Utilidades": [
     "O resultado é enviado no canal onde o comando foi chamado.",
-    "Avatares, banners e ícones são exibidos em alta resolução quando disponíveis.",
+    "Avatares, banners, ícones e dados de usuários e do servidor ficam nesta categoria.",
     "Dumps geram arquivos zip com os emojis ou stickers do servidor.",
   ],
 };
@@ -88,11 +88,11 @@ const COMMAND_RELATED: Readonly<Record<string, readonly string[]>> = {
   cargo: ["dashboard", "autorole"],
   canal: ["dashboard", "prefixo"],
   servidor: ["dashboard", "configuracao-avancada"],
+  private: ["moderacao-canais", "cmd-unprivate"],
+  unprivate: ["moderacao-canais", "cmd-private"],
+  description: ["moderacao-canais", "cmd-canal"],
   setprefix: ["prefixo", "dashboard"],
-  autorole: ["autorole", "dashboard-autorole"],
   novato: ["novato", "dashboard-novato"],
-  logs: ["dashboard-logs", "dashboard"],
-  agente: ["agente-ia", "agente-configuracao", "dashboard-agente"],
   ajuda: ["inicio"],
   ping: ["inicio"],
   uptime: ["inicio"],

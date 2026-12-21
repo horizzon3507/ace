@@ -7,7 +7,7 @@ import {
   AceSeparator, AceSwitch,
 } from "@/brand/ace-ui";
 import {
-  ID_RE, LOG_CATEGORIES,
+  ID_RE, LOG_CATEGORIES, draftDestination,
   type GuildSettings, type LogCategory,
 } from "@/home/dashboard-model";
 import { ResourceChoices } from "@/home/resource-choices";
@@ -161,7 +161,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
               <span className="dash-hint">
                 {draft.logs.channelId.trim()
                   ? `Selecionado: ${formatChannelLabel(draft.logs.channelId.trim())}`
-                  : "Usado por todas as categorias ativas sem canal dedicado."}
+                  : "Auditoria de exclusões, reações, automações e tickets só enviam registros com um canal dedicado."}
               </span>
             </div>
 
@@ -221,6 +221,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
                 <AceAccordionContent>
                   <div className="dash-accordion-list">
                     {LOG_CATEGORIES.map((cat) => {
+                      const target = draftDestination(draft.logs, cat.id);
                       const currentOverride = draft.logs.channels[cat.id] ?? "";
                       const categoryChannels = [
                         ...new Set([
@@ -243,9 +244,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
                               </span>
                             </div>
                             <AceBadge variant={currentOverride ? "accent" : "neutral"}>
-                              {currentOverride
-                                ? formatChannelLabel(currentOverride)
-                                : "Canal padrão"}
+                              {target ? formatChannelLabel(target) : "Sem envio"}
                             </AceBadge>
                           </div>
 
@@ -256,7 +255,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
                               label={`Canais para ${cat.label}`}
                               channels={channelMap}
                               toggle={(id) => setLogCategoryChannel(cat.id, id)}
-                              clearLabel="Usar padrão"
+                              clearLabel="Remover destino dedicado"
                               placeholder="Selecionar canal"
                             />
                           ) : (
@@ -274,7 +273,7 @@ export function DashboardSectionLogs({ draft, setDraft, isLive, channelMap, form
           <div className="dash-stack dash-gap-3">
             <div className="dash-stack dash-gap-05">
               <span className="dash-field-label">
-                Canais ignorados (mensagens)
+                Canais ignorados (mensagens, reações e auditoria de exclusões)
               </span>
               <span className="dash-hint">
                 Edições e exclusões nestes canais não serão registradas

@@ -1,3 +1,4 @@
+import { navigateGroup, useRepeatPress, useSwitchDrag } from "./ace-ui/behaviors";
 import { Checkmark, ChevronDown, type AceIconComponent } from "@/brand/ace-icons";
 import {
   createContext,
@@ -187,6 +188,12 @@ export function AceSwitch({
 }: AceSwitchProps) {
   const [internal, setInternal] = useState(false);
   const active = checked ?? internal;
+  const change = (next: boolean) => {
+    if (disabled || active === next) return;
+    if (checked === undefined) setInternal(next);
+    onCheckedChange?.(next);
+  };
+  const drag = useSwitchDrag(change);
   return (
     <button
       type="button"
@@ -199,11 +206,10 @@ export function AceSwitch({
       disabled={disabled}
       className={`ace-switch ${className}`.trim()}
       onClick={(event) => {
-        const next = !active;
-        if (checked === undefined) setInternal(next);
-        onCheckedChange?.(next);
+        change(!active);
         onClick?.(event);
       }}
+      {...drag}
       {...props}
     >
       <span data-slot="switch-thumb" className="ace-switch-thumb" aria-hidden="true" />
@@ -509,6 +515,7 @@ export function AceAccordionTrigger({
     <h3 className="ace-accordion-header">
       <button
         type="button"
+        onKeyDown={event => navigateGroup(event, ".ace-accordion", ".ace-accordion-trigger:enabled")}
         data-slot="accordion-trigger"
         data-panel-open={item?.open ? "" : undefined}
         aria-expanded={item?.open ?? false}
@@ -582,7 +589,8 @@ export function AceSegmented({
 }: AceSegmentedProps) {
   const [internal, setInternal] = useState(defaultValue);
   const current = value ?? internal;
-  const groupName = name ?? `ace-segmented-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const generatedId = useId();
+  const groupName = name ?? `ace-segmented-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const select = (next: string) => {
     if (value === undefined) setInternal(next);
     onValueChange?.(next);
@@ -627,6 +635,7 @@ export function AceSegmentedItem({
       <input
         type="radio"
         className="ace-segmented-input"
+        onKeyDown={event => navigateGroup(event, ".ace-segmented", ".ace-segmented-input:enabled", true)}
         name={ctx?.name}
         value={value}
         checked={checked}
@@ -661,5 +670,36 @@ export function AceSeparator({
       className={`ace-separator ${className}`.trim()}
       {...props}
     />
+  );
+}
+
+export function AceNumberInput({ label, value, min, max, disabled, onValueChange, id }: {
+  label: string;
+  value: number | "";
+  min: number;
+  max: number;
+  disabled?: boolean;
+  id?: string;
+  onValueChange: (value: string) => void;
+}) {
+  const adjust = (step: number) => {
+    const next = value === "" ? min : Math.floor(value) + step;
+    onValueChange(String(Math.max(min, Math.min(max, next))));
+  };
+  const atMin = Boolean(disabled || (value !== "" && value <= min));
+  const atMax = Boolean(disabled || (value !== "" && value >= max));
+  const decrease = useRepeatPress(() => adjust(-1), atMin);
+  const increase = useRepeatPress(() => adjust(1), atMax);
+  return (
+    <div className="ace-number">
+      <AceInput {...(id ? { id } : {})} type="number" inputMode="numeric" min={min} max={max}
+        disabled={disabled} value={value} onValueChange={onValueChange} />
+      <div className="ace-number-actions">
+        <button type="button" aria-label={`Diminuir ${label}`}
+          disabled={atMin} {...decrease}>−</button>
+        <button type="button" aria-label={`Aumentar ${label}`}
+          disabled={atMax} {...increase}>+</button>
+      </div>
+    </div>
   );
 }

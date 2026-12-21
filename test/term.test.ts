@@ -263,7 +263,7 @@ test('formatCommandCatalog agrupa por categoria e limita lista longa de aliases'
   assert.match(catalog, /Moderação \(1\)/);
   assert.match(catalog, /a\.ban\s+Bane alguém\./);
   assert.match(catalog, /aliases: banir, b/);
-  assert.match(catalog, /Administração \(1\)/);
+  assert.match(catalog, /Informações \(1\)/);
   assert.match(catalog, /aliases: help, commands, cmds, ajd, h \(\+2\)/);
   assert.match(catalog, /Utilidades \(1\)/);
   assert.match(catalog, /Outros \(1\)/);

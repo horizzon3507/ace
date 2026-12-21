@@ -39,6 +39,7 @@ skills-lock.json
 # Temp
 /.tmp/
 /coverage/
+/.icon-work/
 *.tsbuildinfo
 
 # Project
@@ -47,3 +48,8 @@ skills-lock.json
 
 # Swarm agent state
 /.swarm/
+
+# Local design, media, independent skills checkout and archived outputs
+/.local-ace/
+/ace-skills.zip
+/.ui-review/

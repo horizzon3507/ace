@@ -12,14 +12,18 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     date: "19/12/2026",
     channel: "alpha",
     summary:
-      "Primeira prévia da 1.0: agente de IA por menção, acesso antecipado por servidor, cargos por reação, logs, cargo de novato, comandos de administração e Yuzuha 0.8.",
+      "Primeira prévia da 1.0: agente de IA por menção, acesso antecipado por servidor, cargos por reação, logs, cargo de novato, comandos de administração e Yuzuha 0.9.1.",
     highlights: [
       "Agente de IA por menção, reply ou DM, com Groq primário, NVIDIA NIM como fallback e Cloudflare Workers AI como modo legado.",
       "Ferramentas do agente em paralelo: cálculo, clima, cotações, esportes, busca web, leitura de páginas, embeds e render_canvas em PNG.",
       "a.beta liga o acesso antecipado por servidor; na main, os recursos novos ficam atrás dele.",
-      "Cargos por reação com a.reactionrole, logs configuráveis com a.logs e cargo temporário para novatos com a.novato.",
-      "Administração com a.cargo, a.canal e a.servidor, além de a.agente, a.changelog e a.stickerdump.",
-      "Atualização da Yuzuha de 0.7 para 0.8 e correção do banner em a.userbanner e a.userinfo.",
+      "Métricas e Cargos por Atividade no a.beta, com histórico de até 90 dias, retrospectivas semanais ou mensais e regras de cargos por mensagens.",
+      "a.agente off desliga o agente para todos na DM ou grupo privado atual. Use a.agente on para reativar.",
+      "Cargos por reação e logs configuráveis no painel. Cargo temporário para novatos com a.novato.",
+      "Tickets de suporte em canais privados. No painel, escolha o cargo de suporte, acompanhe os tickets abertos e confirme a exclusão do canal ao fechar.",
+      "Administração com a.cargo, a.canal e a.servidor, além de a.changelog e a.stickerdump.",
+      "a.private, a.unprivate e a.description escondem, reexibem e definem a descrição de canais no canal beta. O a.ajuda agora separa Moderação, Servidor, Configuração, Informações (só sobre o Ace) e Utilidades; a página inicial usa campos inline para prefixo, comandos e versão, o paginador fica ativo por 5 minutos, não usa botão de início e refaz a barra nas pontas para manter a seta de voltar antes da de avançar.",
+      "Atualização da Yuzuha de 0.7 para 0.9.1 e correção do banner em a.userbanner e a.userinfo.",
     ],
   },
   {

@@ -1,0 +1,3 @@
+# 004 — Brilho nos botões principais
+DONE · a18cc80 · LOW · 1 arquivo
+Após 003, em website/src/home/home.css:223, preserve .ace-home .hero-actions { display: flex; } e adicione brilho apenas a .hero-actions .pill. Use @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference), position relative, overflow hidden, ::after absoluto inset 0 pointer-events none, linear-gradient(110deg, transparent 30%, var(--shine) 50%, transparent 70%). Branco a 22% sobre azul, azul a 10% sobre claro e branco a 12% sobre escuro. Em hover anime translateX(-100%) até 100% uma vez em 480ms cubic-bezier(0.4,0,0.2,1). Preserve var(--ease) das cores. Confira aos 240ms e 600ms em ambos os temas, toque e movimento reduzido.
